@@ -128,6 +128,7 @@ website:
           contents:
             - courses/be-course/modules/miscellaneous/midterm-prep.qmd
             - courses/be-course/modules/miscellaneous/ultimate-cheat-sheet.qmd
+            - courses/be-course/modules/miscellaneous/pandas-handbook.qmd
   
         - section: "Legacy"
           contents:
