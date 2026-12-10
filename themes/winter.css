@@ -1,0 +1,298 @@
+/* ==========================================================================
+   WINTER / HOLIDAY THEME (Isolated Module)
+   Controlled via html[data-season="winter"] set by themes/winter.js.
+   To disable globally: set WINTER_THEME_ENABLED = false in themes/winter.js
+   or remove this stylesheet + script includes.
+   ========================================================================== */
+
+/* --- 1. Snow Canvas Overlay --- */
+#winter-snow-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100vw;
+  height: 100vh;
+  pointer-events: none;
+  z-index: 50;
+  opacity: 0;
+  transition: opacity 0.6s ease;
+}
+
+html[data-season="winter"] #winter-snow-canvas {
+  opacity: 1;
+}
+
+/* --- 2. Subtle Garland Micro-Lights Animation --- */
+@keyframes winterBulbGlow {
+  0%, 100% {
+    opacity: 0.48;
+    filter: brightness(0.9);
+  }
+  50% {
+    opacity: 1;
+    filter: brightness(1.18);
+  }
+}
+
+.winter-garland {
+  pointer-events: none;
+  user-select: none;
+  display: none;
+}
+
+html[data-season="winter"] .winter-garland {
+  display: block;
+}
+
+.winter-garland svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+  overflow: visible;
+}
+
+.winter-garland .winter-wire {
+  fill: none;
+  stroke: rgba(226, 232, 240, 0.22);
+  stroke-width: 1.2;
+  stroke-linecap: round;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Light theme (Quarto cosmo) wire contrast */
+body:not(.quarto-dark) .winter-navbar-garland .winter-wire {
+  stroke: rgba(65, 60, 58, 0.24);
+}
+
+.winter-garland .winter-bulb {
+  position: absolute;
+  width: 4.5px;
+  height: 6.5px;
+  border-radius: 45% 45% 55% 55%;
+  transform: translate(-50%, -15%) rotate(var(--bulb-rot, 0deg));
+  transform-origin: 50% 15%;
+  animation: winterBulbGlow 3.8s ease-in-out infinite;
+}
+
+/* Tiny dark socket cap on each bulb */
+.winter-garland .winter-bulb::before {
+  content: "";
+  position: absolute;
+  top: -1.5px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 3px;
+  height: 2px;
+  border-radius: 1px;
+  background: rgba(148, 163, 184, 0.55);
+}
+
+.winter-garland .winter-bulb.b-orange {
+  background: #ff6500;
+  box-shadow: 0 0 7px 1.5px rgba(255, 101, 0, 0.68);
+}
+
+.winter-garland .winter-bulb.b-gold {
+  background: #fcd34d;
+  box-shadow: 0 0 7px 1.5px rgba(252, 211, 77, 0.68);
+}
+
+.winter-garland .winter-bulb.b-emerald {
+  background: #10b981;
+  box-shadow: 0 0 7px 1.5px rgba(16, 185, 129, 0.68);
+}
+
+.winter-garland .winter-bulb.b-ice {
+  background: #38bdf8;
+  box-shadow: 0 0 7px 1.5px rgba(56, 189, 248, 0.68);
+}
+
+.winter-garland .winter-bulb.b-rose {
+  background: #fb7185;
+  box-shadow: 0 0 7px 1.5px rgba(251, 113, 133, 0.62);
+}
+
+/* Light theme softer glow so it stays crisp and unobtrusive */
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb::before {
+  background: rgba(65, 60, 58, 0.45);
+}
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb.b-orange {
+  background: #f97316;
+  box-shadow: 0 0 4px rgba(249, 115, 22, 0.55);
+}
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb.b-gold {
+  background: #eab308;
+  box-shadow: 0 0 4px rgba(234, 179, 8, 0.55);
+}
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb.b-emerald {
+  background: #10b981;
+  box-shadow: 0 0 4px rgba(16, 185, 129, 0.5);
+}
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb.b-ice {
+  background: #0ea5e9;
+  box-shadow: 0 0 4px rgba(14, 165, 233, 0.5);
+}
+body:not(.quarto-dark) .winter-navbar-garland .winter-bulb.b-rose {
+  background: #f43f5e;
+  box-shadow: 0 0 4px rgba(244, 63, 94, 0.45);
+}
+
+/* --- 3. Landing Page: Casually Draped Course Card Garlands --- */
+.course-card .winter-card-garland {
+  position: absolute !important;
+  inset: 0;
+  z-index: 3 !important;
+  overflow: hidden;
+  border-radius: inherit;
+}
+
+/* Subtle top frost rim on course cards in winter mode */
+html[data-season="winter"] .course-card {
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25),
+              0 0 14px var(--card-glow),
+              inset 0 1px 0 rgba(226, 232, 240, 0.16);
+}
+
+/* --- 4. Quarto Practices: Navbar Garland --- */
+.navbar .winter-navbar-garland {
+  position: absolute;
+  left: 22px;
+  right: 22px;
+  bottom: -9px;
+  height: 13px;
+  z-index: 4;
+}
+
+.quarto-navbar-tools {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+/* --- 5. Subtle Holiday Toggle Button --- */
+.winter-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(255, 255, 255, 0.035);
+  color: #94a3b8;
+  cursor: pointer;
+  font-size: 0.9rem;
+  line-height: 1;
+  transition: border-color 0.2s ease, background 0.2s ease, color 0.2s ease, transform 0.2s ease;
+  flex-shrink: 0;
+}
+
+.winter-toggle-btn:hover {
+  border-color: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.1);
+  color: #e0f2fe;
+}
+
+html[data-season="winter"] .winter-toggle-btn {
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+  color: #7dd3fc;
+}
+
+/* Navbar variant on Quarto practices */
+.navbar .winter-toggle-btn {
+  width: 30px;
+  height: 30px;
+  margin-left: 2px;
+  border-radius: 9px;
+  border-color: var(--section-border, rgba(255, 255, 255, 0.1));
+  background: transparent;
+  color: var(--fg-muted, #656d76);
+}
+
+.navbar .winter-toggle-btn:hover {
+  color: var(--accent-color, #ff6500);
+  border-color: var(--accent-color, #ff6500);
+  background: color-mix(in srgb, var(--accent-color, #ff6500), transparent 92%);
+}
+
+html[data-season="winter"] .navbar .winter-toggle-btn {
+  color: #38bdf8;
+  border-color: rgba(56, 189, 248, 0.35);
+  background: rgba(56, 189, 248, 0.08);
+}
+
+/* Prevent long terminal prompt overflow on small screens */
+.terminal-header {
+  overflow-wrap: anywhere;
+}
+
+/* --- 6. Responsive Adjustments --- */
+@media screen and (max-width: 991px) {
+  /* Keep navbar garland snug so it never touches .quarto-secondary-nav (10px below) */
+  .navbar .winter-navbar-garland {
+    left: 16px;
+    right: 16px;
+    bottom: -6px;
+    height: 10px;
+  }
+
+  .navbar .winter-navbar-garland .winter-bulb {
+    width: 3.5px;
+    height: 5px;
+  }
+}
+
+@media screen and (max-width: 700px) {
+  /* Thin out navbar bulbs on narrow mobile widths so they stay airy */
+  .navbar .winter-navbar-garland .winter-bulb:nth-of-type(even) {
+    display: none;
+  }
+
+  .navbar .winter-toggle-btn {
+    width: 28px;
+    height: 28px;
+    font-size: 0.82rem;
+  }
+}
+
+@media screen and (max-width: 600px) {
+  /* Ensure landing search bar shrinks cleanly beside version badge + snow button */
+  .system-bar .search-group {
+    gap: 8px !important;
+  }
+
+  .system-bar .search-container {
+    min-width: 0;
+  }
+
+  .system-bar .winter-toggle-btn {
+    width: 32px;
+    height: 32px;
+  }
+}
+
+@media screen and (max-width: 420px) {
+  .course-card .winter-card-garland .winter-bulb:nth-of-type(even) {
+    display: none;
+  }
+}
+
+/* --- 7. Print & Reduced Motion Accessibility --- */
+@media print {
+  #winter-snow-canvas,
+  .winter-garland,
+  .winter-toggle-btn {
+    display: none !important;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .winter-garland .winter-bulb {
+    animation: none;
+    opacity: 0.8;
+  }
+  #winter-snow-canvas {
+    display: none;
+  }
+}

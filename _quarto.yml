@@ -4,6 +4,7 @@ project:
   resources:
     - "index.html"
     - "scripts/script.js"
+    - "themes/"
     - "sources/"
     - "courses/**/sources/"
 
@@ -232,7 +233,9 @@ format:
       dark: darkly
       light: cosmo
     mainfont: 'Lilex'
-    css: style.css
+    css:
+      - style.css
+      - themes/winter.css
     number-sections: false
     favicon: sources/favicon.svg
     include-in-header:
@@ -243,6 +246,7 @@ format:
     include-after-body:
       text: |
         <script src="/scripts/script.js?v=4"></script>
+        <script src="/themes/winter.js?v=1"></script>
   typst:
     toc: true
     number-sections: false
