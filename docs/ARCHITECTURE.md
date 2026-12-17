@@ -1,0 +1,209 @@
+# Architecture & Technical Specification
+
+Цей документ описує високорівневу та низькорівневу архітектуру платформи **Programming Concepts**, вибір стеку, хостинг на безкоштовних тарифах під навантаження до 120 студентів, безпеку (Auth + Moodle token) та стратегію міграції контенту з Quarto.
+
+---
+
+## 1. Стек технологій та хостинг (\$0/міс)
+
+| Шар | Технологія | Хостинг | Обґрунтування |
+| :--- | :--- | :--- | :--- |
+| **Frontend** | React 19 + Vite + TypeScript | **GitHub Pages** | Зберігається адреса `vadymkatsel.github.io/programming-concepts`. Безлімітна статика, 0 навантаження на бекенд під час читання курсів і запуску Pyodide. |
+| **Backend API** | Python 3.12 + FastAPI + Pydantic v2 | **Vercel (Python Serverless)** | Знайома екосистема Python, суворі OpenAPI-контракти, швидкий холодний старт (~0.5–1.5 с замість 30–50 с у Render Free), автоматичне масштабування під пік 120 одночасних кліків. |
+| **Database** | PostgreSQL 15+ | **Supabase Free Tier** | 500 MB сховища, повноцінні ACID-транзакції (`FOR UPDATE`) для черг. *Захист від паузи після 7 днів неактивності:* GitHub Actions cron-пінг раз на 3 дні. |
+| **Auth** | Google OAuth 2.0 | **Supabase Auth** | Готовий OAuth + автооновлення сесій (Refresh Token) без постійного вильоту логіну. |
+| **Course Content** | Markdown + Quarto-сумісні директиви | **GitHub Repo (`content/`)** | Single Source of Truth, версіонування, PR-и, нульове навантаження на БД. |
+
+---
+
+## 2. Високорівнева архітектура
+
+```text
+                       ┌──────────────────────────────────────┐
+                       │    Browser (Student / Teacher / Admin)│
+                       └──────────┬──────────────────┬────────┘
+                                  │ Static + Pyodide │ HTTPS + Bearer JWT
+                                  ▼                  ▼
+             ┌──────────────────────────────┐  ┌──────────────────────────┐
+             │  GitHub Pages (Static SPA)   │  │  Vercel (FastAPI API)    │
+             │  - React App Shell           │  │  - JWT Verify + RBAC     │
+             │  - Compiled Course Markdown  │  │  - Defense Booking Tx    │
+             │  - Lazy Pyodide Runtime      │  │  - Groups & CSV Import   │
+             └──────────────────────────────┘  │  - Module Order/Toggle   │
+                                               │  - PB-Bridge Proxy (P1)  │
+                                               └─────┬──────────────┬─────┘
+                                                     │ SQL / Pool   │ HTTPS (P1)
+                                                     ▼              ▼
+                                        ┌──────────────────┐  ┌─────────────┐
+                                        │    Supabase      │  │ Moodle API  │
+                                        │  - Auth (Google) │  │ (KSE)       │
+                                        │  - PostgreSQL    │  └─────────────┘
+                                        └──────────────────┘
+```
+
+### Ключовий принцип розділення навантаження
+- **Читання лекцій / запуск Python (90% трафіку):** 100% клієнтська сторона (GitHub Pages + WebAssembly Pyodide). Бекенд виконує лише 1 легкий запит `GET /api/v1/courses/{slug}/modules` для отримання актуального порядку та прапорців видимості модулів (кешується на клієнті).
+- **Динаміка (10% трафіку):** авторизація, запис на захист, керування групами, PB-Bridge, трекінг прогресу.
+
+### SPA-роутинг на GitHub Pages
+Оскільки GitHub Pages обслуговує лише статику без серверного rewrite, для чистих URL (`/courses/be/loops`, `/defenses`) використовуємо стандартний SPA fallback через `404.html` (або `HashRouter`, якщо хочемо нульові редиректи на підшляху `/programming-concepts/`). Рекомендовано: `BrowserRouter` з `basename="/programming-concepts"` + `404.html` redirect-скрипт (вже знайомий патерн із `programming-concepts-stub`).
+
+---
+
+## 3. Авторизація, Сесії та Безпека
+
+### 3.1. Чому JWT + Refresh Token і чому сесія не злітає
+- Фронт (`github.io`) та бек (`vercel.app`) працюють на різних доменах, тому `HttpOnly` cookies будуть блокуватися сучасними браузерами як third-party cookies.
+- Supabase Auth видає короткий **Access Token (JWT, ~1 год)** + **Refresh Token** із ротацією. Офіційний `@supabase/supabase-js` SDK на фронті прозоро оновлює access token у фоні — студенту не потрібно логінитись кожні 2 дні.
+- **Миттєве застосування змін ролі:** FastAPI перевіряє підпис JWT (через JWKS / JWT Secret Supabase), але `role` та `group_id` читає з таблиці `profiles` у Postgres. Якщо `superadmin` зняв роль `teacher`, доступ закривається на наступному ж запиті.
+
+### 3.2. Доменне обмеження (`@kse.org.ua`)
+Захист на трьох рівнях (Defense in Depth):
+1. **Google OAuth hint:** параметр `queryParams: { hd: 'kse.org.ua' }` показує лише університетські акаунти.
+2. **Database Trigger / Supabase Auth Hook:** при створенні нового користувача перевіряється `email LIKE '%@kse.org.ua'` OR наявність email у таблиці `allowed_emails` (whitelist). Інші акаунти блокуються.
+3. **FastAPI Dependency (`get_current_user`):** повторна перевірка домену/whitelist перед доступом до будь-якого захищеного ендпоінту.
+
+### 3.3. Безпека Moodle-токена для PB-Bridge (P1)
+> **Важливо про хешування:** хешувати (SHA-256) Moodle-токен перед збереженням не можна, бо хеш односторонній — бекенд не зможе відновити оригінальний токен для запиту до Moodle API. А шифрування на клієнті перед записом у `sessionStorage` не захищає від XSS, бо ключ шифрування теж доступний у JS.
+
+Тому приймаємо наступну архітектуру безпеки:
+1. **За замовчуванням — In-Memory Only (React Context / `useRef`):**
+   - Токен **не записується** ні в `localStorage`, ні в `sessionStorage`, ні в БД.
+   - Живе виключно в оперативній пам'яті відкритої вкладки; при перезавантаженні чи закритті вкладки автоматично зникає.
+   - Передається на FastAPI тільки по HTTPS у заголовку `X-Moodle-Token`.
+   - FastAPI проксує запити до Moodle API і **ніколи не логує** цей заголовок.
+2. **Опційно (якщо викладачам знадобиться «Запам'ятати токен»):**
+   - **Явна згода та дисклеймер (Opt-In Consent):** чекбокс «Запам'ятати токен на сервері» за замовчуванням вимкнений. Перед збереженням UI показує чітке повідомлення-попередження з обов'язковим підтвердженням:
+     - токен дає програмний доступ до Moodle API від імені викладача;
+     - токен зберігатиметься в БД у зашифрованому вигляді (`AES-256-GCM` / `Fernet`), ключ шифрування зберігається окремо в Environment Variables сервера;
+     - викладач може видалити токен із платформи в 1 клік (а також відкликати його в налаштуваннях Moodle у будь-який момент);
+     - відмова від відповідальності (disclaimer): збереження токена є добровільною опцією для зручності, викладач усвідомлює ризики стороннього зберігання облікових даних і за бажанням завжди може користуватися режимом без збереження (in-memory).
+   - Токен один раз відправляється на FastAPI разом із прапорцем `consent_accepted: true`, шифрується на сервері ключем `MOODLE_TOKEN_ENCRYPTION_KEY`, що зберігається виключно у Vercel Environment Variables (поза БД).
+   - У БД зберігається лише шифротекст та timestamp/версія прийнятої згоди; фронтенд ніколи не може прочитати токен назад, лише видалити (`DELETE`).
+
+---
+
+## 4. Контент-пайплайн: Міграція з Quarto в React
+
+Аналіз існуючих `.qmd` файлів у `programming-concepts-course` виявив точний набір фіч, які необхідно зберегти при переході на React:
+
+| Quarto-конструкція | Приклад у поточних курсах | Реалізація в React / Vite |
+| :--- | :--- | :--- |
+| **Callouts** | `::: {.callout-note title="..." collapse="true" appearance="minimal"}` (`note`, `tip`, `warning`, `important`, `caution`) | Кастомний `remark` плагін (`remark-quarto-blocks`) → компонент `<Callout variant title collapsible appearance />`. |
+| **Tabsets** | `::: {.panel-tabset}` із заголовками вкладок | `remark-quarto-blocks` → компонент `<TabSet>` (збереження активної вкладки, перемикання без стрибків лейауту). |
+| **Columns** | `::: {.column...}` | `remark-quarto-blocks` → CSS Grid `<Columns>`. |
+| **Pyodide cells** | ```` ```{pyodide} ```` | Компонент `<PyodideCell />`: показує підсвічений код миттєво, а Pyodide WASM завантажує **лише після першого кліку «Run»** (singleton worker на всю сесію). |
+| **Mermaid diagrams** | ```` ```{mermaid} ```` | Компонент `<MermaidDiagram />` (lazy import `mermaid`, синхронізація з dark/light темою). |
+| **Math / LaTeX** | `$...$`, `$$...$$` | `remark-math` + `rehype-katex`. |
+| **Code highlighting** | `python`, `json`, `bash`, `csv`, `markdown`, `text` | `shiki` (build-time або async highlight) + кнопка «Copy». |
+| **Optional Auto-Check (P2)** | `::: {.practice-check id="task-1"}` | Згорнута плашка `<PracticePlayground taskId />` → розгортається редактор + прогін Python unit-тестів у Pyodide → `POST /api/v1/progress/tasks`. |
+
+### Як працює поєднання GitHub + БД для модулів
+1. Усі файли курсів зберігаються в `content/courses/{be,ebd,math}/.../*.md`.
+2. Під час білду фронтенду (Vite) генерується статичний маніфест доступних `.md` файлів (`slug`, `file_path`, заголовки для TOC, індекс для пошуку).
+3. У Supabase у таблиці `course_modules` зберігаються `order_index`, `section_title` та `is_visible`.
+4. При відкритті курсу React мерджить статичний контент із актуальним порядком/видимістю з API. Якщо модуль прихований (`is_visible = false`), студенти його не бачать, а викладач бачить із бейджем «Приховано».
+
+---
+
+## 5. Дизайн-система та об'єднання UI
+
+Зберігаємо існуючу візуальну ідентичність із поточних `index.html` та `style.css`, винісши її у `frontend/src/shared/styles/tokens.css`:
+
+- **Dark Mode (default):** фон `#08090d`, картки `#0c0e17`, скляні панелі `rgba(13, 16, 25, 0.72)`, текст `#f1f5f9` / `#94a3b8`, акцент `#FF6500` + ambient grid (`36–48px`) та м'який aurora radial glow.
+- **Light Mode:** фон `#FCF7F8`, текст `#413C3A` / `#656d76`, акцент `#F97316`, код `#EEE7E9`.
+- **Типографіка:** UI/заголовки — `SF Pro / System UI`, основний текст — `Ubuntu`, код і технічні бейджі — `JetBrains Mono`.
+
+### Єдина навігаційна оболонка (Unified App Shell)
+- **Top Navbar (завжди закріплений):** Лого, швидкі лінки (`Курси`, `Захисти`, умовно `Викладач` / `Адмінка`), Пошук (P1), Theme Toggle, Меню профілю.
+- **Головна (`/`):** повноширинний хаб (картки курсів + картка активного захисту для залогіненого студента).
+- **Курс (`/courses/:slug/:module`):** 3-колонковий лейаут — об'єднаний Left Sidebar (навігація + дерево модулів) | Main Content | Right Sidebar (TOC поточного модуля).
+- **Сервіси (`/defenses`, `/teacher/*`, `/admin/*`):** 2-колонковий лейаут (Left Sidebar сервісу + Main Workspace) без правого TOC.
+
+---
+
+## 6. Механіка запису на захист та розрахунку часу
+
+### Атомарний запис без зсувів черги (найнижче вільне місце)
+1. Запис виконується в одній PostgreSQL-транзакції з блокуванням рядка сесії: `SELECT * FROM defense_sessions WHERE id = :session_id FOR UPDATE`.
+2. Перевірки всередині транзакції:
+   - сесія має статус `open`;
+   - `student.group_id` прив'язаний до `defense_session_groups` цієї сесії;
+   - кількість заявлених робіт `1 <= len(items) <= session.max_assignments_per_booking`;
+   - у студента ще немає активного запису в цій сесії;
+   - кількість активних записів `< session.max_students`.
+3. Пошук найнижчої вільної позиції `queue_position` від `1` до `max_students`:
+   ```sql
+   SELECT gs.pos
+   FROM generate_series(1, :max_students) AS gs(pos)
+   LEFT JOIN defense_bookings db
+     ON db.session_id = :session_id
+    AND db.queue_position = gs.pos
+    AND db.status = 'active'
+   WHERE db.id IS NULL
+   ORDER BY gs.pos ASC
+   LIMIT 1;
+   ```
+4. Вставка у `defense_bookings` + `defense_booking_items`. При виході студента з черги (`status = 'cancelled'`), позиції інших студентів **не змінюються**, а звільнений номер автоматично перехоплює наступний студент, який запишеться.
+
+### Розрахунок приблизного часу (`estimated_start_at`)
+Для студента на позиції `P`:
+- Базова формула (враховує кількість робіт у всіх студентів попереду):
+  $$\text{items\_ahead} = \sum_{\substack{b \in \text{active} \\ b.\text{queue\_position} < P}} \text{count}(b.\text{items})$$
+  $$\text{estimated\_start\_at} = \text{session.starts\_at} + \text{items\_ahead} \times \text{session.avg\_duration\_min}$$
+- Також на UI студенту показується: **час початку сесії**, **його номер у черзі**, **приблизний час захисту** (з поміткою `~HH:MM`) та кнопка **«Додати в Google Calendar»** (URL `calendar.google.com/calendar/render?action=TEMPLATE&...` + `.ics` файл).
+
+---
+
+## 7. Архітектура коду (ADR): Vertical Slice (FastAPI) & Feature-Based (React)
+
+Відмовляємось від важкої Clean Architecture (зайві шари інтерфейсів і маперів) та класичної «горизонтальної» 3-шарової структури на користь **вертикальних зрізів по бізнес-фічах**.
+
+### 7.1. Бекенд (FastAPI) — Vertical Slice Modular Monolith
+
+```text
+backend/app/
+├── main.py                # Збірка FastAPI app + реєстрація роутерів слайсів
+├── core/                  # Спільна інфраструктура: config, db pool (psycopg3), JWT/RBAC, error handlers
+└── modules/               # Вертикальні слайси (1 папка = 1 бізнес-домен)
+    ├── auth/              # /me, onboarding
+    ├── courses/           # /courses, /courses/{slug}/modules
+    ├── groups/            # CRUD груп, Moodle CSV імпорт
+    ├── defenses/          # Сесії захисту, атомарні бронювання, черги
+    ├── admin/             # Керування ролями та користувачами
+    └── pb_bridge/         # (P1) Автогрейдинг через Moodle API
+```
+
+#### Як стандартизувати слайси в Python без C#-бойлерплейту (`IEndpoint` / `IService`)
+У Python замість жорсткої ієрархії класів та інтерфейсів контрактом виступає **конвенція модуля + типізація Pydantic + `Depends()`**:
+
+1. **Єдина точка входу слайсу (`router.py`):** кожен модуль у `app/modules/<slice>/` експортує об'єкт `router: APIRouter`. Головний `app/main.py` просто підключає їх через `app.include_router(defenses_router, prefix="/api/v1")`.
+2. **Суворий контракт I/O (`schemas.py`):** кожен ендпоінт приймає типізовані Pydantic v2 моделі й повертає явний `response_model=...`. Це замінює C#-івські DTO-контракти, валідує дані в рантаймі й автоматично генерує `/openapi.json` для TypeScript.
+3. **Адаптивна внутрішня структура (без штучних файлів):**
+   - *Простий слайс* (`courses`): `router.py` + `schemas.py` (+ `repository.py`).
+   - *Середній/складний слайс* (`defenses`, `groups`, `pb_bridge`): `router.py` (HTTP + `Depends`) → `service.py` (бізнес-правила) → `repository.py` (чистий параметризований SQL на `psycopg3`).
+4. **DI та тести без контейнерів:** залежності (`db`, `current_user`, `require_role`) прокидаються функціями через `Depends(...)`. Якщо для тестів або зовнішньої інтеграції (наприклад, `MoodleClient` у `pb_bridge`) потрібен формальний контракт як `interface` у C# — використовуємо `typing.Protocol` (структурна типізація без наслідування).
+5. **Межі між слайсами:** слайс А не імпортує внутрішні SQL-функції з `repository.py` слайсу Б. Спільне живе в `app/core/`; взаємодія між модулями (якщо потрібна) іде лише через публічні функції `service.py` або власний read-only SQL `JOIN`.
+
+### 7.2. Фронтенд (React + TypeScript) — Feature-Based + TanStack Query
+
+```text
+frontend/src/
+├── app/                   # Router, Providers (Auth, Theme, QueryClient), Unified AppShell
+├── pages/                 # Тонкі сторінки-композитори під URL-роути
+├── features/              # Вертикальні фічі (кожна: components/, api.ts, hooks.ts)
+│   ├── auth/              # Login, Onboarding, RoleGuard
+│   ├── courses/           # CourseSidebar, ModuleView, CourseHub
+│   ├── defenses/          # SessionList, BookingForm, QueueCard, CalendarButton
+│   ├── teacher/           # SessionManager, QueueTable, ModuleOrder (P1), PbBridge (P1)
+│   └── admin/             # UsersTable, GroupsManager, CsvImportModal
+└── shared/
+    ├── ui/                # Базовий UI-кіт (Button, Card, Modal, Badge)
+    ├── markdown/          # Remark-плагін (Quarto callouts/tabsets), PyodideCell, Mermaid
+    ├── lib/               # API-клієнт, Supabase client, Google Calendar URL/.ics, generated OpenAPI types
+    └── styles/            # tokens.css (дизайн-система)
+```
+
+- **Server State:** `TanStack Query` (кеш, рефетч, інвалідація після мутацій).
+- **Client UI State:** `React Context` (тема, сесія, in-memory Moodle token).
+- **Синхронізація контрактів:** `openapi-typescript` генерує TS-типи прямо з `/openapi.json` FastAPI, тому будь-яка зміна полів у `schemas.py` миттєво підсвічується компілятором TypeScript на фронті.
