@@ -122,36 +122,40 @@
 
 ---
 
-## 6. Механіка запису на захист та розрахунку часу
+## 6. Механіка запису на захист, тікетів та інтеграції таблиці викладача з Moodle
 
-### Атомарний запис без зсувів черги (найнижче вільне місце)
-1. Запис виконується в одній PostgreSQL-транзакції з блокуванням рядка сесії: `SELECT * FROM defense_sessions WHERE id = :session_id FOR UPDATE`.
-2. Перевірки всередині транзакції:
+### Модель «1 робота = 1 тікет у черзі»
+1. Кожен рядок у `defense_bookings` — це **1 конкретна робота (`assignment_id` з `course_assignments`) + 1 місце `queue_position`**.
+2. На фронтенді студент може обрати одразу кілька робіт (до `session.max_tickets_per_student`) і натиснути «Записатися» один раз — бекенд в **одній PostgreSQL-транзакції** (`SELECT * FROM defense_sessions WHERE id = :session_id FOR UPDATE`) виділяє відповідну кількість окремих тікетів.
+3. Перевірки домену всередині транзакції:
    - сесія має статус `open`;
    - `student.group_id` прив'язаний до `defense_session_groups` цієї сесії;
-   - кількість заявлених робіт `1 <= len(items) <= session.max_assignments_per_booking`;
-   - у студента ще немає активного запису в цій сесії;
-   - кількість активних записів `< session.max_students`.
-3. Пошук найнижчої вільної позиції `queue_position` від `1` до `max_students`:
+   - `existing_student_tickets + len(assignment_ids) <= session.max_tickets_per_student`;
+   - жоден з обраних `assignment_id` ще не має у цього студента статусу `active` або `completed`;
+   - кількість вільних місць у сесії `>= len(assignment_ids)`.
+4. Пошук `K` найнижчих вільних позицій від `1` до `max_tickets` (де слот вважається зайнятим для всіх нескасованих статусів `status <> 'cancelled'`, щоб завершений під час пари тікет `#1` не ставав «вільним»):
    ```sql
    SELECT gs.pos
-   FROM generate_series(1, :max_students) AS gs(pos)
+   FROM generate_series(1, :max_tickets) AS gs(pos)
    LEFT JOIN defense_bookings db
      ON db.session_id = :session_id
     AND db.queue_position = gs.pos
-    AND db.status = 'active'
+    AND db.status <> 'cancelled'
    WHERE db.id IS NULL
    ORDER BY gs.pos ASC
-   LIMIT 1;
+   LIMIT :requested_count;
    ```
-4. Вставка у `defense_bookings` + `defense_booking_items`. При виході студента з черги (`status = 'cancelled'`), позиції інших студентів **не змінюються**, а звільнений номер автоматично перехоплює наступний студент, який запишеться.
+5. **Приватність («лотерея»):** студентський API ніколи не повертає чужі імена або конкретні вільні номери — лише `available_tickets_count` та власні тікети студента. При скасуванні одного тікета номери інших студентів **не зсуваються**.
 
 ### Розрахунок приблизного часу (`estimated_start_at`)
-Для студента на позиції `P`:
-- Базова формула (враховує кількість робіт у всіх студентів попереду):
-  $$\text{items\_ahead} = \sum_{\substack{b \in \text{active} \\ b.\text{queue\_position} < P}} \text{count}(b.\text{items})$$
-  $$\text{estimated\_start\_at} = \text{session.starts\_at} + \text{items\_ahead} \times \text{session.avg\_duration\_min}$$
-- Також на UI студенту показується: **час початку сесії**, **його номер у черзі**, **приблизний час захисту** (з поміткою `~HH:MM`) та кнопка **«Додати в Google Calendar»** (URL `calendar.google.com/calendar/render?action=TEMPLATE&...` + `.ics` файл).
+Оскільки 1 позиція в черзі = 1 робота = `avg_duration_min`, формула для тікета на позиції `P` стабільна й лінійна:
+$$\text{estimated\_start\_at} = \text{session.starts\_at} + (P - 1) \times \text{session.avg\_duration\_min}$$
+
+### Єдина таблиця проведення захисту + опційний Moodle Token (P0 → P1)
+- У **P0** викладач працює з компактною таблицею черги (`#`, `~Час`, `Студент`, `Група`, `Робота`, `Статус: active / completed / failed`). При закритті сесії всі `active`-тікети за замовчуванням переходять у `completed`, а тим, хто не здав, викладач ставить `failed` (що розблоковує їм перезапис на наступну сесію).
+- У **P1** прямо над цією ж таблицею додається поле вводу **Moodle Token** (in-memory на поточну сесію за замовчуванням):
+  - якщо токена немає — колонки Moodle приховані, показується ненав'язлива плашка *«Paste Moodle token to load submissions & push grades»*;
+  - якщо токен введено і в `course_assignments` задано `moodle_assignment_id` — у таблиці вмикаються колонки **«Сабміт (Moodle)»** (текст, лінк на Google Doc / GitHub, файл або бейдж відсутності сабміту) та **«Оцінка → Moodle»** (інпут балу + кнопка *«Виставити»*, яка одним запитом пушить оцінку в Moodle API і переводить тікет у `completed`).
 
 ---
 

@@ -118,8 +118,8 @@ classDiagram
     class DefensesRepository {
         <<repository.py / Чистий SQL>>
         +lock_session_for_update(db, session_id)
-        +find_lowest_free_position(db, session_id, max_students)
-        +insert_booking_with_items(db, data)
+        +find_lowest_free_positions(db, session_id, max_tickets, count)
+        +insert_tickets(db, data)
         +mark_booking_cancelled(db, booking_id, student_id)
     }
 
@@ -170,19 +170,19 @@ sequenceDiagram
     Repo->>DB: SELECT * FROM defense_sessions WHERE id = :id FOR UPDATE
     Note over DB: Блокування рядка сесії: 120 одночасних запитів стають у мікрочергу
 
-    DB-->>Service: Дані сесії (status, max_students, max_assignments, groups)
+    DB-->>Service: Дані сесії (status, max_tickets, max_tickets_per_student, groups)
 
-    alt Сесія закрита / чужа група / забагато робіт / вже записаний
+    alt Сесія закрита / чужа група / перевищено ліміт / вже захищено
         Service-->>Router: raise AppError(403 / 409 / 422)
         Router-->>UI: JSON error code + message
         UI-->>Student: Показує зрозумілу причину відмови
     else Усі перевірки пройдено
-        Service->>Repo: find_lowest_free_position(session_id, max_students)
-        Repo->>DB: generate_series(1..max) LEFT JOIN active bookings
-        DB-->>Service: queue_position (напр. 2 — найнижче вільне місце)
+        Service->>Repo: find_lowest_free_positions(session_id, max_tickets, K)
+        Repo->>DB: generate_series(1..max) LEFT JOIN status <> cancelled
+        DB-->>Service: K найнижчих вільних queue_position (1 робота = 1 тікет)
 
-        Service->>Repo: insert_booking_with_items(...)
-        Repo->>DB: INSERT defense_bookings + defense_booking_items + COMMIT
+        Service->>Repo: insert_tickets(...)
+        Repo->>DB: INSERT defense_bookings (K тікетів) + COMMIT
         DB-->>Service: Збережений запис
 
         Service->>Service: Розрахунок estimated_start_at
