@@ -31,5 +31,5 @@ All commits MUST follow Conventional Commits:
 Use ONLY the registered specialist profiles below (do NOT invent ad-hoc agent personas or write temporary scratch/briefing files inside the repo):
 
 1. **`backend-architect`** ([`.agents/agents/backend-architect.md`](./.agents/agents/backend-architect.md)) — FastAPI Vertical Slices, async `psycopg3` SQL transactions, RBAC/Auth guards, Moodle API proxy & PB-Bridge.
-2. **`frontend-architect`** ([`.agents/agents/frontend-architect.md`](./.agents/agents/frontend-architect.md)) — React + Vite + TS Feature-Based architecture, strict Anti-Slop Vanilla CSS design system, Quarto Markdown/Pyodide renderer, TanStack Query.
+2. **`frontend-architect`** ([`.agents/agents/frontend-architect.md`](./.agents/agents/frontend-architect.md)) — React + Vite + TS Feature-Based architecture, strict Anti-Slop Design System (Tailwind CSS v4 `@theme` + Radix UI + CVA + CSS Modules), Quarto Markdown/Pyodide renderer, TanStack Query.
 3. **`code-critic`** ([`.agents/agents/code-critic.md`](./.agents/agents/code-critic.md)) — Read-only security, SQL concurrency, slice-boundary, and UI anti-slop reviewer. Spawn as an independent subagent (`invoke_subagent`) to review completed `P0-XX` tasks against DoD.

@@ -106,13 +106,17 @@
 
 ---
 
-## 5. Дизайн-система та об'єднання UI
+## 5. Дизайн-система, стилізація та об'єднання UI
 
-Зберігаємо існуючу візуальну ідентичність із поточних `index.html` та `style.css`, винісши її у `frontend/src/shared/styles/tokens.css`:
+Зберігаємо існуючу візуальну ідентичність із поточних `index.html` та `style.css`, побудувавши її на **4-рівневій розширюваній системі стилізації**:
 
-- **Dark Mode (default):** фон `#08090d`, картки `#0c0e17`, скляні панелі `rgba(13, 16, 25, 0.72)`, текст `#f1f5f9` / `#94a3b8`, акцент `#FF6500` + ambient grid (`36–48px`) та м'який aurora radial glow.
-- **Light Mode:** фон `#FCF7F8`, текст `#413C3A` / `#656d76`, акцент `#F97316`, код `#EEE7E9`.
-- **Типографіка:** UI/заголовки — `SF Pro / System UI`, основний текст — `Ubuntu`, код і технічні бейджі — `JetBrains Mono`.
+1. **Токени (`frontend/src/shared/styles/tokens.css` + Tailwind CSS v4 `@theme`):** єдине джерело правди для всіх кольорів, шрифтів, радіусів (`6px / 10px / 14px`) і dark/light режимів.
+   - **Dark Mode (default):** фон `#08090d`, картки `#0c0e17`, скляні панелі `rgba(13, 16, 25, 0.72)`, текст `#f1f5f9` / `#94a3b8`, акцент `#FF6500` + ambient grid (`36–48px`) та м'який aurora radial glow.
+   - **Light Mode:** фон `#FCF7F8`, текст `#413C3A` / `#656d76`, акцент `#F97316`, код `#EEE7E9`.
+   - **Типографіка:** UI/заголовки — `SF Pro / System UI`, основний текст — `Ubuntu`, технічний chrome, бейджі, табличні числа (`tabular-nums`) та код — `JetBrains Mono`.
+2. **Базові примітиви (`frontend/src/shared/ui/`):** ~8–10 перевикористовуваних компонентів (`Button`, `GlassPanel`, `Input`, `Select`, `Modal`, `Tabs`, `Badge`, `StatusPill`, `DataTable`) на **Radix UI** (доступність) + **`CVA`** (`class-variance-authority`) + `cn()` (`clsx` + `tailwind-merge`) escape hatch для гнучкого розширення без дублювання.
+3. **Унікальні фічі (`frontend/src/features/<name>/`):** композиція з `shared/ui/` + Tailwind для розкладки та опційний локальний `*.module.css` для складних унікальних ефектів (наприклад, кастомний hover `CourseCard`), що читає ті самі `var(--...)` токени.
+4. **Контент курсів (`frontend/src/shared/markdown/prose.css`):** окремий ізольований CSS для рендеру `.md` лекцій (Quarto-колаути, табсети, формули KaTeX, таблиці, код).
 
 ### Єдина навігаційна оболонка (Unified App Shell)
 - **Top Navbar (завжди закріплений):** Лого, швидкі лінки (`Курси`, `Захисти`, умовно `Викладач` / `Адмінка`), Пошук (P1), Theme Toggle, Меню профілю.

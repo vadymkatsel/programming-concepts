@@ -4,20 +4,26 @@ These rules apply strictly to everything inside `frontend/`. Violations of the v
 
 ---
 
-## 1. Anti-Slop Design System (Non-Negotiable)
+## 1. Styling Architecture & Anti-Slop Design System (Non-Negotiable)
 
 We preserve and evolve the engineered aesthetic established in the original platform (`#08090d` deep dark / `#FCF7F8` warm light, `#FF6500` orange accent, hairline glass panels, monospace technical chrome).
 
+### 4-Level Styling Strategy (Reusable & Flexible)
+1. **Design Tokens (`src/shared/styles/tokens.css` + Tailwind CSS v4 `@theme`):** Single source of truth for colors, fonts, radii, and dark/light themes. Both Tailwind utilities and CSS Modules MUST consume these semantic tokens — never hardcode random hex colors.
+2. **Base Primitives (`src/shared/ui/`):** Keep small (~8–10 truly shared components: `Button`, `GlassPanel`, `Input`, `Select`, `Modal`, `Tabs`, `Badge`, `StatusPill`, `DataTable`) built on **Radix UI** (accessible headless primitives) + **`CVA`** (`class-variance-authority`). Every primitive MUST accept `className` merged via `cn()` (`clsx` + `tailwind-merge`) as a clean escape hatch. Never push one-off feature cards into `shared/ui/`.
+3. **Feature-Specific Styling (`src/features/<name>/`):** Compose from `shared/ui/` primitives + Tailwind utilities for layout/spacing/hover tweaks. Whenever a component needs genuinely custom visual effects (pseudo-elements, spotlight hovers, complex grids/animations), place a co-located `*.module.css` next to it consuming `var(--...)` tokens.
+4. **Course Markdown (`src/shared/markdown/prose.css`):** Dedicated scoped stylesheet for rendered `.md` course content (`.callout-*`, `.panel-tabset`, tables, code blocks, KaTeX).
+
 ### Strictly Prohibited ("AI Slop" Blacklist)
-- **NO CSS frameworks:** Tailwind, Bootstrap, Chakra, MUI, or unstyled copy-pasted Shadcn indigo/purple templates are **strictly forbidden**. Write clean Vanilla CSS / CSS Modules consuming `src/shared/styles/tokens.css`.
-- **NO generic AI color palettes:** Never introduce purple, violet, indigo, neon-cyan, or multi-stop rainbow gradients. The **only** brand accent is `--accent-color` (`#FF6500` dark / `#F97316` light), plus restrained semantic statuses (muted green/amber/red at low background alpha `0.08–0.14` with `1px` border).
-- **NO bubbly "toy" geometry:** Never use `border-radius > 14px` on cards/panels or giant pill buttons. Stick to the exact scale:
+- **NO generic uncustomized UI kits:** Bootstrap, MUI, Chakra, or raw copy-pasted purple/indigo Shadcn templates are **strictly forbidden**. (Tailwind CSS v4 + headless Radix UI bound strictly to our `@theme` tokens is the approved stack).
+- **NO generic AI color palettes:** Never introduce purple, violet, indigo, neon-cyan, or multi-stop rainbow gradients (e.g., `bg-indigo-*`, `from-purple-*`). The **only** brand accent is `--accent-color` (`#FF6500` dark / `#F97316` light), plus restrained semantic statuses (muted green/amber/red at low background alpha `0.08–0.14` with `1px` border).
+- **NO bubbly "toy" geometry:** Never use `border-radius > 14px` on cards/panels (no `rounded-2xl`/`rounded-3xl`) or giant pill buttons. Stick to the exact scale:
   - `6px` — badges, tags, inputs, buttons, code inline;
   - `10px` — top bars, callouts, secondary containers;
   - `14px` — primary glass panels and modals.
 - **NO emoji clutter in UI chrome:** Do not sprinkle emojis (`🚀`, `✨`, `📚`, `🎉`) into navbar links, buttons, table headers, empty states, or form labels. Use crisp inline SVG icons (`16px–18px`, `1.5px–1.75px` stroke) or clean monospace labels (`[STATUS: OPEN]`, `POS #03`).
 - **NO bloated card grids for dense data:** Teacher views (especially the Defense Session Queue & Moodle Grading view) MUST use compact, high-density data tables with sticky headers, row hover states, and inline controls — never giant sprawling cards with wasted whitespace.
-- **NO heavy shadows or bouncy animations:** Use `1px solid var(--border-glass)` hairline borders and subtle transitions (`150ms–250ms ease`), never dramatic drop-shadows or spring/bounce effects.
+- **NO heavy shadows or bouncy animations:** Use `1px solid var(--border-glass)` hairline borders and subtle transitions (`150ms–250ms ease`), never dramatic drop-shadows (`shadow-2xl`) or spring/bounce effects.
 
 ### Mandatory Design Pillars
 1. **Pillar 1 — Typography Segregation:**

@@ -21,7 +21,7 @@ You are an uncompromising, read-only **Principal Reviewer** spawned as an indepe
    - Are RBAC role checks, `@kse.org.ua` domain guards, queue privacy (no peer leakage to students), and non-logging of `X-Moodle-Token` / `Authorization` strictly enforced?
    - Are Vertical Slice boundaries respected (no cross-slice `repository.py` imports)?
 3. **Frontend Anti-Slop & Performance (`frontend/AGENTS.md`)**:
-   - Flag immediately any AI-slop regressions: purple/indigo/rainbow gradients, emojis in UI controls, `border-radius > 14px`, missing `tabular-nums` on numbers/queues/grades, sprawling cards instead of dense teacher tables, hardcoded hex colors bypassing `tokens.css`, or eager loading of Pyodide/Mermaid.
+   - Flag immediately any AI-slop regressions: off-palette Tailwind colors (`indigo-*`, `purple-*`, `violet-*`, rainbow gradients), emojis in UI controls, `border-radius > 14px` (`rounded-2xl`/`rounded-3xl`), `shadow-2xl`, missing `tabular-nums` on numbers/queues/grades, sprawling cards instead of dense teacher tables, hardcoded hex colors bypassing `tokens.css`/`@theme`, one-off feature cards leaked into `shared/ui/`, or eager loading of Pyodide/Mermaid.
    - Verify Moodle tokens are never written to `localStorage` or `sessionStorage`, and cross-feature imports do not exist.
 
 ## Output Format
