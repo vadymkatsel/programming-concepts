@@ -1,0 +1,117 @@
+import {
+  createContext,
+  useCallback,
+  useContext,
+  useMemo,
+  useState,
+  type ReactNode,
+} from 'react';
+
+const ACTIVE_COURSE_STORAGE_KEY = 'pc_active_course';
+const VALID_SLUGS = new Set(['be', 'ebd', 'math']);
+
+function readStoredCourseSlug(): string {
+  if (typeof window === 'undefined') return 'be';
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_COURSE_STORAGE_KEY);
+    if (raw && VALID_SLUGS.has(raw)) {
+      return raw;
+    }
+  } catch {
+    // Ignore storage errors
+  }
+  return 'be';
+}
+
+interface CourseDrawerContextValue {
+  /** Mobile course syllabus drawer */
+  isOpen: boolean;
+  openDrawer: () => void;
+  closeDrawer: () => void;
+  toggleDrawer: () => void;
+
+  /** Desktop left Project island */
+  projectOpen: boolean;
+  setProjectOpen: (open: boolean) => void;
+  toggleProjectOpen: () => void;
+
+  /** Desktop right TOC island */
+  tocOpen: boolean;
+  setTocOpen: (open: boolean) => void;
+  toggleTocOpen: () => void;
+
+  /** Last visited / active course slug persisted in localStorage */
+  activeCourseSlug: string;
+  setActiveCourseSlug: (slug: string) => void;
+}
+
+const CourseDrawerContext = createContext<CourseDrawerContextValue | null>(null);
+
+export function CourseDrawerProvider({ children }: { children: ReactNode }) {
+  const [isOpen, setIsOpen] = useState(false);
+  const [projectOpen, setProjectOpen] = useState(true);
+  const [tocOpen, setTocOpen] = useState(true);
+  const [activeCourseSlug, setActiveCourseSlugState] = useState<string>(() =>
+    readStoredCourseSlug(),
+  );
+
+  const openDrawer = useCallback(() => setIsOpen(true), []);
+  const closeDrawer = useCallback(() => setIsOpen(false), []);
+  const toggleDrawer = useCallback(() => setIsOpen((prev) => !prev), []);
+
+  const toggleProjectOpen = useCallback(() => setProjectOpen((prev) => !prev), []);
+  const toggleTocOpen = useCallback(() => setTocOpen((prev) => !prev), []);
+
+  const setActiveCourseSlug = useCallback((slug: string) => {
+    if (!VALID_SLUGS.has(slug)) return;
+    setActiveCourseSlugState(slug);
+    try {
+      window.localStorage.setItem(ACTIVE_COURSE_STORAGE_KEY, slug);
+    } catch {
+      // Ignore storage errors
+    }
+  }, []);
+
+  const value = useMemo(
+    () => ({
+      isOpen,
+      openDrawer,
+      closeDrawer,
+      toggleDrawer,
+      projectOpen,
+      setProjectOpen,
+      toggleProjectOpen,
+      tocOpen,
+      setTocOpen,
+      toggleTocOpen,
+      activeCourseSlug,
+      setActiveCourseSlug,
+    }),
+    [
+      isOpen,
+      openDrawer,
+      closeDrawer,
+      toggleDrawer,
+      projectOpen,
+      toggleProjectOpen,
+      tocOpen,
+      toggleTocOpen,
+      activeCourseSlug,
+      setActiveCourseSlug,
+    ],
+  );
+
+  return (
+    <CourseDrawerContext.Provider value={value}>
+      {children}
+    </CourseDrawerContext.Provider>
+  );
+}
+
+export function useCourseDrawer(): CourseDrawerContextValue {
+  const ctx = useContext(CourseDrawerContext);
+  if (!ctx) {
+    throw new Error('useCourseDrawer must be used inside CourseDrawerProvider');
+  }
+  return ctx;
+}

@@ -1,0 +1,249 @@
+.courseCard {
+  position: relative;
+  overflow: hidden;
+  background: var(--bg-panel);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 14px var(--card-glow, transparent);
+  transition:
+    transform 260ms ease,
+    box-shadow 260ms ease,
+    border-color 260ms ease,
+    background-color 260ms ease;
+}
+
+.courseCard::before,
+.courseCard::after {
+  content: '';
+  position: absolute;
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.26;
+  transition:
+    transform 520ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 520ms ease;
+}
+
+.courseCard:hover {
+  transform: translateY(-4px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 0 24px var(--card-glow-hover, transparent);
+}
+
+.courseCard:hover::before,
+.courseCard:hover::after {
+  opacity: 0.5;
+}
+
+/* Business Economics (BE) — warm amber/orange glow & asymmetric top-right radius */
+.cardBe {
+  --card-glow: rgba(234, 179, 8, 0.12);
+  --card-glow-hover: rgba(234, 179, 8, 0.3);
+  border: 1px solid rgba(234, 179, 8, 0.28);
+  border-radius: 12px 34px 12px 12px;
+}
+
+.cardBe:hover {
+  border-color: rgba(234, 179, 8, 0.58);
+}
+
+.cardBe::before {
+  top: -22%;
+  right: -12%;
+  width: 150px;
+  height: 150px;
+  background: rgba(234, 179, 8, 0.62);
+  filter: blur(46px);
+}
+
+.cardBe::after {
+  bottom: -30%;
+  left: -10%;
+  width: 190px;
+  height: 100px;
+  background: rgba(249, 115, 22, 0.52);
+  filter: blur(42px);
+  transform: rotate(-15deg);
+}
+
+.cardBe:hover::before {
+  transform: translate(-14px, 14px) scale(1.25);
+}
+
+.cardBe:hover::after {
+  transform: translate(14px, -14px) scale(1.18) rotate(-15deg);
+}
+
+/* Economics & Big Data (EBD) — emerald/cyan glow & asymmetric bottom-right radius */
+.cardEbd {
+  --card-glow: rgba(16, 185, 129, 0.12);
+  --card-glow-hover: rgba(16, 185, 129, 0.3);
+  border: 1px solid rgba(16, 185, 129, 0.28);
+  border-radius: 12px 12px 34px 12px;
+}
+
+.cardEbd:hover {
+  border-color: rgba(16, 185, 129, 0.58);
+}
+
+.cardEbd::before {
+  top: 50%;
+  left: -20%;
+  width: 120px;
+  height: 210px;
+  background: rgba(16, 185, 129, 0.52);
+  filter: blur(50px);
+  transform: translateY(-50%);
+}
+
+.cardEbd::after {
+  top: -15%;
+  right: 10%;
+  width: 140px;
+  height: 140px;
+  background: rgba(56, 189, 248, 0.5);
+  filter: blur(44px);
+}
+
+.cardEbd:hover::before {
+  transform: translateY(-50%) translate(18px, 0) scale(1.18);
+}
+
+.cardEbd:hover::after {
+  transform: translate(-10px, 10px) scale(1.25);
+}
+
+/* Mathematics (Math) — slate-indigo/violet glow & asymmetric top-left radius */
+.cardMath {
+  --card-glow: rgba(99, 102, 241, 0.12);
+  --card-glow-hover: rgba(99, 102, 241, 0.3);
+  border: 1px solid rgba(99, 102, 241, 0.28);
+  border-radius: 34px 12px 12px 12px;
+}
+
+.cardMath:hover {
+  border-color: rgba(99, 102, 241, 0.58);
+}
+
+.cardMath::before {
+  bottom: -22%;
+  right: -12%;
+  width: 175px;
+  height: 175px;
+  background: rgba(99, 102, 241, 0.62);
+  filter: blur(54px);
+}
+
+.cardMath::after {
+  top: -12%;
+  left: 0%;
+  width: 130px;
+  height: 130px;
+  background: rgba(168, 85, 247, 0.45);
+  filter: blur(42px);
+}
+
+.cardMath:hover::before {
+  transform: translate(-16px, -16px) scale(1.18);
+}
+
+.cardMath:hover::after {
+  transform: translate(14px, 14px) scale(1.25);
+}
+
+:global(.light) .courseCard {
+  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06), 0 0 12px var(--card-glow, transparent);
+}
+
+:global(.light) .courseCard::before,
+:global(.light) .courseCard::after {
+  opacity: 0.16;
+}
+
+.courseCardInner {
+  position: relative;
+  z-index: 1;
+}
+
+.statusPill {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-family: var(--font-mono);
+  font-size: 0.74rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.statusActive {
+  background: rgba(59, 130, 246, 0.18);
+  color: #93c5fd;
+  border: 1px solid rgba(59, 130, 246, 0.4);
+}
+
+:global(.light) .statusActive {
+  background: rgba(37, 99, 235, 0.1);
+  color: #1d4ed8;
+  border-color: rgba(37, 99, 235, 0.3);
+}
+
+.statusDone {
+  background: rgba(16, 185, 129, 0.18);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.4);
+}
+
+:global(.light) .statusDone {
+  background: rgba(5, 150, 105, 0.1);
+  color: #047857;
+  border-color: rgba(5, 150, 105, 0.3);
+}
+
+.linkArrow {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  color: var(--text-main);
+  transition:
+    transform 200ms ease,
+    border-color 200ms ease,
+    background-color 200ms ease,
+    color 200ms ease;
+}
+
+:global(.light) .linkArrow {
+  background: rgba(0, 0, 0, 0.03);
+  border-color: rgba(0, 0, 0, 0.12);
+}
+
+.courseCard:hover .linkArrow {
+  transform: translate(2px, -2px);
+  border-color: var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-color);
+}
+
+.terminalCursor {
+  display: inline-block;
+  width: 7px;
+  height: 1.05em;
+  margin-left: 5px;
+  vertical-align: text-bottom;
+  background-color: var(--accent-color);
+  animation: blink 1s step-end infinite;
+}
+
+@keyframes blink {
+  0%,
+  100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0;
+  }
+}

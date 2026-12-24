@@ -1,0 +1,118 @@
+/* ============================================================
+   DESIGN TOKENS — Programming Concepts Platform
+   Dark theme is default (:root / .dark); .light overrides for light mode.
+   ============================================================ */
+
+:root,
+:root.dark {
+  color-scheme: dark;
+
+  /* Surfaces — Pure Matte Obsidian / Neutral Charcoal */
+  --bg-deep: #07080a;
+  --bg-panel: rgba(15, 16, 20, 0.78);
+  --bg-panel-solid: #111216;
+  --bg-surface: rgba(255, 255, 255, 0.03);
+  --bg-surface-hover: rgba(255, 255, 255, 0.06);
+  --bg-bar: rgba(12, 13, 17, 0.86);
+  --code-bg: #0c0d11;
+
+  /* Borders */
+  --border-glass: rgba(255, 255, 255, 0.08);
+  --border-glass-hover: rgba(255, 255, 255, 0.16);
+  --border-subtle: rgba(255, 255, 255, 0.05);
+
+  /* Typography colors */
+  --text-main: #f1f5f9;
+  --text-muted: #94a3b8;
+  --text-dim: #64748b;
+
+  /* Single Brand Accent */
+  --accent-color: #FF6500;
+  --accent-fg: #08090d;
+  --accent-soft: rgba(255, 101, 0, 0.12);
+  --accent-border: rgba(255, 101, 0, 0.34);
+  --accent-glow: rgba(255, 101, 0, 0.22);
+
+  /* Ambient Grid & Subtle Glow */
+  --grid-line: rgba(255, 255, 255, 0.018);
+  --glow-primary: rgba(255, 101, 0, 0.032);
+  --glow-secondary: rgba(255, 255, 255, 0.012);
+
+  /* Semantic Statuses (restrained low-alpha) */
+  --status-success-bg: rgba(16, 185, 129, 0.12);
+  --status-success-fg: #6ee7b7;
+  --status-success-border: rgba(16, 185, 129, 0.28);
+
+  --status-warn-bg: rgba(245, 158, 11, 0.12);
+  --status-warn-fg: #fcd34d;
+  --status-warn-border: rgba(245, 158, 11, 0.28);
+
+  --status-danger-bg: rgba(239, 68, 68, 0.12);
+  --status-danger-fg: #fca5a5;
+  --status-danger-border: rgba(239, 68, 68, 0.28);
+
+  --status-info-bg: rgba(148, 163, 184, 0.11);
+  --status-info-fg: #cbd5e1;
+  --status-info-border: rgba(148, 163, 184, 0.24);
+
+  /* Typography */
+  --font-sans: 'Ubuntu', -apple-system, BlinkMacSystemFont, 'SF Pro Display', 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Geometry Scale */
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+}
+
+:root.light {
+  color-scheme: light;
+
+  /* Surfaces */
+  --bg-deep: #FCF7F8;
+  --bg-panel: rgba(255, 255, 255, 0.86);
+  --bg-panel-solid: #FFFFFF;
+  --bg-surface: rgba(65, 60, 58, 0.03);
+  --bg-surface-hover: rgba(65, 60, 58, 0.06);
+  --bg-bar: rgba(252, 247, 248, 0.9);
+  --code-bg: #EEE7E9;
+
+  /* Borders */
+  --border-glass: rgba(0, 0, 0, 0.08);
+  --border-glass-hover: rgba(0, 0, 0, 0.16);
+  --border-subtle: rgba(0, 0, 0, 0.05);
+
+  /* Typography colors */
+  --text-main: #413C3A;
+  --text-muted: #656d76;
+  --text-dim: #8b8582;
+
+  /* Single Brand Accent */
+  --accent-color: #F97316;
+  --accent-fg: #ffffff;
+  --accent-soft: rgba(249, 115, 22, 0.1);
+  --accent-border: rgba(249, 115, 22, 0.34);
+  --accent-glow: rgba(249, 115, 22, 0.16);
+
+  /* Ambient Grid & Subtle Glow */
+  --grid-line: rgba(65, 60, 58, 0.032);
+  --glow-primary: rgba(249, 115, 22, 0.035);
+  --glow-secondary: transparent;
+
+  /* Semantic Statuses */
+  --status-success-bg: rgba(16, 185, 129, 0.1);
+  --status-success-fg: #047857;
+  --status-success-border: rgba(16, 185, 129, 0.28);
+
+  --status-warn-bg: rgba(217, 119, 6, 0.1);
+  --status-warn-fg: #b45309;
+  --status-warn-border: rgba(217, 119, 6, 0.28);
+
+  --status-danger-bg: rgba(220, 38, 38, 0.1);
+  --status-danger-fg: #b91c1c;
+  --status-danger-border: rgba(220, 38, 38, 0.28);
+
+  --status-info-bg: rgba(71, 85, 105, 0.08);
+  --status-info-fg: #334155;
+  --status-info-border: rgba(71, 85, 105, 0.22);
+}

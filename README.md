@@ -26,7 +26,8 @@
 
 ## Документація
 
-1. [PRD.md](./docs/PRD.md) — продуктове бачення, ролі, флоу користувачів, етапи MVP → P1 → P2 → P3.
+1. [BACKLOG.md](./docs/BACKLOG.md) — поточний статус, список ключових файлів на рев'ю та черга наступних хвиль.
+2. [PRD.md](./docs/PRD.md) — продуктове бачення, ролі, флоу користувачів, етапи P0 (MVP) → P1 → P2 → P3.
 2. [ARCHITECTURE.md](./docs/ARCHITECTURE.md) — високорівнева та низькорівнева архітектура, хостинг під 60–120 студентів, Auth/RBAC, Moodle token security, міграція Quarto-фіч.
 3. [DB_SCHEMA.md](./docs/DB_SCHEMA.md) — нормалізована схема БД (групи, сесії захисту, черги, мульти-роботи) і SQL-транзакції без race conditions.
 4. [API_CONTRACTS.md](./docs/API_CONTRACTS.md) — REST-контракти між фронтендом і FastAPI.

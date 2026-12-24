@@ -1,0 +1,261 @@
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useParams } from 'react-router-dom';
+
+import { CourseSidebar } from '@/features/courses/CourseSidebar';
+import { CourseToc } from '@/features/courses/CourseToc';
+import styles from '@/features/courses/CourseReader.module.css';
+import {
+  flattenCourseModules,
+  getCourseBySlug,
+  getModuleLoader,
+} from '@/shared/courses/manifest';
+import { useCourseDrawer } from '@/shared/lib/course-drawer';
+import {
+  MarkdownRenderer,
+  type ParsedQuartoDocument,
+  preprocessQuarto,
+} from '@/shared/markdown';
+
+export function CoursePage() {
+  const { slug = '', '*': wildcardSlug = '' } = useParams();
+  const location = useLocation();
+  const { projectOpen, setProjectOpen, tocOpen, setTocOpen } = useCourseDrawer();
+
+  const normalizedModuleSlug =
+    wildcardSlug.replace(/^\/+|\/+$/g, '').replace(/\.(md|qmd)$/i, '') || 'index';
+
+  const course = getCourseBySlug(slug);
+  const flatModules = useMemo(
+    () => (course ? flattenCourseModules(course) : []),
+    [course],
+  );
+
+  const currentIndex = flatModules.findIndex((m) => m.slug === normalizedModuleSlug);
+  const currentModule = currentIndex >= 0 ? flatModules[currentIndex] : undefined;
+  const prevModule = currentIndex > 0 ? flatModules[currentIndex - 1] : undefined;
+  const nextModule =
+    currentIndex >= 0 && currentIndex < flatModules.length - 1
+      ? flatModules[currentIndex + 1]
+      : undefined;
+
+  const [doc, setDoc] = useState<ParsedQuartoDocument | null>(null);
+  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
+
+  useEffect(() => {
+    if (!course) {
+      setDoc(null);
+      setStatus('not-found');
+      return;
+    }
+
+    const loader = getModuleLoader(course.slug, normalizedModuleSlug);
+    if (!loader) {
+      setDoc(null);
+      setStatus('not-found');
+      return;
+    }
+
+    let cancelled = false;
+    setStatus('loading');
+
+    loader()
+      .then((raw) => {
+        if (cancelled) return;
+        const parsed = preprocessQuarto(raw, course.slug);
+        setDoc(parsed);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (cancelled) return;
+        setDoc(null);
+        setStatus('error');
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [course, normalizedModuleSlug]);
+
+  useEffect(() => {
+    if (status !== 'ready' || !course) return;
+    try {
+      const title = doc?.title ?? currentModule?.title ?? course.title;
+      localStorage.setItem(
+        'pc_last_module',
+        JSON.stringify({
+          courseSlug: course.slug,
+          courseCode: course.code,
+          moduleSlug: normalizedModuleSlug,
+          title,
+        }),
+      );
+    } catch {
+      // Ignore storage errors
+    }
+  }, [status, course, doc?.title, currentModule?.title, normalizedModuleSlug]);
+
+  useEffect(() => {
+    if (status !== 'ready') return;
+    if (location.hash) {
+      const targetId = decodeURIComponent(location.hash.slice(1));
+      const el = document.getElementById(targetId);
+      if (el) {
+        el.scrollIntoView({ block: 'start' });
+        return;
+      }
+    }
+    window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+  }, [status, slug, normalizedModuleSlug, location.hash]);
+
+  if (!course) {
+    return (
+      <div className={styles.shell}>
+        <div className={styles.readerIsland}>
+          <div className={styles.article}>
+            <div className={styles.stateBox}>
+              <p className={styles.stateCode}>[404 // COURSE NOT FOUND]</p>
+              <p className={styles.stateText}>
+                Курс &ldquo;{slug}&rdquo; не знайдено у каталозі платформи.
+              </p>
+              <Link to="/" className={styles.stateLink}>
+                <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
+                <span>RETURN TO HUB</span>
+              </Link>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const breadcrumbSegments = normalizedModuleSlug.split('/');
+  const hasHeadings = status === 'ready' && Boolean(doc && doc.headings.length > 0);
+  const displayTitle = doc?.title ?? currentModule?.title ?? course.title;
+
+  return (
+    <div className={styles.shell}>
+      {/* Island 1: Left Project Syllabus */}
+      <CourseSidebar course={course} activeModule={normalizedModuleSlug} />
+
+      {/* Island 2: Center Reader */}
+      <div className={styles.readerIsland}>
+        {/* Editor Breadcrumb Bar (Micro-nuance #3: reopen buttons ONLY when panel is collapsed) */}
+        <div className={styles.editorBar}>
+          <div className={styles.editorBarLeft}>
+            {!projectOpen && (
+              <button
+                type="button"
+                onClick={() => setProjectOpen(true)}
+                className={`${styles.reopenBtn} ${styles.reopenProject}`}
+                aria-label="Показати модулі курсу"
+              >
+                <ChevronRight size={13} strokeWidth={2} />
+                <span>Модулі</span>
+              </button>
+            )}
+
+            <nav aria-label="Назва файлу модуля" className={styles.breadcrumb}>
+              <span className={styles.breadcrumbCurrent}>
+                {breadcrumbSegments[breadcrumbSegments.length - 1]}.md
+              </span>
+            </nav>
+          </div>
+
+          {!tocOpen && hasHeadings && (
+            <button
+              type="button"
+              onClick={() => setTocOpen(true)}
+              className={`${styles.reopenBtn} ${styles.reopenToc}`}
+              aria-label="Показати зміст сторінки"
+            >
+              <ChevronLeft size={13} strokeWidth={2} />
+              <span>TOC</span>
+            </button>
+          )}
+        </div>
+
+        <article className={styles.article}>
+          {status === 'not-found' ? (
+            <div className={styles.stateBox}>
+              <p className={styles.stateCode}>[404 // MODULE NOT FOUND]</p>
+              <p className={styles.stateText}>
+                Модуль &ldquo;{normalizedModuleSlug}&rdquo; відсутній у курсі {course.title}.
+              </p>
+              <Link to={`/courses/${course.slug}/index`} className={styles.stateLink}>
+                <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
+                <span>BACK TO COURSE INDEX</span>
+              </Link>
+            </div>
+          ) : status === 'error' ? (
+            <div className={styles.stateBox}>
+              <p className={styles.stateCode}>[ERR // CONTENT LOAD FAILED]</p>
+              <p className={styles.stateText}>
+                Не вдалося завантажити вміст модуля. Спробуйте оновити сторінку.
+              </p>
+              <Link to={`/courses/${course.slug}/index`} className={styles.stateLink}>
+                <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
+                <span>BACK TO COURSE INDEX</span>
+              </Link>
+            </div>
+          ) : (
+            <>
+              <header className={styles.header}>
+                <h1 className={styles.title}>{displayTitle}</h1>
+                {doc?.subtitle && <p className={styles.subtitle}>{doc.subtitle}</p>}
+              </header>
+
+              {status === 'loading' || !doc ? (
+                <div aria-busy="true" aria-label="Loading module">
+                  <div className={styles.skeletonBar} style={{ width: '42%' }} />
+                  <div className={styles.skeletonBar} style={{ width: '96%' }} />
+                  <div className={styles.skeletonBar} style={{ width: '88%' }} />
+                  <div className={styles.skeletonBar} style={{ width: '74%' }} />
+                </div>
+              ) : (
+                <MarkdownRenderer markdown={doc.body} />
+              )}
+
+              {(prevModule || nextModule) && (
+                <nav className={styles.footerNav} aria-label="Module pagination">
+                  {prevModule ? (
+                    <Link
+                      to={`/courses/${course.slug}/${prevModule.slug}`}
+                      className={styles.navCard}
+                    >
+                      <span className={styles.navLabel}>
+                        <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
+                        <span>PREVIOUS</span>
+                      </span>
+                      <span className={styles.navTitle}>{prevModule.title}</span>
+                    </Link>
+                  ) : (
+                    <div />
+                  )}
+
+                  {nextModule && (
+                    <Link
+                      to={`/courses/${course.slug}/${nextModule.slug}`}
+                      className={`${styles.navCard} ${styles.navCardNext}`}
+                    >
+                      <span className={styles.navLabel}>
+                        <span>NEXT</span>
+                        <ArrowRight size={13} strokeWidth={1.75} aria-hidden />
+                      </span>
+                      <span className={styles.navTitle}>{nextModule.title}</span>
+                    </Link>
+                  )}
+                </nav>
+              )}
+            </>
+          )}
+        </article>
+      </div>
+
+      {/* Island 3: Right TOC */}
+      {hasHeadings && doc && <CourseToc headings={doc.headings} />}
+    </div>
+  );
+}
+
+export default CoursePage;

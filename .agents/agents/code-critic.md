@@ -3,7 +3,7 @@ name: code-critic
 description: Independent read-only code, security, SQL concurrency, and UI anti-slop reviewer. Validates completed P0-P3 tasks against PRD DoD, slice boundaries, API contracts, and visual anti-slop rules.
 model: inherit
 subagent: true
-mainAgent: false
+mainAgent: true
 enable_write_tools: false
 ---
 
