@@ -6,12 +6,20 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { coursesManifest } from '@/shared/courses/manifest';
 
 const ACTIVE_COURSE_STORAGE_KEY = 'pc_active_course';
-const VALID_SLUGS = new Set(['be', 'ebd', 'math']);
+const VALID_SLUGS = new Set<string>(coursesManifest.map((c) => c.slug));
+
+function getDefaultCourseSlug(): string {
+  const active = coursesManifest.find((c) => c.status === 'active');
+  if (active) return active.slug;
+  return coursesManifest[coursesManifest.length - 1]?.slug ?? 'be';
+}
 
 function readStoredCourseSlug(): string {
-  if (typeof window === 'undefined') return 'be';
+  const fallback = getDefaultCourseSlug();
+  if (typeof window === 'undefined') return fallback;
   try {
     const raw = window.localStorage.getItem(ACTIVE_COURSE_STORAGE_KEY);
     if (raw && VALID_SLUGS.has(raw)) {
@@ -20,7 +28,7 @@ function readStoredCourseSlug(): string {
   } catch {
     // Ignore storage errors
   }
-  return 'be';
+  return fallback;
 }
 
 interface CourseDrawerContextValue {

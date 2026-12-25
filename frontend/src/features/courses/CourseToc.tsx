@@ -145,15 +145,15 @@ export function CourseToc({ headings }: CourseTocProps) {
   };
 
   return (
-    <aside className={styles.toc} aria-label="On this page">
+    <aside className={styles.toc} aria-label="На цій сторінці">
       <div className={styles.header}>
-        <p className={styles.heading}>On this page</p>
+        <p className={styles.heading}>На цій сторінці</p>
         <button
           type="button"
           className={styles.collapseBtn}
           onClick={() => setTocOpen(false)}
           aria-label="Згорнути зміст сторінки"
-          title="Згорнути TOC"
+          title="Згорнути зміст"
         >
           <ChevronRight size={14} strokeWidth={2} />
         </button>

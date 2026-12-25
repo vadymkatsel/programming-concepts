@@ -7,7 +7,7 @@ export function DefensesPlaceholderPage() {
     <GlassPanel
       padding="lg"
       radius="lg"
-      className="flex min-h-[calc(100vh-74px)] w-full flex-col justify-between gap-6 rounded-[12px]"
+      className="flex min-h-[calc(100vh-116px)] w-full flex-col justify-between gap-6 rounded-[12px]"
     >
       <div className="flex flex-col gap-6">
       <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border-glass pb-4">

@@ -54,13 +54,13 @@ export function TerminalFacts() {
       radius="md"
       className="rounded-[12px] border-border-glass bg-bg-panel font-mono"
     >
-      <div className="mb-2 flex items-center justify-between gap-2 border-b border-border-subtle pb-2">
-        <div className="flex items-center gap-2 text-xs text-accent">
+      <div className="mb-2 flex min-w-0 items-center justify-between gap-2 border-b border-border-subtle pb-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs text-accent">
           <Terminal size={13} strokeWidth={2} className="shrink-0" />
           <span className="truncate">terminal@user:~$ ./fetch_fun_facts.sh</span>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <span className="text-[11px] tabular-nums text-text-dim">
             [{String(factIndex + 1).padStart(2, '0')}/
             {String(PYTHON_TRIVIA.length).padStart(2, '0')}]
@@ -70,7 +70,7 @@ export function TerminalFacts() {
             size="sm"
             onClick={nextFact}
             aria-label="Next fact"
-            className="h-6 px-2 text-[11px]"
+            className="hidden h-6 px-2 text-[11px] sm:inline-flex"
           >
             <RefreshCw size={11} strokeWidth={2} />
             <span>next</span>

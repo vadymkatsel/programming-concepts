@@ -151,12 +151,21 @@
 }
 
 :global(.light) .courseCard {
-  box-shadow: 0 6px 20px rgba(15, 23, 42, 0.06), 0 0 12px var(--card-glow, transparent);
+  box-shadow: 0 4px 16px rgba(45, 42, 38, 0.06);
+}
+
+:global(.light) .courseCard:hover {
+  box-shadow: 0 10px 26px rgba(45, 42, 38, 0.11);
 }
 
 :global(.light) .courseCard::before,
 :global(.light) .courseCard::after {
-  opacity: 0.16;
+  opacity: 0.24;
+}
+
+:global(.light) .courseCard:hover::before,
+:global(.light) .courseCard:hover::after {
+  opacity: 0.38;
 }
 
 .courseCardInner {

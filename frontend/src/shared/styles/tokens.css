@@ -16,6 +16,11 @@
   --bg-bar: rgba(12, 13, 17, 0.86);
   --code-bg: #0c0d11;
 
+  /* Liquid Glass Floating Bars (TopBar & Mobile Bottom Bar) */
+  --glass-bar-bg: rgba(12, 13, 18, 0.62);
+  --glass-bar-border: rgba(255, 255, 255, 0.07);
+  --glass-bar-shadow: 0 4px 20px rgba(0, 0, 0, 0.22);
+
   /* Borders */
   --border-glass: rgba(255, 255, 255, 0.08);
   --border-glass-hover: rgba(255, 255, 255, 0.16);
@@ -68,35 +73,40 @@
 :root.light {
   color-scheme: light;
 
-  /* Surfaces */
-  --bg-deep: #FCF7F8;
-  --bg-panel: rgba(255, 255, 255, 0.86);
-  --bg-panel-solid: #FFFFFF;
-  --bg-surface: rgba(65, 60, 58, 0.03);
-  --bg-surface-hover: rgba(65, 60, 58, 0.06);
-  --bg-bar: rgba(252, 247, 248, 0.9);
-  --code-bg: #EEE7E9;
+  /* Surfaces — Warm Paper / Soft Alabaster (easy on the eyes for long reading) */
+  --bg-deep: #F0EDE8;
+  --bg-panel: rgba(250, 248, 244, 0.92);
+  --bg-panel-solid: #FAF8F4;
+  --bg-surface: rgba(45, 42, 38, 0.035);
+  --bg-surface-hover: rgba(45, 42, 38, 0.065);
+  --bg-bar: rgba(248, 246, 241, 0.92);
+  --code-bg: #EFECE6;
+
+  /* Liquid Glass Floating Bars (TopBar & Mobile Bottom Bar) */
+  --glass-bar-bg: rgba(250, 248, 244, 0.7);
+  --glass-bar-border: rgba(45, 42, 38, 0.08);
+  --glass-bar-shadow: 0 4px 18px rgba(45, 42, 38, 0.06);
 
   /* Borders */
-  --border-glass: rgba(0, 0, 0, 0.08);
-  --border-glass-hover: rgba(0, 0, 0, 0.16);
-  --border-subtle: rgba(0, 0, 0, 0.05);
+  --border-glass: rgba(45, 42, 38, 0.1);
+  --border-glass-hover: rgba(45, 42, 38, 0.18);
+  --border-subtle: rgba(45, 42, 38, 0.06);
 
   /* Typography colors */
-  --text-main: #413C3A;
-  --text-muted: #656d76;
-  --text-dim: #8b8582;
+  --text-main: #2D2A28;
+  --text-muted: #5C5752;
+  --text-dim: #847E78;
 
-  /* Single Brand Accent */
-  --accent-color: #F97316;
+  /* Single Brand Accent — deeper burnt orange for crisp contrast on warm paper */
+  --accent-color: #D95500;
   --accent-fg: #ffffff;
-  --accent-soft: rgba(249, 115, 22, 0.1);
-  --accent-border: rgba(249, 115, 22, 0.34);
-  --accent-glow: rgba(249, 115, 22, 0.16);
+  --accent-soft: rgba(217, 85, 0, 0.08);
+  --accent-border: rgba(217, 85, 0, 0.28);
+  --accent-glow: rgba(217, 85, 0, 0.08);
 
   /* Ambient Grid & Subtle Glow */
-  --grid-line: rgba(65, 60, 58, 0.032);
-  --glow-primary: rgba(249, 115, 22, 0.035);
+  --grid-line: rgba(45, 42, 38, 0.03);
+  --glow-primary: rgba(217, 85, 0, 0.018);
   --glow-secondary: transparent;
 
   /* Semantic Statuses */

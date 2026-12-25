@@ -122,7 +122,8 @@
 Весь сайт побудований як набір скляних «острівців» (`islands`) із зазором `8px` на темному фоні `#08090d` (або `#FCF7F8` у світлій темі):
 - **Top Header (`44px`):** `[>] Programming Concepts` зліва (повертає на `/`), у `/admin/*` — кнопка `← До сайту`; справа — `Шукати... (Ctrl+K)`, перемикач теми (`Dark/Light`), бейдж групи/ролі та аватар профілю (`/profile`).
 - **Left Tool Window Rail (`64px` із міні-підписами):** фізично відокремлює глобальні сервіси від дерева курсу. Зверху: `Хаб` (`/`), `Курс` (відкриває останній/активний курс або згортає/розгортає панель `Project`), `Захист` (`/defenses`); знизу: `Адмін` (`/admin`), `Автори` (`/authors`), `GitHub`. На мобілці (`< 768px`) перетворюється на нижній `Bottom Tab Bar`.
-- **Головна (`/` — Welcome Island):** візитівка, 3 фірмові картки курсів (`BE`, `EBD`, `Math`), картка сервісу `Захисти`, `Update log` та `TerminalFacts` знизу.
+- **Головна (`/` — Welcome Island):** 3 сталі картки-контейнери контенту (`be`, `ebd`, `math` — плашка `Активний` визначається автоматично наявністю хоч одного неархівного потоку `streams` із відповідним `content_slug`), 50/50 середній ряд (`Update log` + `Швидкий доступ`) та окремий острівець `TerminalFacts` знизу.
+- **Дефолтний курс по кліку `Курс` на рейці:** пріоритет вибору — 1) останній відкритий юзером (`localStorage`), 2) `content_slug` потоку залогіненого студента (`GET /auth/me`), 3) перший активний курс, 4) останній курс у маніфесті.
 - **Курс (`/courses/:slug/*`):** 3 острівці — **Left `Project` Island** (дропдаун перемикання курсу `BE / EBD / MATH` прямо в шапці `Project`, згорнуті секції `collapse-level: 1`, кнопка згортання `◂`), **Center Reader Island** (`max-w-[820px]`, хлібні крихти, `.course-prose`, `Pyodide` з темою `github-dark/light`), **Right `On this page` TOC Island** (власний скрол, клік-перехід, scroll-spy, кнопка згортання `▸`).
 - **Сервіси (`/defenses`, `/profile`, `/admin/*`):** чистий головний острівець без зайвих бокових панелей.
 
@@ -174,26 +175,26 @@ $$\text{estimated\_start\_at} = \text{session.starts\_at} + (P - 1) \times \text
 ```text
 backend/app/
 ├── main.py                # Збірка FastAPI app + реєстрація роутерів слайсів
-├── core/                  # Спільна інфраструктура: config, db pool (psycopg3), JWT/RBAC, error handlers
-└── modules/               # Вертикальні слайси (1 папка = 1 бізнес-домен)
-    ├── auth/              # /me, onboarding
-    ├── courses/           # /courses, /courses/{slug}/modules
-    ├── groups/            # CRUD груп, Moodle CSV імпорт
-    ├── defenses/          # Сесії захисту, атомарні бронювання, черги
-    ├── admin/             # Керування ролями та користувачами
-    └── pb_bridge/         # (P1) Автогрейдинг через Moodle API
+├── infra/                 # Технічна інфраструктура: config, db (psycopg3), auth (JWT/RBAC), moodle (P1), errors
+└── modules/               # Вертикальні бізнес-слайси (1 ресурс = 1 префікс = 1 папка)
+    ├── auth/              # /auth (me, onboarding)
+    ├── groups/            # /streams, /groups (потоки, групи, довідник робіт, CSV імпорт)
+    ├── defenses/          # /defenses (сесії, тікети, таблиця захисту)
+    ├── users/             # /users (ролі, переведення студентів — superadmin)
+    ├── courses/           # /courses (порядок і видимість модулів, P1)
+    └── grading/           # /grading (вбудоване пакетне автооцінювання Moodle, P1)
 ```
 
 #### Як стандартизувати слайси в Python без C#-бойлерплейту (`IEndpoint` / `IService`)
 У Python замість жорсткої ієрархії класів та інтерфейсів контрактом виступає **конвенція модуля + типізація Pydantic + `Depends()`**:
 
-1. **Єдина точка входу слайсу (`router.py`):** кожен модуль у `app/modules/<slice>/` експортує об'єкт `router: APIRouter`. Головний `app/main.py` просто підключає їх через `app.include_router(defenses_router, prefix="/api/v1")`.
+1. **Єдина точка входу слайсу (`router.py`):** кожен модуль у `app/modules/<slice>/` експортує `router: APIRouter` зі своїм ресурсно-орієнтованим префіксом. Головний `app/main.py` підключає їх під `/api/v1` — додавання нового сервісу не змінює жодного існуючого слайсу (OCP).
 2. **Суворий контракт I/O (`schemas.py`):** кожен ендпоінт приймає типізовані Pydantic v2 моделі й повертає явний `response_model=...`. Це замінює C#-івські DTO-контракти, валідує дані в рантаймі й автоматично генерує `/openapi.json` для TypeScript.
 3. **Адаптивна внутрішня структура (без штучних файлів):**
-   - *Простий слайс* (`courses`): `router.py` + `schemas.py` (+ `repository.py`).
-   - *Середній/складний слайс* (`defenses`, `groups`, `pb_bridge`): `router.py` (HTTP + `Depends`) → `service.py` (бізнес-правила) → `repository.py` (чистий параметризований SQL на `psycopg3`).
-4. **DI та тести без контейнерів:** залежності (`db`, `current_user`, `require_role`) прокидаються функціями через `Depends(...)`. Якщо для тестів або зовнішньої інтеграції (наприклад, `MoodleClient` у `pb_bridge`) потрібен формальний контракт як `interface` у C# — використовуємо `typing.Protocol` (структурна типізація без наслідування).
-5. **Межі між слайсами:** слайс А не імпортує внутрішні SQL-функції з `repository.py` слайсу Б. Спільне живе в `app/core/`; взаємодія між модулями (якщо потрібна) іде лише через публічні функції `service.py` або власний read-only SQL `JOIN`.
+   - *Простий слайс* (`courses`, `users`): `router.py` + `schemas.py` (+ `repository.py`).
+   - *Середній/складний слайс* (`defenses`, `groups`, `grading`): `router.py` (HTTP + `Depends`) → `service.py` (доменні бізнес-правила) → `repository.py` (чистий параметризований SQL на `psycopg3`).
+4. **Чітка межа між `infra/` та `modules/`:** уся технічна інфраструктура (БД-пул, перевірка JWT, клієнт Moodle `infra/moodle.py`, глобальні помилки) живе в `app/infra/`. Слайси `defenses/` і `grading/` обидва незалежно користуються `app/infra/moodle.py` і нічого не знають одне про одного.
+5. **Межі між слайсами:** слайс А не імпортує `repository.py` слайсу Б. Якщо для тестів потрібен формальний контракт як `interface` у C# — використовуємо `typing.Protocol`.
 
 ### 7.2. Фронтенд (React + TypeScript) — Feature-Based + TanStack Query
 

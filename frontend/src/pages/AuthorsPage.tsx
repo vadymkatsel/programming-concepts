@@ -30,11 +30,11 @@ export function AuthorsPage() {
     <GlassPanel
       padding="lg"
       radius="lg"
-      className="flex min-h-[calc(100vh-74px)] w-full flex-col gap-5 rounded-[12px]"
+      className="flex min-h-[calc(100vh-116px)] w-full flex-col gap-5 rounded-[12px]"
     >
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-glass pb-4">
         <div className="flex flex-col gap-1">
-          <h1 className="m-0 font-mono text-lg font-bold tracking-tight text-text-main">
+          <h1 className="m-0 break-all font-mono text-base font-bold tracking-tight text-text-main sm:break-normal sm:text-lg">
             ~/programming-concepts/authors.md
           </h1>
           <p className="m-0 font-sans text-sm text-text-muted">
@@ -63,8 +63,8 @@ export function AuthorsPage() {
                 <h2 className="m-0 font-sans text-lg font-bold leading-tight text-text-main">
                   Вадим Кацель
                 </h2>
-                <Badge variant="warn">
-                  <Zap size={12} strokeWidth={2.2} />
+                <Badge variant="warn" className="max-w-full whitespace-normal text-left leading-snug">
+                  <Zap size={12} strokeWidth={2.2} className="shrink-0" />
                   <span>Project Creator &amp; Lead Architect</span>
                 </Badge>
               </div>
@@ -126,8 +126,8 @@ export function AuthorsPage() {
               <h2 className="m-0 font-sans text-base font-bold leading-tight text-text-main">
                 Євгеній Козолуп
               </h2>
-              <Badge variant="info">
-                <BookOpen size={12} strokeWidth={2} />
+              <Badge variant="info" className="max-w-full whitespace-normal text-left leading-snug">
+                <BookOpen size={12} strokeWidth={2} className="shrink-0" />
                 <span>Course Lecturer &amp; Academic Advisor</span>
               </Badge>
               <p className="m-0 pt-1 font-sans text-sm leading-relaxed text-text-muted">
@@ -150,8 +150,8 @@ export function AuthorsPage() {
               <h2 className="m-0 font-sans text-base font-bold leading-tight text-text-main">
                 Адріана Григоришина
               </h2>
-              <Badge variant="success">
-                <Code2 size={12} strokeWidth={2} />
+              <Badge variant="success" className="max-w-full whitespace-normal text-left leading-snug">
+                <Code2 size={12} strokeWidth={2} className="shrink-0" />
                 <span>Practice Contributor</span>
               </Badge>
               <p className="m-0 pt-1 font-sans text-sm leading-relaxed text-text-muted">

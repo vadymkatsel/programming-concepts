@@ -98,8 +98,29 @@
   }
 }
 
+.liquid-glass-bar {
+  background: var(--glass-bar-bg);
+  border-color: var(--glass-bar-border);
+  box-shadow: var(--glass-bar-shadow);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+}
+
 @media print {
+  :root,
+  html,
   body {
+    --text-main: #111827;
+    --text-muted: #4b5563;
+    --text-dim: #6b7280;
+    --bg-deep: #ffffff;
+    --bg-panel: #ffffff;
+    --bg-panel-solid: #ffffff;
+    --bg-surface: #f8fafc;
+    --bg-surface-hover: #f1f5f9;
+    --code-bg: #f8fafc;
+    --border-glass: #e2e8f0;
+    --border-glass-hover: #cbd5e1;
     background: #ffffff !important;
     color: #111827 !important;
   }
@@ -107,12 +128,42 @@
   body::before,
   header,
   aside,
-  nav[aria-label="Навігація між модулями"] {
+  [data-print-hide="true"],
+  nav[aria-label="Мобільна навігація"],
+  nav[aria-label="Module pagination"],
+  nav[aria-label="Навігація між модулями"],
+  .course-codeblock__copy,
+  .course-pyodide__actions,
+  .course-pyodide__stdin {
     display: none !important;
+  }
+
+  main {
+    padding: 0 !important;
+    margin: 0 !important;
   }
 
   article {
     max-width: 100% !important;
     padding: 0 !important;
+  }
+
+  .course-prose,
+  .course-prose p,
+  .course-prose li,
+  .course-prose h1,
+  .course-prose h2,
+  .course-prose h3,
+  .course-prose h4,
+  .course-prose strong {
+    color: #111827 !important;
+  }
+
+  .course-callout,
+  .course-codeblock,
+  .course-pyodide,
+  .course-table-wrap {
+    break-inside: avoid;
+    border-color: #d1d5db !important;
   }
 }

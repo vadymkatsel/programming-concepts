@@ -3,12 +3,47 @@ import { HighlightStyle, syntaxHighlighting } from '@codemirror/language';
 import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror';
-import { Loader2, Play, RotateCcw, Terminal } from 'lucide-react';
+import { Loader2, Play, RotateCcw, Square } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
 import { useIsDarkTheme } from './useIsDarkTheme';
 
-const PYODIDE_INDEX_URL = 'https://cdn.jsdelivr.net/pyodide/v0.27.4/full/';
-const PYODIDE_SCRIPT_URL = `${PYODIDE_INDEX_URL}pyodide.js`;
+const EXECUTION_TIMEOUT_MS = 15_000;
+
+interface WorkerStatusMessage {
+  type: 'status';
+  id: number;
+  status: 'loading-runtime' | 'loading-packages' | 'running';
+}
+
+interface WorkerResultMessage {
+  type: 'result';
+  id: number;
+  stdout: string;
+  stderr: string;
+  images: string[];
+  durationMs: number;
+}
+
+type WorkerMessage = WorkerStatusMessage | WorkerResultMessage;
+
+let sharedWorker: Worker | null = null;
+let nextRunId = 1;
+
+function getOrCreateWorker(): Worker {
+  if (!sharedWorker) {
+    sharedWorker = new Worker(new URL('./pyodide.worker.ts', import.meta.url), {
+      type: 'module',
+    });
+  }
+  return sharedWorker;
+}
+
+function resetSharedWorker(): void {
+  if (sharedWorker) {
+    sharedWorker.terminate();
+    sharedWorker = null;
+  }
+}
 
 // UX-02: Unified GitHub Dark / Light CodeMirror themes matching Shiki github-dark-default / github-light-default
 const githubDarkEditorTheme = EditorView.theme(
@@ -194,68 +229,6 @@ const githubLightHighlight = HighlightStyle.define([
 const githubDarkTheme = [githubDarkEditorTheme, syntaxHighlighting(githubDarkHighlight)];
 const githubLightTheme = [githubLightEditorTheme, syntaxHighlighting(githubLightHighlight)];
 
-interface PyodideInstance {
-  loadPackagesFromImports: (code: string) => Promise<void>;
-  runPythonAsync: (code: string) => Promise<unknown>;
-  globals: {
-    set: (key: string, value: unknown) => void;
-    get: (key: string) => unknown;
-    delete?: (key: string) => void;
-  };
-}
-
-declare global {
-  interface Window {
-    loadPyodide?: (config: { indexURL: string }) => Promise<PyodideInstance>;
-  }
-}
-
-let pyodideSingletonPromise: Promise<PyodideInstance> | null = null;
-
-function loadPyodideScript(): Promise<void> {
-  if (typeof window.loadPyodide === 'function') {
-    return Promise.resolve();
-  }
-
-  return new Promise((resolve, reject) => {
-    const existing = document.querySelector<HTMLScriptElement>(
-      `script[src="${PYODIDE_SCRIPT_URL}"]`,
-    );
-    if (existing) {
-      existing.addEventListener('load', () => resolve(), { once: true });
-      existing.addEventListener(
-        'error',
-        () => reject(new Error('Failed to load Pyodide runtime script')),
-        { once: true },
-      );
-      return;
-    }
-
-    const script = document.createElement('script');
-    script.src = PYODIDE_SCRIPT_URL;
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('Failed to load Pyodide runtime script'));
-    document.head.appendChild(script);
-  });
-}
-
-async function getPyodideRuntime(): Promise<PyodideInstance> {
-  if (!pyodideSingletonPromise) {
-    pyodideSingletonPromise = (async () => {
-      await loadPyodideScript();
-      if (typeof window.loadPyodide !== 'function') {
-        throw new Error('Pyodide loader not available on window');
-      }
-      return window.loadPyodide({ indexURL: PYODIDE_INDEX_URL });
-    })().catch((err) => {
-      pyodideSingletonPromise = null;
-      throw err;
-    });
-  }
-  return pyodideSingletonPromise;
-}
-
 export interface PyodideCellProps {
   initialCode: string;
 }
@@ -272,126 +245,112 @@ type CellStatus = 'idle' | 'loading-runtime' | 'loading-packages' | 'running';
 export function PyodideCell({ initialCode }: PyodideCellProps) {
   const cleanInitial = initialCode.replace(/^\n+|\n+$/g, '');
   const [code, setCode] = useState(cleanInitial);
+  const [stdinText, setStdinText] = useState('');
   const [status, setStatus] = useState<CellStatus>('idle');
   const [result, setResult] = useState<RunResult | null>(null);
   const isDark = useIsDarkTheme();
 
   const codeRef = useRef(code);
   codeRef.current = code;
+  const stdinRef = useRef(stdinText);
+  stdinRef.current = stdinText;
   const statusRef = useRef(status);
   statusRef.current = status;
+  const activeRunIdRef = useRef<number | null>(null);
+  const timeoutRef = useRef<number | null>(null);
 
-  const handleRun = async () => {
+  const usesInput = /\binput\s*\(/.test(code);
+
+  const clearRunTimer = () => {
+    if (timeoutRef.current !== null) {
+      window.clearTimeout(timeoutRef.current);
+      timeoutRef.current = null;
+    }
+  };
+
+  const handleStop = () => {
+    clearRunTimer();
+    activeRunIdRef.current = null;
+    resetSharedWorker();
+    setStatus('idle');
+    setResult({
+      stdout: '',
+      stderr: 'Виконання коду зупинено.',
+      images: [],
+      durationMs: 0,
+    });
+  };
+
+  const handleRun = () => {
     if (statusRef.current !== 'idle') return;
 
-    const currentCode = codeRef.current;
-    const isFirstLoad = pyodideSingletonPromise === null;
-    setStatus(isFirstLoad ? 'loading-runtime' : 'running');
+    const runId = nextRunId++;
+    activeRunIdRef.current = runId;
+    const isFreshWorker = sharedWorker === null;
+    setStatus(isFreshWorker ? 'loading-runtime' : 'running');
 
-    const startedAt = performance.now();
+    const worker = getOrCreateWorker();
+    const stdinLines = stdinRef.current.length > 0 ? stdinRef.current.split('\n') : [];
 
-    try {
-      const pyodide = await getPyodideRuntime();
+    const onMessage = (event: MessageEvent<WorkerMessage>) => {
+      const msg = event.data;
+      if (!msg || msg.id !== runId || activeRunIdRef.current !== runId) return;
 
-      // Auto-load imported packages (numpy, pandas, matplotlib, etc.)
-      if (/^\s*(?:import|from)\s+/m.test(currentCode)) {
-        setStatus('loading-packages');
-        await pyodide.loadPackagesFromImports(currentCode);
+      if (msg.type === 'status') {
+        setStatus(msg.status);
+        if (msg.status === 'running') {
+          clearRunTimer();
+          timeoutRef.current = window.setTimeout(() => {
+            if (activeRunIdRef.current !== runId) return;
+            activeRunIdRef.current = null;
+            resetSharedWorker();
+            setStatus('idle');
+            setResult({
+              stdout: '',
+              stderr: `Код виконувався довше ${EXECUTION_TIMEOUT_MS / 1000} секунд і був автоматично зупинений. Перевірте, чи немає в програмі нескінченного циклу.`,
+              images: [],
+              durationMs: EXECUTION_TIMEOUT_MS,
+            });
+          }, EXECUTION_TIMEOUT_MS);
+        }
+        return;
       }
 
-      setStatus('running');
-
-      pyodide.globals.set('__user_code__', currentCode);
-      pyodide.globals.set('__browser_input__', (promptText?: string) => {
-        const answer = window.prompt(promptText || 'Python input():');
-        return answer ?? '';
-      });
-
-      const executionOutput = await pyodide.runPythonAsync(`
-import sys, io, os, builtins, traceback, base64
-
-os.environ["MPLBACKEND"] = "Agg"
-
-_stdout_buf = io.StringIO()
-_stderr_buf = io.StringIO()
-_captured_images = []
-_orig_stdout = sys.stdout
-_orig_stderr = sys.stderr
-_orig_input = builtins.input
-
-sys.stdout = _stdout_buf
-sys.stderr = _stderr_buf
-builtins.input = lambda prompt="": str(__browser_input__(str(prompt)))
-
-_orig_plt_show = None
-_plt_mod = None
-try:
-    import matplotlib
-    matplotlib.use("Agg", force=True)
-    import matplotlib.pyplot as _plt_mod
-    _orig_plt_show = _plt_mod.show
-
-    def _capture_figs(*args, **kwargs):
-        for _num in list(_plt_mod.get_fignums()):
-            _fig = _plt_mod.figure(_num)
-            _buf = io.BytesIO()
-            _fig.savefig(_buf, format="png", dpi=140, bbox_inches="tight", facecolor="white")
-            _buf.seek(0)
-            _captured_images.append("data:image/png;base64," + base64.b64encode(_buf.read()).decode("ascii"))
-        _plt_mod.close("all")
-
-    _plt_mod.show = _capture_figs
-except Exception:
-    _plt_mod = None
-
-_exec_ns = {"__name__": "__main__"}
-try:
-    exec(__user_code__, _exec_ns)
-    if _plt_mod is not None and _plt_mod.get_fignums():
-        _capture_figs()
-except Exception:
-    traceback.print_exc(file=_stderr_buf)
-finally:
-    sys.stdout = _orig_stdout
-    sys.stderr = _orig_stderr
-    builtins.input = _orig_input
-    if _plt_mod is not None and _orig_plt_show is not None:
-        _plt_mod.show = _orig_plt_show
-
-(_stdout_buf.getvalue(), _stderr_buf.getvalue(), _captured_images)
-`);
-
-      let stdout = '';
-      let stderr = '';
-      let images: string[] = [];
-      if (
-        executionOutput &&
-        typeof (executionOutput as { toJs?: () => unknown }).toJs === 'function'
-      ) {
-        const tuple = (
-          executionOutput as { toJs: () => [string, string, string[]] }
-        ).toJs();
-        stdout = String(tuple[0] ?? '');
-        stderr = String(tuple[1] ?? '');
-        images = Array.isArray(tuple[2]) ? tuple[2].map(String) : [];
-      }
-
+      clearRunTimer();
+      worker.removeEventListener('message', onMessage);
+      worker.removeEventListener('error', onError);
+      activeRunIdRef.current = null;
+      setStatus('idle');
       setResult({
-        stdout,
-        stderr,
-        images,
-        durationMs: Math.round(performance.now() - startedAt),
+        stdout: msg.stdout,
+        stderr: msg.stderr,
+        images: msg.images,
+        durationMs: msg.durationMs,
       });
-    } catch (err) {
+    };
+
+    const onError = (err: ErrorEvent) => {
+      if (activeRunIdRef.current !== runId) return;
+      clearRunTimer();
+      activeRunIdRef.current = null;
+      resetSharedWorker();
+      setStatus('idle');
       setResult({
         stdout: '',
-        stderr: err instanceof Error ? err.message : String(err),
+        stderr: err.message || 'Не вдалося виконати код. Спробуйте запустити клітинку ще раз.',
         images: [],
-        durationMs: Math.round(performance.now() - startedAt),
+        durationMs: 0,
       });
-    } finally {
-      setStatus('idle');
-    }
+    };
+
+    worker.addEventListener('message', onMessage);
+    worker.addEventListener('error', onError);
+    worker.postMessage({
+      type: 'run',
+      id: runId,
+      code: codeRef.current,
+      stdinLines,
+    });
   };
 
   const runHandlerRef = useRef(handleRun);
@@ -405,7 +364,7 @@ finally:
           {
             key: 'Mod-Enter',
             run: () => {
-              void runHandlerRef.current();
+              runHandlerRef.current();
               return true;
             },
           },
@@ -417,6 +376,7 @@ finally:
 
   const handleReset = () => {
     setCode(cleanInitial);
+    setStdinText('');
     setResult(null);
   };
 
@@ -424,49 +384,51 @@ finally:
 
   const statusLabel =
     status === 'loading-runtime'
-      ? 'LOADING WASM...'
+      ? 'Python...'
       : status === 'loading-packages'
-        ? 'LOADING PKGS...'
-        : 'RUNNING...';
+        ? 'Пакети...'
+        : 'Виконання...';
 
   return (
     <div className="course-pyodide">
       <div className="course-pyodide__header">
         <div className="course-pyodide__meta">
-          <Terminal size={13} strokeWidth={1.75} aria-hidden />
-          <span className="course-pyodide__badge">PYTHON / PYODIDE</span>
+          <span className="course-pyodide__dot" aria-hidden="true" />
+          <span className="course-pyodide__badge">python</span>
           <span className="course-pyodide__hint">Ctrl+Enter</span>
         </div>
         <div className="course-pyodide__actions">
-          {(isModified || result !== null) && (
-            <button
-              type="button"
-              onClick={handleReset}
-              className="course-pyodide__btn course-pyodide__btn--ghost"
-              disabled={status !== 'idle'}
-            >
-              <RotateCcw size={13} strokeWidth={1.75} aria-hidden />
-              <span>RESET</span>
-            </button>
-          )}
           <button
             type="button"
-            onClick={() => void handleRun()}
-            className="course-pyodide__btn course-pyodide__btn--run"
-            disabled={status !== 'idle'}
+            onClick={handleReset}
+            disabled={status !== 'idle' || (!isModified && result === null && stdinText === '')}
+            className="course-pyodide__btn course-pyodide__btn--ghost"
+            title="Скинути код і вивід до початкового стану"
           >
-            {status === 'idle' ? (
-              <>
-                <Play size={13} strokeWidth={2} aria-hidden />
-                <span>RUN</span>
-              </>
-            ) : (
-              <>
-                <Loader2 size={13} strokeWidth={2} className="course-spin" aria-hidden />
-                <span>{statusLabel}</span>
-              </>
-            )}
+            <RotateCcw size={12} strokeWidth={1.75} aria-hidden />
+            <span>Reset</span>
           </button>
+          {status !== 'idle' ? (
+            <button
+              type="button"
+              onClick={handleStop}
+              className="course-pyodide__btn course-pyodide__btn--stop"
+              title="Зупинити виконання"
+            >
+              <Loader2 size={12} strokeWidth={2} className="course-spin" aria-hidden />
+              <span>{statusLabel}</span>
+              <Square size={9} fill="currentColor" aria-hidden />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleRun}
+              className="course-pyodide__btn course-pyodide__btn--run"
+            >
+              <Play size={11} strokeWidth={2.2} fill="currentColor" aria-hidden />
+              <span>Run</span>
+            </button>
+          )}
         </div>
       </div>
 
@@ -489,10 +451,31 @@ finally:
         />
       </div>
 
+      {usesInput && (
+        <div className="course-pyodide__stdin">
+          <label className="course-pyodide__stdin-label">
+            <span>stdin</span>
+            <textarea
+              rows={Math.min(4, Math.max(1, stdinText.split('\n').length))}
+              value={stdinText}
+              onChange={(e) => setStdinText(e.target.value)}
+              onKeyDown={(e) => {
+                if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+                  e.preventDefault();
+                  handleRun();
+                }
+              }}
+              placeholder="Вхідні дані для input() перед запуском (Enter — новий рядок)"
+              className="course-pyodide__stdin-input"
+            />
+          </label>
+        </div>
+      )}
+
       {result && (
         <div className="course-pyodide__output">
           <div className="course-pyodide__output-bar">
-            <span>OUTPUT</span>
+            <span>output</span>
             <span className="course-pyodide__timing">{result.durationMs} ms</span>
           </div>
           {result.stdout && (

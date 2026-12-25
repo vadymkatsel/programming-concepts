@@ -20,7 +20,7 @@
 │   └── API_CONTRACTS.md     # Контракти FastAPI (ендпоінти, DTO, помилки)
 ├── content/courses/         # Навчальні матеріали курсів (be, ebd, math)
 ├── frontend/                # React + Vite SPA (Feature-Based: app, pages, features, shared)
-├── backend/                 # FastAPI бекенд (Vertical Slice: core + modules/*)
+├── backend/                 # FastAPI бекенд (Vertical Slice: infra + modules/*)
 └── supabase/migrations/     # Версіоновані SQL-міграції
 ```
 

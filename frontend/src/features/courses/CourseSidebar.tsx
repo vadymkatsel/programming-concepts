@@ -1,7 +1,7 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
 import {
   coursesManifest,
   type CourseMeta,
@@ -166,41 +166,102 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
   const navigate = useNavigate();
   const { isOpen, closeDrawer, projectOpen, setProjectOpen } = useCourseDrawer();
   const totalModules = countModules(course.sections);
+  const [switcherOpen, setSwitcherOpen] = useState(false);
+  const switcherRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (!switcherOpen) return;
+    const onPointerDown = (e: MouseEvent) => {
+      if (switcherRef.current && !switcherRef.current.contains(e.target as Node)) {
+        setSwitcherOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setSwitcherOpen(false);
+    };
+    document.addEventListener('mousedown', onPointerDown);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', onPointerDown);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [switcherOpen]);
 
   const renderPanelContent = (isMobileDrawer: boolean) => (
     <div className="flex h-full flex-col">
-      {/* PyCharm Project Island Header with Course Switcher (Micro-nuance #4) & single collapse btn (Micro-nuance #3) */}
-      <div className="flex items-center justify-between gap-2 border-b border-border-glass px-3 py-2.5">
-        <div className="relative flex min-w-0 flex-1 items-center">
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute left-2 h-2 w-2 shrink-0 rounded-full"
-            style={{ backgroundColor: COURSE_DOT_COLOR[course.slug] }}
-          />
-          <select
+      {/* PyCharm Project Island Header with custom rounded Course Switcher & single collapse btn */}
+      <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border-glass px-3">
+        <div ref={switcherRef} className="relative min-w-0 flex-1">
+          <button
+            type="button"
             aria-label="Перемкнути курс"
-            value={course.slug}
-            onChange={(e) => {
-              navigate(`/courses/${e.target.value}`);
-              if (isMobileDrawer) closeDrawer();
-            }}
-            className="h-7 w-full cursor-pointer appearance-none rounded-[6px] border border-border-glass bg-bg-surface py-0 pr-6 pl-5.5 font-mono text-[11px] font-bold tracking-tight text-text-main outline-none transition-colors duration-150 hover:border-border-glass-hover hover:bg-bg-surface-hover focus-visible:border-accent"
+            aria-haspopup="listbox"
+            aria-expanded={switcherOpen}
+            onClick={() => setSwitcherOpen((prev) => !prev)}
+            className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-border-glass bg-bg-surface px-2.5 font-mono text-[11.5px] font-semibold tracking-tight text-text-main outline-none transition-colors duration-150 hover:border-border-glass-hover hover:bg-bg-surface-hover focus-visible:border-accent"
           >
-            {coursesManifest.map((item) => (
-              <option
-                key={item.slug}
-                value={item.slug}
-                className="bg-bg-panel-solid text-text-main"
-              >
-                {item.code} — {item.title}
-              </option>
-            ))}
-          </select>
-          <ChevronDown
-            size={12}
-            strokeWidth={2}
-            className="pointer-events-none absolute right-2 text-text-muted"
-          />
+            <span className="flex min-w-0 items-center gap-2">
+              <span
+                aria-hidden="true"
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: COURSE_DOT_COLOR[course.slug] }}
+              />
+              <span className="truncate">
+                {course.code} — {course.title}
+              </span>
+            </span>
+            <ChevronDown
+              size={13}
+              strokeWidth={2}
+              className={cn(
+                'shrink-0 text-text-muted transition-transform duration-150',
+                switcherOpen && 'rotate-180',
+              )}
+            />
+          </button>
+
+          {switcherOpen && (
+            <div
+              role="listbox"
+              aria-label="Доступні курси"
+              className="absolute top-[calc(100%+6px)] left-0 z-50 w-full overflow-hidden rounded-[10px] border border-border-glass-hover bg-bg-panel-solid p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+            >
+              {coursesManifest.map((item) => {
+                const isSelected = item.slug === course.slug;
+                return (
+                  <button
+                    key={item.slug}
+                    type="button"
+                    role="option"
+                    aria-selected={isSelected}
+                    onClick={() => {
+                      setSwitcherOpen(false);
+                      navigate(`/courses/${item.slug}`);
+                      if (isMobileDrawer) closeDrawer();
+                    }}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left font-mono text-[11.5px] transition-colors duration-150',
+                      isSelected
+                        ? 'bg-accent-soft font-semibold text-accent'
+                        : 'text-text-main hover:bg-bg-surface-hover',
+                    )}
+                  >
+                    <span className="flex min-w-0 items-center gap-2">
+                      <span
+                        aria-hidden="true"
+                        className="h-2 w-2 shrink-0 rounded-full"
+                        style={{ backgroundColor: COURSE_DOT_COLOR[item.slug] }}
+                      />
+                      <span className="truncate">
+                        {item.code} — {item.title}
+                      </span>
+                    </span>
+                    {isSelected && <Check size={13} strokeWidth={2.2} className="shrink-0" />}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
 
         {isMobileDrawer ? (
@@ -229,8 +290,8 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
 
       {/* Sub-meta strip */}
       <div className="flex items-center justify-between gap-2 px-3.5 pt-2.5 pb-1 font-mono text-[10px] uppercase tracking-wider text-text-dim tabular-nums">
-        <span>Project // {course.code}</span>
-        <span>{totalModules} mod</span>
+        <span>Зміст курсу</span>
+        <span>{totalModules} мод.</span>
       </div>
 
       {/* Course Sections Tree */}

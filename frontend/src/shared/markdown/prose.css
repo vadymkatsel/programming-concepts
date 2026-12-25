@@ -2,7 +2,7 @@
 
 .course-prose {
   font-family: var(--font-sans);
-  font-size: 1.03rem;
+  font-size: 1.06rem;
   line-height: 1.72;
   letter-spacing: -0.01em;
   color: var(--text-main);
@@ -26,7 +26,7 @@
   margin-top: 2.4rem;
   margin-bottom: 0.9rem;
   padding-bottom: 0.5rem;
-  font-size: 1.42rem;
+  font-size: 1.48rem;
   border-bottom: 1px solid var(--border-glass);
 }
 
@@ -34,13 +34,13 @@
   position: relative;
   margin-top: 1.75rem;
   margin-bottom: 0.65rem;
-  font-size: 1.15rem;
+  font-size: 1.22rem;
 }
 
 .course-prose h4 {
   margin-top: 1.35rem;
   margin-bottom: 0.5rem;
-  font-size: 1rem;
+  font-size: 1.06rem;
 }
 
 .course-heading-anchor {
@@ -154,12 +154,19 @@
 /* Inline Code & Keyboard Keys */
 .course-inline-code {
   font-family: var(--font-mono);
-  font-size: 0.84em;
-  padding: 0.14rem 0.4rem;
+  font-size: 0.85em;
+  padding: 0.12rem 0.38rem;
   border-radius: var(--radius-sm);
   background: var(--bg-surface-hover);
   border: 1px solid var(--border-glass);
   color: var(--text-main);
+  -webkit-box-decoration-break: clone;
+  box-decoration-break: clone;
+}
+
+.course-prose td .course-inline-code,
+.course-prose th .course-inline-code {
+  white-space: nowrap;
 }
 
 .course-prose kbd {
@@ -229,53 +236,45 @@
   background: var(--bg-surface);
 }
 
-/* Callouts */
+/* Callouts — Restrained Quarto-inspired obsidian body + low-alpha header strip */
 .course-callout {
   --callout-accent: var(--status-info-fg);
-  --callout-bg: var(--status-info-bg);
-  --callout-border: var(--status-info-border);
+  --callout-header-bg: rgba(59, 130, 246, 0.08);
   margin: 1.25rem 0;
   border-radius: var(--radius-md);
-  border: 1px solid var(--callout-border);
+  border: 1px solid var(--border-glass);
   border-left: 3px solid var(--callout-accent);
-  background: var(--callout-bg);
-  backdrop-filter: blur(12px);
+  background: var(--bg-panel-solid);
   overflow: hidden;
 }
 
 .course-callout--note {
   --callout-accent: var(--status-info-fg);
-  --callout-bg: var(--status-info-bg);
-  --callout-border: var(--status-info-border);
+  --callout-header-bg: rgba(59, 130, 246, 0.08);
 }
 
 .course-callout--tip {
   --callout-accent: var(--status-success-fg);
-  --callout-bg: var(--status-success-bg);
-  --callout-border: var(--status-success-border);
+  --callout-header-bg: rgba(16, 185, 129, 0.08);
 }
 
 .course-callout--warning {
   --callout-accent: var(--status-warn-fg);
-  --callout-bg: var(--status-warn-bg);
-  --callout-border: var(--status-warn-border);
+  --callout-header-bg: rgba(234, 179, 8, 0.09);
 }
 
 .course-callout--important {
   --callout-accent: var(--accent-color);
-  --callout-bg: var(--accent-soft);
-  --callout-border: var(--accent-border);
+  --callout-header-bg: rgba(255, 102, 0, 0.08);
 }
 
 .course-callout--caution {
   --callout-accent: var(--status-danger-fg);
-  --callout-bg: var(--status-danger-bg);
-  --callout-border: var(--status-danger-border);
+  --callout-header-bg: rgba(239, 68, 68, 0.08);
 }
 
 .course-callout--minimal {
   background: transparent;
-  backdrop-filter: none;
   border-top: 1px solid var(--border-glass);
   border-right: 1px solid var(--border-glass);
   border-bottom: 1px solid var(--border-glass);
@@ -286,17 +285,23 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.55rem;
+  gap: 0.5rem;
   width: 100%;
-  padding: 0.65rem 0.95rem;
-  background: transparent;
+  min-height: 30px;
+  padding: 0.32rem 0.78rem;
+  background: var(--callout-header-bg);
   border: 0;
-  color: var(--text-main);
-  font-family: var(--font-mono);
-  font-size: 0.8rem;
+  color: var(--callout-accent);
+  font-family: var(--font-sans);
+  font-size: 0.82rem;
   font-weight: 600;
-  letter-spacing: 0.01em;
+  letter-spacing: -0.01em;
   text-align: left;
+}
+
+.course-callout--minimal .course-callout__header,
+.course-callout--minimal .course-callout__trigger {
+  background: transparent;
 }
 
 .course-callout__header {
@@ -306,17 +311,17 @@
 
 .course-callout__trigger {
   cursor: pointer;
-  transition: background-color 150ms ease;
+  transition: filter 150ms ease;
 }
 
 .course-callout__trigger:hover {
-  background: var(--bg-surface-hover);
+  filter: brightness(1.12);
 }
 
 .course-callout__header-left {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .course-callout__icon {
@@ -335,8 +340,9 @@
 }
 
 .course-callout__body {
-  padding: 0.8rem 0.95rem 0.85rem;
-  font-size: 0.93rem;
+  padding: 0.78rem 0.95rem 0.82rem;
+  font-size: 0.96rem;
+  color: var(--text-main);
 }
 
 .course-callout__body > :last-child {
@@ -417,7 +423,7 @@
   margin-bottom: 0;
 }
 
-/* Code Blocks (Shiki) */
+/* Code Blocks (Shiki) — Slim, understated IDE header */
 .course-codeblock {
   margin: 1.25rem 0;
   border-radius: var(--radius-md);
@@ -431,29 +437,30 @@
   align-items: center;
   justify-content: space-between;
   gap: 0.75rem;
-  padding: 0.45rem 0.8rem;
+  min-height: 30px;
+  padding: 0.28rem 0.7rem;
   border-bottom: 1px solid var(--border-glass);
   background: var(--bg-surface);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.7rem;
 }
 
 .course-codeblock__meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.55rem;
+  gap: 0.5rem;
 }
 
 .course-codeblock__collapse-btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.4rem;
   padding: 0;
   border: 0;
   background: transparent;
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 0.74rem;
+  font-size: 0.72rem;
   cursor: pointer;
 }
 
@@ -472,35 +479,32 @@
 }
 
 .course-codeblock__lang {
-  padding: 0.1rem 0.45rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-glass);
-  color: var(--text-muted);
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  font-size: 0.68rem;
+  color: var(--text-dim);
+  text-transform: lowercase;
+  letter-spacing: 0.02em;
+  font-size: 0.69rem;
 }
 
 .course-codeblock__copy {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.22rem 0.55rem;
+  gap: 0.3rem;
+  padding: 0.16rem 0.46rem;
   border-radius: var(--radius-sm);
-  border: 1px solid var(--border-glass);
+  border: 1px solid transparent;
   background: transparent;
-  color: var(--text-muted);
+  color: var(--text-dim);
   font-family: var(--font-mono);
-  font-size: 0.68rem;
+  font-size: 0.66rem;
   font-weight: 500;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.03em;
   cursor: pointer;
   transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
 }
 
 .course-codeblock__copy:hover {
   color: var(--text-main);
-  border-color: var(--border-glass-hover);
+  border-color: var(--border-glass);
   background: var(--bg-surface-hover);
 }
 
@@ -511,11 +515,11 @@
 .course-codeblock__shiki pre,
 .course-codeblock__fallback {
   margin: 0 !important;
-  padding: 0.9rem 1rem !important;
+  padding: 0.85rem 1rem !important;
   background: transparent !important;
   font-family: var(--font-mono);
-  font-size: 0.84rem;
-  line-height: 1.6;
+  font-size: 0.88rem;
+  line-height: 1.65;
   overflow-x: auto;
 }
 
@@ -527,14 +531,18 @@
   padding: 0;
 }
 
-/* Pyodide Interactive Cell */
+/* Pyodide Interactive Cell — Slim, subtle interactive cue */
 .course-pyodide {
-  margin: 1.35rem 0;
+  margin: 1.3rem 0;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-glass);
-  border-top: 2px solid var(--accent-color);
   background: var(--code-bg);
   overflow: hidden;
+  transition: border-color 150ms ease;
+}
+
+.course-pyodide:focus-within {
+  border-color: var(--border-glass-hover);
 }
 
 .course-pyodide__header {
@@ -543,7 +551,8 @@
   justify-content: space-between;
   flex-wrap: wrap;
   gap: 0.5rem;
-  padding: 0.5rem 0.8rem;
+  min-height: 32px;
+  padding: 0.28rem 0.7rem;
   border-bottom: 1px solid var(--border-glass);
   background: var(--bg-surface);
   font-family: var(--font-mono);
@@ -552,42 +561,50 @@
 .course-pyodide__meta {
   display: inline-flex;
   align-items: center;
-  gap: 0.5rem;
-  color: var(--text-muted);
-  font-size: 0.72rem;
+  gap: 0.45rem;
+  color: var(--text-dim);
+  font-size: 0.7rem;
+}
+
+.course-pyodide__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 9999px;
+  background: var(--accent-color);
+  box-shadow: 0 0 6px var(--accent-glow);
+  flex-shrink: 0;
 }
 
 .course-pyodide__badge {
-  color: var(--text-main);
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  color: var(--text-muted);
+  font-weight: 500;
+  letter-spacing: 0.02em;
 }
 
 .course-pyodide__hint {
-  padding: 0.08rem 0.38rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-glass);
-  font-size: 0.66rem;
+  color: var(--text-dim);
+  font-size: 0.65rem;
+  opacity: 0.75;
 }
 
 .course-pyodide__actions {
   display: inline-flex;
   align-items: center;
-  gap: 0.45rem;
+  gap: 0.35rem;
 }
 
 .course-pyodide__btn {
   display: inline-flex;
   align-items: center;
-  gap: 0.35rem;
-  padding: 0.3rem 0.68rem;
+  gap: 0.3rem;
+  padding: 0.18rem 0.55rem;
   border-radius: var(--radius-sm);
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.69rem;
   font-weight: 600;
-  letter-spacing: 0.04em;
+  letter-spacing: 0.02em;
   cursor: pointer;
-  transition: opacity 150ms ease, border-color 150ms ease, background-color 150ms ease;
+  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease, opacity 150ms ease;
 }
 
 .course-pyodide__btn:disabled {
@@ -596,13 +613,25 @@
 }
 
 .course-pyodide__btn--run {
-  border: 1px solid var(--accent-color);
-  background: var(--accent-color);
-  color: #ffffff;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-color);
 }
 
 .course-pyodide__btn--run:hover:not(:disabled) {
-  opacity: 0.9;
+  background: var(--accent-color);
+  border-color: var(--accent-color);
+  color: #ffffff;
+}
+
+.course-pyodide__btn--stop {
+  border: 1px solid var(--status-danger-border);
+  background: var(--status-danger-bg);
+  color: var(--status-danger-fg);
+}
+
+.course-pyodide__btn--stop:hover {
+  filter: brightness(1.1);
 }
 
 .course-pyodide__btn--ghost {
@@ -611,36 +640,41 @@
   color: var(--text-muted);
 }
 
+.course-pyodide__btn--ghost:disabled {
+  opacity: 0.35;
+}
+
 .course-pyodide__btn--ghost:hover:not(:disabled) {
   color: var(--text-main);
   border-color: var(--border-glass-hover);
+  background: var(--bg-surface-hover);
 }
 
 .course-pyodide__editor {
   display: block;
   width: 100%;
-  padding: 0.9rem 1rem;
+  padding: 0.85rem 1rem;
   border: 0;
   outline: none;
   resize: vertical;
   background: transparent;
   color: var(--text-main);
   font-family: var(--font-mono);
-  font-size: 0.84rem;
-  line-height: 1.6;
+  font-size: 0.88rem;
+  line-height: 1.65;
   tab-size: 4;
 }
 
 .course-pyodide__cm-wrap {
   font-family: var(--font-mono);
-  font-size: 0.85rem;
+  font-size: 0.89rem;
 }
 
 .course-pyodide__cm-wrap .cm-editor {
   background: var(--code-bg) !important;
   font-family: var(--font-mono) !important;
-  font-size: 0.85rem;
-  line-height: 1.6;
+  font-size: 0.89rem !important;
+  line-height: 1.68 !important;
 }
 
 .course-pyodide__cm-wrap .cm-editor.cm-focused {
@@ -648,20 +682,75 @@
 }
 
 .course-pyodide__cm-wrap .cm-scroller {
-  padding: 0.45rem 0;
+  padding: 0.7rem 0 !important;
   font-family: var(--font-mono) !important;
+  font-size: 0.89rem !important;
+  line-height: 1.68 !important;
+}
+
+.course-pyodide__cm-wrap .cm-content {
+  padding: 0 0.85rem 0 0.45rem !important;
+}
+
+.course-pyodide__cm-wrap .cm-line {
+  line-height: 1.68 !important;
+  padding-left: 0.45rem !important;
 }
 
 .course-pyodide__cm-wrap .cm-gutters {
   background: transparent !important;
   border-right: 1px solid var(--border-glass) !important;
   color: var(--text-dim) !important;
-  padding-right: 4px;
+}
+
+.course-pyodide__cm-wrap .cm-lineNumbers .cm-gutterElement {
+  min-width: 2.35rem;
+  padding: 0 0.65rem 0 0.5rem !important;
+  line-height: 1.68 !important;
+  font-size: 0.8rem;
 }
 
 .course-pyodide__cm-wrap .cm-activeLineGutter,
 .course-pyodide__cm-wrap .cm-activeLine {
   background: rgba(255, 255, 255, 0.03) !important;
+}
+
+.course-pyodide__stdin {
+  border-top: 1px solid var(--border-glass);
+  background: var(--bg-surface);
+  padding: 0.32rem 0.7rem;
+}
+
+.course-pyodide__stdin-label {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.55rem;
+  font-family: var(--font-mono);
+  font-size: 0.69rem;
+  line-height: 1.5;
+  color: var(--text-dim);
+}
+
+.course-pyodide__stdin-input {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  background: transparent;
+  color: var(--text-main);
+  font-family: var(--font-mono);
+  font-size: 0.78rem;
+  line-height: 1.5;
+}
+
+.course-pyodide__stdin-input::placeholder {
+  color: var(--text-dim);
+  opacity: 0.75;
+}
+
+.course-spin {
+  animation: course-spin-anim 1s linear infinite;
 }
 
 .course-pyodide__output {

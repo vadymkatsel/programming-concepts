@@ -120,7 +120,7 @@ export function CoursePage() {
               </p>
               <Link to="/" className={styles.stateLink}>
                 <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
-                <span>RETURN TO HUB</span>
+                <span>На головну</span>
               </Link>
             </div>
           </div>
@@ -132,6 +132,25 @@ export function CoursePage() {
   const breadcrumbSegments = normalizedModuleSlug.split('/');
   const hasHeadings = status === 'ready' && Boolean(doc && doc.headings.length > 0);
   const displayTitle = doc?.title ?? currentModule?.title ?? course.title;
+  const activeSectionTitle = useMemo(() => {
+    const findSection = (sections: typeof course.sections): string | undefined => {
+      for (const sec of sections) {
+        if (sec.items.some((i) => i.slug === normalizedModuleSlug)) {
+          return sec.title || undefined;
+        }
+        if (sec.subsections) {
+          const nested = findSection(sec.subsections);
+          if (nested) return nested;
+        }
+      }
+      return undefined;
+    };
+    return findSection(course.sections);
+  }, [course, normalizedModuleSlug]);
+  const visiblePanels =
+    (projectOpen ? 1 : 0) + (tocOpen && hasHeadings ? 1 : 0);
+  const panelsState =
+    visiblePanels === 2 ? 'both' : visiblePanels === 1 ? 'one' : 'none';
 
   return (
     <div className={styles.shell}>
@@ -139,9 +158,9 @@ export function CoursePage() {
       <CourseSidebar course={course} activeModule={normalizedModuleSlug} />
 
       {/* Island 2: Center Reader */}
-      <div className={styles.readerIsland}>
+      <div className={styles.readerIsland} data-panels={panelsState}>
         {/* Editor Breadcrumb Bar (Micro-nuance #3: reopen buttons ONLY when panel is collapsed) */}
-        <div className={styles.editorBar}>
+        <div className={styles.editorBar} data-print-hide="true">
           <div className={styles.editorBarLeft}>
             {!projectOpen && (
               <button
@@ -170,7 +189,7 @@ export function CoursePage() {
               aria-label="Показати зміст сторінки"
             >
               <ChevronLeft size={13} strokeWidth={2} />
-              <span>TOC</span>
+              <span>Зміст</span>
             </button>
           )}
         </div>
@@ -184,7 +203,7 @@ export function CoursePage() {
               </p>
               <Link to={`/courses/${course.slug}/index`} className={styles.stateLink}>
                 <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
-                <span>BACK TO COURSE INDEX</span>
+                <span>До огляду курсу</span>
               </Link>
             </div>
           ) : status === 'error' ? (
@@ -195,12 +214,21 @@ export function CoursePage() {
               </p>
               <Link to={`/courses/${course.slug}/index`} className={styles.stateLink}>
                 <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
-                <span>BACK TO COURSE INDEX</span>
+                <span>До огляду курсу</span>
               </Link>
             </div>
           ) : (
             <>
               <header className={styles.header}>
+                <div className={styles.metaRow}>
+                  <span className={styles.courseBadge}>{course.code}</span>
+                  {activeSectionTitle && (
+                    <>
+                      <span className={styles.separator} aria-hidden="true">/</span>
+                      <span className={styles.sectionLabel}>{activeSectionTitle}</span>
+                    </>
+                  )}
+                </div>
                 <h1 className={styles.title}>{displayTitle}</h1>
                 {doc?.subtitle && <p className={styles.subtitle}>{doc.subtitle}</p>}
               </header>
@@ -217,7 +245,7 @@ export function CoursePage() {
               )}
 
               {(prevModule || nextModule) && (
-                <nav className={styles.footerNav} aria-label="Module pagination">
+                <nav className={styles.footerNav} aria-label="Навігація між модулями">
                   {prevModule ? (
                     <Link
                       to={`/courses/${course.slug}/${prevModule.slug}`}
@@ -225,7 +253,7 @@ export function CoursePage() {
                     >
                       <span className={styles.navLabel}>
                         <ArrowLeft size={13} strokeWidth={1.75} aria-hidden />
-                        <span>PREVIOUS</span>
+                        <span>Попередній</span>
                       </span>
                       <span className={styles.navTitle}>{prevModule.title}</span>
                     </Link>
@@ -239,7 +267,7 @@ export function CoursePage() {
                       className={`${styles.navCard} ${styles.navCardNext}`}
                     >
                       <span className={styles.navLabel}>
-                        <span>NEXT</span>
+                        <span>Наступний</span>
                         <ArrowRight size={13} strokeWidth={1.75} aria-hidden />
                       </span>
                       <span className={styles.navTitle}>{nextModule.title}</span>

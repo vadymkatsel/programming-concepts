@@ -2,29 +2,35 @@
 
 Схема приведена до 3-ї нормальної форми (3NF).  
 Ключові доменні принципи:
-- **Курс → Групи ↔ Викладачі**, **1 Студент → 1 Група** (`profiles.group_id`).
-- **Модель «Паспортний стіл» (1 робота = 1 тікет у черзі):** кожен запис у `defense_bookings` відповідає рівно **одному асайменту** з довідника `course_assignments` та займає рівно **одне місце `queue_position`**. Якщо студент на фронті обирає 2 роботи за раз, бекенд в одній транзакції створює 2 окремі рядки-тікети.
+- **Чітке розмежування «Контент курсу» vs «Потік (`streams`)»:**
+  - Навчальний контент (`.md` у GitHub: `be`, `ebd`, `math`) живе незалежно; у БД таблиця `course_modules` зберігає лише порядок та видимість модулів за `content_slug`.
+  - **Потік (`streams`, напр. `BE 2026-fall`, `Math 2026-fall`)** — це організаційний контейнер вищого рівня для **груп**, **робіт потоку (`stream_assignments` з їхніми `moodle_assignment_id` конкретного семестру!)** та **сесій захисту**, який `superadmin` створює й архівує на семестр, не зачіпаючи сам контент.
+- **Потік → Групи ↔ Викладачі**, **1 Студент → 1 Група** (`profiles.group_id`).
+- **Модель «Паспортний стіл» (1 робота = 1 тікет у черзі):** кожен рядок у `defense_bookings` відповідає рівно **одному асайменту** з `stream_assignments` та займає рівно **одне місце `queue_position`**. Поля `status` і `grade` на `defense_bookings` одразу закривають і викладацьку таблицю, і студентський перелік робіт із оцінками (`P1-06`) без жодних додаткових таблиць.
 
 ---
 
-## 1. ER-діаграма
+## 1. ER-діаграма (Ядро P0)
+
+*(Таблиці P1/P2 — `course_modules`, `teacher_moodle_credentials`, `student_module_progress`, `student_task_attempts` — винесені нижче окремо, щоб не засмічувати схему ядра).*
 
 ```mermaid
 erDiagram
-    courses ||--o{ course_modules : has
-    courses ||--o{ course_assignments : defines
-    courses ||--o{ groups : has
-    groups ||--o{ profiles : contains_students
-    groups }o--o{ profiles : teacher_groups
-    groups }o--o{ defense_sessions : defense_session_groups
-    profiles ||--o{ defense_sessions : creates_as_teacher
+    streams ||--o{ groups : contains
+    streams ||--o{ stream_assignments : defines
+    streams ||--o{ defense_sessions : hosts
+
+    groups ||--o{ profiles : "student (1:N)"
+    groups ||--o{ teacher_groups : has_teachers
+    profiles ||--o{ teacher_groups : "teaches (M:N)"
+
+    groups ||--o{ defense_session_groups : allowed_in
+    defense_sessions ||--o{ defense_session_groups : targets
+    profiles ||--o{ defense_sessions : creates
+
     defense_sessions ||--o{ defense_bookings : has_tickets
-    profiles ||--o{ defense_bookings : books_as_student
-    course_assignments ||--o{ defense_bookings : defended_in
-    profiles ||--o{ student_module_progress : tracks_P2
-    course_modules ||--o{ student_module_progress : tracked_in_P2
-    profiles ||--o{ student_task_attempts : solves_P2
-    course_modules ||--o{ student_task_attempts : has_tasks_P2
+    profiles ||--o{ defense_bookings : books
+    stream_assignments ||--o{ defense_bookings : defended_in
 ```
 
 ---
@@ -43,23 +49,13 @@ CREATE TYPE defense_booking_status AS ENUM (
 );
 ```
 
-### 2.2. Курси, модулі та довідник асайментів (`courses`, `course_modules`, `course_assignments`)
-Тексти модулів живуть у GitHub (`content/courses/...`); у БД зберігаються порядок/видимість модулів та канонічний список робіт (`course_assignments`) з опційною прив'язкою до ID завдання в Moodle.
+### 2.2. Метадані контенту (`course_modules`)
+Тексти модулів живуть у GitHub (`content/courses/{be,ebd,math}/...`). У БД лежать лише порядок і видимість модулів, прив'язані до `content_slug` (архівування потоків їх не чіпає).
 
 ```sql
-CREATE TABLE courses (
-    id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    slug         TEXT NOT NULL UNIQUE,           -- 'be', 'ebd', 'math'
-    title        TEXT NOT NULL,
-    description  TEXT NOT NULL DEFAULT '',
-    is_published BOOLEAN NOT NULL DEFAULT TRUE,
-    sort_order   INT NOT NULL DEFAULT 0,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-
 CREATE TABLE course_modules (
     id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id     UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    content_slug  TEXT NOT NULL,                 -- 'be', 'ebd', 'math'
     slug          TEXT NOT NULL,                 -- напр. 'loops/for-loops-ps'
     section_title TEXT NOT NULL DEFAULT '',
     title         TEXT NOT NULL,
@@ -67,16 +63,31 @@ CREATE TABLE course_modules (
     order_index   INT NOT NULL DEFAULT 0,
     is_visible    BOOLEAN NOT NULL DEFAULT TRUE,
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (course_id, slug)
+    UNIQUE (content_slug, slug)
 );
 
-CREATE INDEX idx_course_modules_course_order
-    ON course_modules (course_id, order_index);
+CREATE INDEX idx_course_modules_slug_order
+    ON course_modules (content_slug, order_index);
+```
 
--- Довідник робіт курсу (щоб уникати вільного тексту типу "пр1" vs "Практична №1")
-CREATE TABLE course_assignments (
+### 2.3. Потоки, довідник робіт потоку та групи (`streams`, `stream_assignments`, `groups`)
+Прив'язка `stream_assignments` саме до `stream_id` гарантує, що в новому семестрі нові `moodle_assignment_id` та нові здачі не конфліктують з архівними потоками.
+
+```sql
+CREATE TABLE streams (
+    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code          TEXT NOT NULL UNIQUE,          -- напр. 'BE-2026F', 'MATH-2026F'
+    name          TEXT NOT NULL,                 -- напр. 'Бізнес Економіка (Осінь 2026)'
+    academic_term TEXT NOT NULL,                 -- напр. '2026-fall'
+    content_slug  TEXT,                          -- опційна прив'язка до контенту ('be' | 'ebd' | 'math')
+    is_archived   BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+-- Довідник робіт конкретного потоку (з прив'язкою до Moodle assign ID цього семестру)
+CREATE TABLE stream_assignments (
     id                   UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id            UUID NOT NULL REFERENCES courses(id) ON DELETE CASCADE,
+    stream_id            UUID NOT NULL REFERENCES streams(id) ON DELETE CASCADE,
     work_type            TEXT NOT NULL DEFAULT 'Практика', -- 'Практика', 'Домашка', 'Проєкт'
     title                TEXT NOT NULL,                    -- напр. 'Практична №1: Змінні'
     moodle_assignment_id INT,                              -- опційний ID assign у Moodle (для P1 сабмітів і оцінок)
@@ -84,26 +95,25 @@ CREATE TABLE course_assignments (
     sort_order           INT NOT NULL DEFAULT 0,
     is_active            BOOLEAN NOT NULL DEFAULT TRUE,
     created_at           TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (course_id, title)
+    UNIQUE (stream_id, title)
 );
 
-CREATE INDEX idx_course_assignments_course
-    ON course_assignments (course_id, is_active, sort_order);
+CREATE INDEX idx_stream_assignments_stream
+    ON stream_assignments (stream_id, is_active, sort_order);
+
+CREATE TABLE groups (
+    id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    stream_id  UUID NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
+    name       TEXT NOT NULL,                    -- напр. 'BE-1', 'BE-2', 'Math-1'
+    is_active  BOOLEAN NOT NULL DEFAULT TRUE,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    UNIQUE (stream_id, name)
+);
 ```
 
-### 2.3. Групи, профілі та передпризначення з CSV (`groups`, `profiles`, `teacher_groups`, `preassigned_students`)
+### 2.4. Профілі, зв'язка викладачів із групами та Moodle CSV передпризначення
 
 ```sql
-CREATE TABLE groups (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    course_id     UUID NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
-    name          TEXT NOT NULL,                 -- напр. 'BE-1', 'BE-2', 'Math-1'
-    academic_term TEXT NOT NULL,                 -- напр. '2026-fall'
-    is_active     BOOLEAN NOT NULL DEFAULT TRUE,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (course_id, name, academic_term)
-);
-
 CREATE TABLE profiles (
     id          UUID PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
     email       TEXT NOT NULL UNIQUE,
@@ -139,13 +149,13 @@ CREATE TABLE preassigned_students (
 );
 ```
 
-### 2.4. Сесії захисту та тікети черги (`defense_sessions`, `defense_session_groups`, `defense_bookings`)
+### 2.5. Сесії захисту та тікети черги (`defense_sessions`, `defense_session_groups`, `defense_bookings`)
 
 ```sql
 CREATE TABLE defense_sessions (
     id                      UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     teacher_id              UUID NOT NULL REFERENCES profiles(id) ON DELETE RESTRICT,
-    course_id               UUID NOT NULL REFERENCES courses(id) ON DELETE RESTRICT,
+    stream_id               UUID NOT NULL REFERENCES streams(id) ON DELETE RESTRICT,
     title                   TEXT NOT NULL,
     description             TEXT NOT NULL DEFAULT '',
     location_or_link        TEXT NOT NULL DEFAULT '', -- Zoom URL або аудиторія
@@ -177,10 +187,10 @@ CREATE TABLE defense_bookings (
     id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     session_id     UUID NOT NULL REFERENCES defense_sessions(id) ON DELETE CASCADE,
     student_id     UUID NOT NULL REFERENCES profiles(id) ON DELETE CASCADE,
-    assignment_id  UUID NOT NULL REFERENCES course_assignments(id) ON DELETE RESTRICT,
+    assignment_id  UUID NOT NULL REFERENCES stream_assignments(id) ON DELETE RESTRICT,
     queue_position INT NOT NULL CHECK (queue_position >= 1),
     status         defense_booking_status NOT NULL DEFAULT 'active',
-    grade          NUMERIC(6,2),                 -- опційно заповнюється при виставленні оцінки (P1 Moodle push або локально)
+    grade          NUMERIC(6,2),                 -- заповнюється при виставленні оцінки (P1 Moodle push або локально; показується студенту в P1-06)
     graded_at      TIMESTAMPTZ,
     teacher_note   TEXT NOT NULL DEFAULT '',
     created_at     TIMESTAMPTZ NOT NULL DEFAULT now(),
@@ -207,9 +217,6 @@ CREATE INDEX idx_defense_bookings_session_pos
     ON defense_bookings (session_id, queue_position)
     WHERE status <> 'cancelled';
 ```
-
-> **Чому ліміт `max_tickets_per_student` (напр. до 2 робіт у сесії) перевіряється в домені бекенду, а не unique-індексом БД:**  
-> У БД один студент *може* мати кілька активних рядків у межах однієї `session_id` (бо це різні `assignment_id`). Точну кількість дозволених тікетів на студента (`max_tickets_per_student`) перевіряє `defenses/service.py` всередині `SELECT ... FOR UPDATE` транзакції — це робить констрейнт гнучко налаштовуваним для кожної сесії окремо.
 
 ---
 

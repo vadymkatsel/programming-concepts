@@ -25,20 +25,20 @@ export function TopBar() {
   return (
     <header
       className={cn(
-        'z-40 flex h-14 w-full shrink-0 items-center justify-between gap-4 rounded-[12px] border bg-bg-bar px-4 backdrop-blur-[16px] transition-colors duration-150',
-        isHomeRoute ? 'relative' : 'sticky top-5',
-        isAdminRoute ? 'border-accent-border' : 'border-border-glass',
+        'liquid-glass-bar z-40 flex h-13 w-full shrink-0 items-center justify-between gap-2 rounded-[14px] border px-2.5 transition-colors duration-150 sm:h-14 sm:gap-4 sm:px-4',
+        isHomeRoute ? 'relative' : 'sticky top-2.5 sm:top-4 md:top-5',
+        isAdminRoute && '!border-accent-border',
       )}
     >
       {/* Left: Mobile course drawer trigger + BrandLogo + Admin context bridge */}
-      <div className="flex min-w-0 items-center gap-2.5">
+      <div className="flex min-w-0 flex-1 items-center gap-2 sm:gap-2.5">
         {isCourseRoute && (
           <Button
             variant="secondary"
             size="icon"
             onClick={openDrawer}
             aria-label="Відкрити модулі курсу"
-            className="h-7 w-7 md:hidden"
+            className="h-7.5 w-7.5 shrink-0 min-[861px]:hidden"
           >
             <Menu size={15} strokeWidth={1.75} />
           </Button>
@@ -46,13 +46,13 @@ export function TopBar() {
 
         <Link
           to="/"
-          className="group flex shrink-0 items-center gap-2.5 text-text-main no-underline"
+          className="group flex min-w-0 items-center gap-2 text-text-main no-underline sm:gap-2.5"
         >
           <BrandLogo
             size="sm"
-            className="h-[24px] w-[38px] drop-shadow-[0_0_10px_var(--accent-glow)] transition-transform duration-200 group-hover:scale-[1.04]"
+            className="h-[22px] w-[34px] shrink-0 drop-shadow-[0_0_10px_var(--accent-glow)] transition-transform duration-200 group-hover:scale-[1.04] sm:h-[24px] sm:w-[38px]"
           />
-          <span className="truncate font-mono text-[15px] font-bold tracking-tight text-text-main">
+          <span className="truncate font-mono text-[13.5px] font-bold tracking-tight text-text-main sm:text-[15px]">
             Programming Concepts
           </span>
         </Link>

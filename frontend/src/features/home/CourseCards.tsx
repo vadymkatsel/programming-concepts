@@ -66,7 +66,7 @@ function CourseCardItem({ course }: { course: CourseMeta }) {
               {course.statusLabel}
             </span>
             <span className="font-mono text-[11px] tabular-nums text-text-dim">
-              {moduleCount} mod
+              {moduleCount} мод.
             </span>
           </div>
 
@@ -82,7 +82,7 @@ function CourseCardItem({ course }: { course: CourseMeta }) {
 export function CourseCards() {
   return (
     <section
-      aria-label="Available courses"
+      aria-label="Доступні курси"
       className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
     >
       {coursesManifest.map((course) => (

@@ -40,7 +40,7 @@ export function AdminPlaceholderPage() {
     <GlassPanel
       padding="lg"
       radius="lg"
-      className="flex min-h-[calc(100vh-74px)] w-full flex-col justify-between gap-6 rounded-[12px] border-accent-border"
+      className="flex min-h-[calc(100vh-116px)] w-full flex-col justify-between gap-6 rounded-[12px] border-accent-border"
     >
       <div className="flex flex-col gap-6">
         <div className="flex flex-wrap items-start justify-between gap-4 border-b border-border-glass pb-5">

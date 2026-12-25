@@ -137,7 +137,7 @@ export function ToolRail() {
       {/* Mobile Bottom Tab Bar (< 768px) */}
       <nav
         aria-label="Мобільна навігація"
-        className="fixed inset-x-2.5 bottom-2.5 z-40 flex h-14 items-center gap-1 rounded-[12px] border border-border-glass bg-bg-bar px-1.5 backdrop-blur-[16px] md:hidden"
+        className="liquid-glass-bar fixed inset-x-2.5 bottom-2.5 z-40 flex h-14 items-center gap-1 rounded-[14px] border px-1.5 md:hidden"
       >
         <Link to="/" className={mobileTabClass(isHome)}>
           <Home size={16} strokeWidth={1.75} />

@@ -1,14 +1,14 @@
-# API Contracts (FastAPI)
+# API Contracts (FastAPI — Resource-First REST)
 
 **Base URL (prod):** `https://<api-project>.vercel.app/api/v1`  
 **Формат:** JSON (`application/json`), UTF-8, ISO-8601 UTC timestamps (`2026-12-20T12:00:00Z`).  
-**Авторизація:** `Authorization: Bearer <supabase_access_token>`.  
-**Moodle Token (P1, non-persistent by default):** опційний заголовок `X-Moodle-Token: <token>` у викладацьких запитах (ніколи не логується сервером).  
-**Автогенерація типів:** FastAPI віддає `/openapi.json` → фронтенд генерує TS-типи через `openapi-typescript`.
+**Авторизація:** `Authorization: Bearer <supabase_access_token>`. Права доступу перевіряються через `Depends(require_role(...))` — URL групуються **виключно за ресурсами** (`1 ресурс = 1 префікс = 1 слайс`).  
+**Moodle Token (P1, non-persistent by default):** опційний заголовок `X-Moodle-Token: <token>` (обробляється через `app/infra/moodle.py`, ніколи не логується).  
+**Автогенерація типів:** FastAPI `/openapi.json` → `openapi-typescript` → `frontend/src/shared/lib/api-types.ts`.
 
 ---
 
-## 1. Єдиний формат помилок
+## 1. Єдиний формат помилок (`app/infra/errors.py`)
 
 ```json
 {
@@ -20,7 +20,7 @@
 }
 ```
 
-Стандартні коди помилок:
+Стандартні коди (`class ErrorCode(str, Enum)`):
 - `401 UNAUTHORIZED` — відсутній або невалідний JWT.
 - `403 FORBIDDEN_DOMAIN` — email поза `@kse.org.ua` та `allowed_emails`.
 - `403 FORBIDDEN_ROLE` — недостатньо прав (`teacher` / `superadmin`).
@@ -34,10 +34,11 @@
 
 ---
 
-## 2. Auth & Onboarding (P0)
+## 2. Слайс `auth/` (`/auth`, P0)
 
-### `GET /me`
+### `GET /auth/me`
 Поточний профіль, роль, група студента (або список груп викладача) та `needs_onboarding`.
+- **Auth:** будь-який авторизований користувач.
 - **Response `200`:**
 ```json
 {
@@ -49,36 +50,27 @@
   "group": {
     "id": "uuid",
     "name": "BE-1",
-    "course_slug": "be",
+    "stream_id": "uuid",
+    "content_slug": "be",
     "teachers": [{ "id": "uuid", "full_name": "Вадим Кацель" }]
   },
   "needs_onboarding": false
 }
 ```
 
-### `GET /onboarding/groups`
-Список активних груп із їхніми викладачами для першого вибору студентом (`group_id IS NULL`).
-
-### `POST /me/onboarding`
-Одноразова прив'язка нового студента до обраної групи (подальші переведення виконує `superadmin`).
+### `POST /auth/onboarding`
+Одноразова прив'язка нового студента до обраної групи (список доступних груп фронт отримує через `GET /groups?active=true`). Подальші переведення виконує `superadmin` через `PATCH /users/{id}`.
+- **Auth:** `student` (тільки якщо `group_id IS NULL`, інакше `409 ALREADY_ONBOARDED`).
 - **Request:** `{ "group_id": "uuid", "full_name": "Олена Коваленко" }`
 
 ---
 
-## 3. Courses, Modules & Assignments (P0 + P1)
+## 3. Слайс `groups/` (`/streams` та `/groups`, P0)
 
-### `GET /courses`
-Публічний список опублікованих курсів.
-
-### `GET /courses/{slug}/modules`
-Впорядкований список модулів курсу (`guest`/`student` бачать лише `is_visible = true`; `teacher`/`superadmin` — усі).
-
-### `PATCH /teacher/courses/{slug}/modules/reorder` *(P1)*
-Масове оновлення `order_index` та `is_visible` модулів курсу.
-
-### `GET /courses/{slug}/assignments`
-Список активних робіт курсу (`course_assignments`). Для авторизованого студента додатково повертає його поточний статус по кожній роботі (`none | active | completed | failed`), щоб UI одразу дизейблив уже захищені роботи.
-- **Response `200`:**
+### Потоки та довідник робіт (`/streams`)
+- `GET /streams?archived=false` — список потоків (авторизований).
+- `POST /streams` & `PATCH /streams/{stream_id}` — створення, редагування та архівування (`is_archived`) потоку (`superadmin`).
+- `GET /streams/{stream_id}/assignments` — список активних робіт потоку (`stream_assignments`). Для студента додатково повертає `my_status` (`none | active | completed | failed`) та `my_grade` (`P1-06`):
 ```json
 {
   "assignments": [
@@ -88,40 +80,32 @@
       "title": "Практична №1: Змінні та операції",
       "max_grade": 100,
       "moodle_assignment_id": 4512,
-      "my_status": "completed"
-    },
-    {
-      "id": "uuid-a2",
-      "work_type": "Практика",
-      "title": "Практична №2: Цикли",
-      "max_grade": 100,
-      "moodle_assignment_id": 4589,
-      "my_status": "none"
+      "my_status": "completed",
+      "my_grade": 95.0
     }
   ]
 }
 ```
+- `POST /streams/{stream_id}/assignments` & `PATCH /streams/assignments/{assignment_id}` — CRUD робіт потоку з опційним `moodle_assignment_id` (`teacher` | `superadmin`).
 
-### `POST /teacher/courses/{slug}/assignments` & `PATCH /teacher/assignments/{assignment_id}`
-Створення та редагування робіт у довіднику курсу (включно з опційним `moodle_assignment_id`).
+### Групи та CSV-імпорт (`/groups`)
+- `GET /groups?active=true&stream_id=` — список груп із викладачами (використовується і для онбордингу студента, і для адмінки).
+- `POST /groups` & `PATCH /groups/{group_id}` — CRUD груп і прив'язка викладачів `teacher_ids` (`superadmin`).
+- `POST /groups/{group_id}/import-csv` — батч-імпорт студентів із CSV Moodle (`superadmin`; оновлює існуючі `profiles` + робить `UPSERT` у `preassigned_students`).
 
 ---
 
-## 4. Defense Sessions & Ticket Queue (P0 + P1 Moodle Enrichment)
+## 4. Слайс `defenses/` (`/defenses`, P0 + P1 Moodle Enrichment)
 
-### 4.1. Student Endpoints (Приватна «лотерея»)
-
-> **Гарантія приватності:** студентські ендпоінти **ніколи** не повертають список інших студентів у черзі й не розкривають, які саме порядкові номери зараз вільні. Студент бачить лише кількість вільних тікетів (`available_tickets_count`) і власні тікети (`my_bookings`).
-
-#### `GET /defenses/sessions`
-Сесії захисту своєї групи (`status = 'open'` або де студент має власні тікети).
-- **Response `200`:**
+### `GET /defenses/sessions`
+Роль-адаптивний список сесій захисту:
+- **Для `student`:** лише відкриті сесії його групи (або де він має власні тікети). **Приватна «лотерея»:** ніколи не повертає чужі прізвища чи вільні номери — лише `available_tickets_count` та власні `my_bookings`:
 ```json
 {
   "sessions": [
     {
       "id": "uuid-s1",
-      "course_slug": "be",
+      "stream_id": "uuid",
       "title": "Захист практичних #1–3",
       "description": "Приготуйте запущений IDE",
       "teacher": { "id": "uuid", "full_name": "Вадим Кацель" },
@@ -150,134 +134,57 @@
   ]
 }
 ```
+- **Для `teacher` / `superadmin`:** усі сесії викладача (включно з `draft`/`closed`) із лічильниками зайнятих тікетів.
 
-#### `POST /defenses/sessions/{session_id}/bookings`
-Атомарно видає по 1 окремому тікету (`queue_position`) на кожен обраний `assignment_id` (від 1 до `max_tickets_per_student` у сумі з уже активними тікетами студента в цій сесії). Кожен тікет сідає на найнижче вільне місце (`status <> 'cancelled'`).
-- **Request:**
-```json
-{
-  "assignment_ids": ["uuid-a2", "uuid-a3"]
-}
-```
-- **Response `201`:**
-```json
-{
-  "tickets": [
-    {
-      "id": "uuid-b1",
-      "session_id": "uuid-s1",
-      "queue_position": 2,
-      "estimated_start_at": "2026-12-26T12:10:00Z",
-      "assignment": { "id": "uuid-a2", "work_type": "Практика", "title": "Практична №2: Цикли" },
-      "status": "active"
-    },
-    {
-      "id": "uuid-b2",
-      "session_id": "uuid-s1",
-      "queue_position": 5,
-      "estimated_start_at": "2026-12-26T12:40:00Z",
-      "assignment": { "id": "uuid-a3", "work_type": "Практика", "title": "Практична №3: Списки" },
-      "status": "active"
-    }
-  ]
-}
-```
+### `POST /defenses/sessions`, `PATCH /defenses/sessions/{session_id}`, `DELETE /defenses/sessions/{session_id}`
+CRUD сесій захисту (`teacher` для своїх груп | `superadmin`). При `status: "closed"` підтримує `auto_complete_active: true` (переводить усі `active`-тікети в `completed`).
 
-#### `DELETE /defenses/bookings/{booking_id}`
-Вихід студента з черги по конкретному тікету (`status = 'cancelled'`). Інші номери в черзі не зсуваються; другий тікет студента (якщо був) лишається на своєму місці.
+### `POST /defenses/sessions/{session_id}/bookings`
+Атомарний запис студента (`FOR UPDATE`): видає по 1 окремому тікету (`queue_position`) на кожен обраний `assignment_id` (у межах `max_tickets_per_student`).
+- **Auth:** `student`.
+- **Request:** `{ "assignment_ids": ["uuid-a2", "uuid-a3"] }`
+- **Response `201`:** `{ "tickets": [ ... ] }`
+
+### `DELETE /defenses/bookings/{booking_id}`
+Вихід студента з черги по конкретному тікету (`status = 'cancelled'`, номери інших не зсуваються).
+- **Auth:** `student` (власник тікета).
 - **Response `204`:** No Content.
 
----
+### `GET /defenses/sessions/{session_id}/table`
+Дані для **єдиної таблиці проведення захисту** викладача (`teacher` | `superadmin`):
+- Без `X-Moodle-Token`: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка).
+- Із `X-Moodle-Token` (P1, через `app/infra/moodle.py`): `moodle_enriched: true`, підтягуються сабміти студентів із Moodle (текст, лінки, файли або відсутність сабміту).
 
-### 4.2. Teacher Endpoints (Таблиця захисту + Опційна інтеграція з Moodle)
-
-#### `GET /teacher/defenses/sessions` & `POST /teacher/defenses/sessions` & `PATCH /teacher/defenses/sessions/{session_id}`
-CRUD сесій захисту для груп викладача.
-- При переведенні сесії у `status: "closed"` можна передати прапорець `auto_complete_active: true` (за замовчуванням `true`), щоб усі незавершені `active`-тікети стали `completed` без ручного проклацування кожного рядка.
-
-#### `GET /teacher/defenses/sessions/{session_id}/table`
-Дані для **єдиної таблиці проведення захисту** викладача.
-- **Режим без Moodle-токена (P0 базовий):** повертає всі тікети сесії (`#`, `~час`, `студент`, `група`, `робота`, `статус`, `локальна оцінка`), а поле `moodle_enriched: false` підказує UI сховати колонки Moodle і показати компактну плашку *«Вставте Moodle-токен, щоб бачити сабміти та виставляти оцінки в Moodle»*.
-- **Режим із заголовком `X-Moodle-Token` (або збереженим токеном, P1):** бекенд паралельно підтягує з Moodle API сабміти студентів по відповідних `moodle_assignment_id` (текст, лінк на Google Doc / GitHub, файл або відсутність сабміту) і повертає `moodle_enriched: true`.
-- **Response `200`:**
-```json
-{
-  "session_id": "uuid-s1",
-  "moodle_enriched": true,
-  "rows": [
-    {
-      "booking_id": "uuid-b1",
-      "queue_position": 1,
-      "estimated_start_at": "2026-12-26T12:00:00Z",
-      "student": {
-        "id": "uuid",
-        "full_name": "Іван Петренко",
-        "email": "ipetrenko@kse.org.ua",
-        "group_name": "BE-1"
-      },
-      "assignment": {
-        "id": "uuid-a2",
-        "work_type": "Практика",
-        "title": "Практична №2: Цикли",
-        "max_grade": 100,
-        "moodle_assignment_id": 4589
-      },
-      "status": "active",
-      "grade": null,
-      "moodle_submission": {
-        "has_submission": true,
-        "submitted_at": "2026-12-25T21:14:00Z",
-        "online_text_snippet": "https://docs.google.com/document/d/...",
-        "extracted_links": ["https://docs.google.com/document/d/..."],
-        "files": []
-      }
-    }
-  ]
-}
-```
-
-#### `PATCH /teacher/defenses/bookings/{booking_id}`
-Оновлення рядка в таблиці викладача: зміна статусу (`active` ↔ `completed` ↔ `failed`), збереження оцінки та (якщо передано `push_to_moodle: true` + є `X-Moodle-Token`) **миттєва відправка оцінки в Moodle API одним кліком**.
-- **Headers:** `Authorization: Bearer <jwt>`, опційно `X-Moodle-Token: <token>`.
-- **Request:**
-```json
-{
-  "status": "completed",
-  "grade": 95.0,
-  "teacher_note": "Все чітко, добре пояснив цикл while",
-  "push_to_moodle": true
-}
-```
-- **Response `200`:**
-```json
-{
-  "booking_id": "uuid-b1",
-  "status": "completed",
-  "grade": 95.0,
-  "moodle_pushed": true
-}
-```
+### `PATCH /defenses/bookings/{booking_id}`
+Оновлення рядка в таблиці викладача (`teacher` | `superadmin`): зміна `status` (`active | completed | failed`), `grade`, `teacher_note` та опційний `push_to_moodle: true` (1 клік — пуш оцінки в Moodle API + переведення в `completed`).
 
 ---
 
-## 5. Admin Endpoints (`superadmin`, P0)
+## 5. Слайс `users/` (`/users`, P0)
 
-- `GET /admin/users?role=&group_id=&q=` — список користувачів із фільтрацією.
-- `PATCH /admin/users/{user_id}` — зміна ролі (`student` / `teacher` / `superadmin`) або ручне переведення студента в іншу групу (`group_id`).
-- `GET /admin/groups`, `POST /admin/groups`, `PATCH /admin/groups/{group_id}` — CRUD груп та прив'язка викладачів (`teacher_ids`).
-- `POST /admin/groups/{group_id}/import-csv` — батч-імпорт студентів із CSV Moodle (`updated_existing_profiles` + `preassigned_new_emails`).
+- `GET /users?role=&group_id=&q=` — список користувачів із фільтрацією (`superadmin`).
+- `PATCH /users/{user_id}` — зміна ролі (`student` / `teacher` / `superadmin`) або ручне переведення студента в іншу групу `group_id` (`superadmin`).
 
 ---
 
-## 6. Додаткові контракти P1 / P2
+## 6. Слайс `courses/` (`/courses`, P1 + P2)
 
-### 6.1. PB-Bridge Batch Autograding & Moodle Token *(P1)*
-- `POST /teacher/pb-bridge/courses` — список курсів/завдань Moodle (через `X-Moodle-Token`).
-- `POST /teacher/pb-bridge/grade-batch` — пакетна автоперевірка завдання Moodle за логікою PB-Bridge.
-- `POST /teacher/pb-bridge/token` — опційне серверне збереження токена (обов'язково `{ "token": "...", "consent_accepted": true, "consent_version": "v1" }`; без `consent_accepted: true` повертає `422`).
-- `DELETE /teacher/pb-bridge/token` — негайне видалення збереженого токена з БД.
+- `GET /courses/{slug}/modules` — порядок і видимість модулів курсу (`guest`/`student` бачать лише `is_visible = true`; `teacher`/`superadmin` — усі).
+- `PATCH /courses/{slug}/modules/reorder` *(P1)* — масове оновлення `order_index` та `is_visible` (`teacher` | `superadmin`).
+- `POST /courses/{slug}/modules/{module_id}/commit` *(P2)* — дрібна правка `.md` із прямим комітом у GitHub через GitHub API (`teacher` | `superadmin`).
 
-### 6.2. Міні-редактор контенту та Аналітика *(P2)*
-- `POST /teacher/courses/{slug}/modules/{module_id}/commit` — дрібна правка `.md` із комітом у GitHub через GitHub API.
-- `PUT /progress/modules/{module_id}` & `POST /progress/tasks` — прогрес модулів і результати опційних Pyodide-задач.
-- `GET /analytics/me` & `GET /analytics/teacher?group_id=` — аналітика студента та викладача.
+---
+
+## 7. Слайс `grading/` (`/grading`, P1 — Вбудоване автооцінювання Moodle)
+
+Використовує спільний клієнт `app/infra/moodle.py` (повністю незалежний від `defenses/`):
+- `POST /grading/courses` — список курсів/завдань Moodle (`teacher` | `superadmin`, через `X-Moodle-Token`).
+- `POST /grading/run` — запуск пакетного автооцінювання вибраного завдання Moodle (`teacher` | `superadmin`).
+- `POST /grading/token` — опційне серверне збереження Moodle-токена (обов'язково `{ "token": "...", "consent_accepted": true, "consent_version": "v1" }`, інакше `422`).
+- `DELETE /grading/token` — миттєве видалення збереженого токена з БД.
+
+---
+
+## 8. Аналітика та прогрес *(P2)*
+- `PUT /progress/modules/{module_id}` & `POST /progress/tasks` — прогрес модулів і результати опційних Pyodide-задач (`student`).
+- `GET /analytics/me` (`student`) & `GET /analytics/groups?group_id=` (`teacher` | `superadmin`).

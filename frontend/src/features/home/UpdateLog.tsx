@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { ExternalLink } from 'lucide-react';
+import { ChevronDown, ExternalLink } from 'lucide-react';
+import { cn } from '@/shared/lib/cn';
 import { Badge, GlassPanel } from '@/shared/ui';
 
 interface GitHubCommitApiItem {
@@ -49,6 +50,7 @@ function formatRelativeDays(date: Date): string {
 export function UpdateLog() {
   const [commits, setCommits] = useState<ParsedCommit[]>([]);
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [mobileExpanded, setMobileExpanded] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -111,27 +113,62 @@ export function UpdateLog() {
       radius="lg"
       className="flex min-h-0 flex-1 flex-col gap-3 overflow-hidden rounded-[12px]"
     >
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border-glass pb-3">
-          <div className="flex flex-wrap items-baseline gap-2.5">
-            <h2 className="m-0 font-sans text-[1.05rem] font-semibold tracking-tight text-text-main">
+      <div
+        className={cn(
+          'flex shrink-0 flex-wrap items-center justify-between gap-2 md:border-b md:border-border-glass md:pb-3',
+          mobileExpanded && 'border-b border-border-glass pb-3',
+        )}
+      >
+        <button
+          type="button"
+          onClick={() => setMobileExpanded((prev) => !prev)}
+          aria-expanded={mobileExpanded}
+          className="flex min-w-0 flex-1 cursor-pointer items-center justify-between gap-2 border-0 bg-transparent p-0 text-left md:pointer-events-none md:cursor-default md:justify-start"
+        >
+          <div className="flex min-w-0 flex-wrap items-baseline gap-2">
+            <h2 className="m-0 font-sans text-[1.02rem] font-semibold tracking-tight text-text-main sm:text-[1.05rem]">
               Update log
             </h2>
-            <span className="font-mono text-[12.5px] text-text-dim">
+            <span className="hidden font-mono text-[12px] text-text-dim sm:inline">
               ~/programming-concepts/git log
             </span>
           </div>
+
+          <span className="inline-flex shrink-0 items-center gap-1.5 font-mono text-[11px] text-text-muted md:hidden">
+            {status === 'ready' && commits.length > 0 && (
+              <span className="rounded bg-bg-surface px-1.5 py-0.5 text-[10px] tabular-nums text-text-dim">
+                {commits.length}
+              </span>
+            )}
+            <span>{mobileExpanded ? 'Згорнути' : 'Показати'}</span>
+            <ChevronDown
+              size={14}
+              strokeWidth={2}
+              className={cn(
+                'transition-transform duration-150',
+                mobileExpanded && 'rotate-180',
+              )}
+            />
+          </span>
+        </button>
 
         <a
           href="https://github.com/vadymkatsel/programming-concepts/commits/main"
           target="_blank"
           rel="noreferrer"
-          className="inline-flex items-center gap-1.5 font-mono text-[11px] text-text-muted transition-colors duration-150 hover:text-accent"
+          className="hidden items-center gap-1.5 font-mono text-[11px] text-text-muted transition-colors duration-150 hover:text-accent md:inline-flex"
         >
           <span>origin/main</span>
           <ExternalLink size={12} strokeWidth={1.75} />
         </a>
       </div>
 
+      <div
+        className={cn(
+          'min-h-0 flex-1 flex-col',
+          mobileExpanded ? 'flex' : 'hidden md:flex',
+        )}
+      >
       {status === 'loading' && (
         <div className="flex flex-col gap-2.5 py-2">
           {[0, 1, 2].map((i) => (
@@ -167,7 +204,7 @@ export function UpdateLog() {
       )}
 
       {status === 'ready' && commits.length > 0 && (
-        <div className="min-h-0 flex-1 overflow-y-auto pr-2">
+        <div className="max-h-[300px] min-h-0 flex-1 overflow-y-auto pr-2 md:max-h-none">
           <ol className="relative m-0 flex list-none flex-col gap-3.5 pl-6 before:absolute before:top-2 before:bottom-2 before:left-[9px] before:w-px before:bg-border-subtle">
           {commits.map((commit) => (
             <li key={commit.sha} className="relative flex flex-col gap-1.5">
@@ -210,6 +247,7 @@ export function UpdateLog() {
           </ol>
         </div>
       )}
+      </div>
     </GlassPanel>
   );
 }
