@@ -1,0 +1,173 @@
+"""Unit tests for standardized error envelopes, JWT verification, and RBAC guards."""
+
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+from uuid import uuid4
+
+import jwt
+import pytest
+from fastapi import Depends
+from fastapi.testclient import TestClient
+from pydantic import BaseModel
+
+from app.infra.auth import (
+    CurrentUser,
+    decode_supabase_jwt,
+    get_current_user,
+    is_email_domain_allowed,
+    require_roles,
+)
+from app.infra.config import Settings
+from app.infra.errors import AppError, ErrorCode, conflict
+from app.main import create_app
+
+TEST_JWT_SECRET = "test-super-secret-jwt-key-with-at-least-32-bytes"
+
+
+def _make_settings() -> Settings:
+    return Settings(
+        app_env="test",
+        database_url="",
+        supabase_jwt_secret=TEST_JWT_SECRET,
+        supabase_url="https://example.supabase.co",
+    )
+
+
+def test_app_error_standardized_envelope() -> None:
+    """AppError is serialized into {'error': {'code', 'message', 'details'}}."""
+    app = create_app(settings=_make_settings())
+
+    @app.get("/api/v1/_test/conflict")
+    async def raise_conflict() -> dict[str, str]:
+        raise conflict(
+            message="Ви вже захистили цю роботу раніше.",
+            code=ErrorCode.ASSIGNMENT_ALREADY_COMPLETED,
+            details={"assignment_id": "test-uuid"},
+        )
+
+    with TestClient(app) as client:
+        response = client.get("/api/v1/_test/conflict")
+
+    assert response.status_code == 409
+    assert response.json() == {
+        "error": {
+            "code": "ASSIGNMENT_ALREADY_COMPLETED",
+            "message": "Ви вже захистили цю роботу раніше.",
+            "details": {"assignment_id": "test-uuid"},
+        }
+    }
+
+
+def test_validation_error_standardized_envelope() -> None:
+    """FastAPI 422 validation errors are normalized into the standardized error envelope."""
+    app = create_app(settings=_make_settings())
+
+    class SampleBody(BaseModel):
+        count: int
+
+    @app.post("/api/v1/_test/validate")
+    async def validate_body(body: SampleBody) -> SampleBody:
+        return body
+
+    with TestClient(app) as client:
+        response = client.post("/api/v1/_test/validate", json={"count": "not-an-int"})
+
+    assert response.status_code == 422
+    payload = response.json()
+    assert payload["error"]["code"] == "VALIDATION_ERROR"
+    assert payload["error"]["message"] == "Request validation failed."
+    assert isinstance(payload["error"]["details"]["errors"], list)
+
+
+def test_decode_supabase_jwt_valid_hs256() -> None:
+    """Valid HS256 JWT returns typed JwtClaims."""
+    user_id = uuid4()
+    token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "email": "student@kse.org.ua",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+
+    claims = decode_supabase_jwt(token, _make_settings())
+
+    assert claims.sub == user_id
+    assert claims.email == "student@kse.org.ua"
+
+
+def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
+    """Expired, wrong-secret, or malformed JWTs raise 401 UNAUTHORIZED."""
+    settings = _make_settings()
+    user_id = str(uuid4())
+
+    expired_token = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "student@kse.org.ua",
+            "exp": datetime.now(UTC) - timedelta(minutes=5),
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    wrong_secret_token = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "student@kse.org.ua",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        "completely-different-secret-key-32-bytes",
+        algorithm="HS256",
+    )
+
+    for bad_token in (expired_token, wrong_secret_token, "not-a-jwt"):
+        with pytest.raises(AppError) as exc_info:
+            decode_supabase_jwt(bad_token, settings)
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.code == ErrorCode.UNAUTHORIZED
+
+
+def test_email_domain_guard() -> None:
+    """Domain check accepts @kse.org.ua (case-insensitive) and rejects lookalike domains."""
+    assert is_email_domain_allowed("student@kse.org.ua") is True
+    assert is_email_domain_allowed("  TEACHER@KSE.ORG.UA ") is True
+    assert is_email_domain_allowed("user@gmail.com") is False
+    assert is_email_domain_allowed("user@notkse.org.ua") is False
+    assert is_email_domain_allowed("@kse.org.ua") is False
+
+
+def test_require_roles_enforces_rbac() -> None:
+    """require_roles allows permitted roles and rejects others with 403 FORBIDDEN_ROLE."""
+    app = create_app(settings=_make_settings())
+
+    @app.get("/api/v1/_test/teacher-only")
+    async def teacher_only(
+        user: Annotated[CurrentUser, Depends(require_roles("teacher", "superadmin"))],
+    ) -> dict[str, str]:
+        return {"role": user.role}
+
+    student_user = CurrentUser(
+        id=uuid4(),
+        email="student@kse.org.ua",
+        full_name="Test Student",
+        role="student",
+    )
+    teacher_user = CurrentUser(
+        id=uuid4(),
+        email="teacher@kse.org.ua",
+        full_name="Test Teacher",
+        role="teacher",
+    )
+
+    with TestClient(app) as client:
+        app.dependency_overrides[get_current_user] = lambda: student_user
+        denied = client.get("/api/v1/_test/teacher-only")
+        assert denied.status_code == 403
+        assert denied.json()["error"]["code"] == "FORBIDDEN_ROLE"
+
+        app.dependency_overrides[get_current_user] = lambda: teacher_user
+        allowed = client.get("/api/v1/_test/teacher-only")
+        assert allowed.status_code == 200
+        assert allowed.json() == {"role": "teacher"}
