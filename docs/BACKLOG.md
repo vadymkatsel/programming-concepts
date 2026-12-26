@@ -19,9 +19,9 @@
 - [ ] **[Ти] `INFRA-01` Supabase + Google OAuth:** створити проєкт у Supabase (URL, `anon key`, `service_role`, PgBouncer URI) та налаштувати Google OAuth у Google Cloud Console (домен `@kse.org.ua`).
 - [ ] **[Ти] `INFRA-02` Хостинг:** підключити `backend/` до Vercel та узгодити деплой `frontend/` на GitHub Pages (`vadymkatsel/programming-concepts`).
 - [ ] **[Ти] `W1-CSV` Приклад CSV із Moodle:** підкинути 1 реальний експорт списку студентів із KSE Moodle (назви колонок) перед імплементацією батч-імпорту.
-- [ ] **[Агент] `P0-04` Auth + підключення фронту:** завершити слайс `modules/auth/` (`/auth/me`, `/auth/onboarding`), підключити `@supabase/supabase-js` + кнопку «Увійти через Google (`@kse.org.ua`)» на фронті.
+- [ ] **[Агент] `P0-04` Auth + підключення фронту:** завершити слайс `modules/auth/` (`GET /auth/me`), підключити `@supabase/supabase-js` + кнопку «Увійти через Google (`@kse.org.ua`)» + згорнутий вхід за паролем (для тест-ролей) на фронті.
 - [ ] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/users/`, `modules/streams/`, `modules/groups/` (CRUD потоків `streams`, груп, `teacher_groups`, `stream_assignments`, керування ролями `student / teacher / superadmin`).
-- [ ] **[Агент] `P0-06` Онбординг студентів + CSV-імпорт:** екран вибору групи/викладача при першому вході + батч-імпорт студентів із CSV Moodle.
+- [ ] **[Агент] `P0-06` Moodle CSV-імпорт + онбординг-гайди:** батч-імпорт студентів із CSV Moodle (`preassigned_students` + оновлення існуючих `profiles`), гостьовий онбординг, статус «Слухач без групи» та 3-кроковий тур по захистах (без самостійного вибору групи).
 
 ### Wave 2 — Сервіс «Запис на захист» (`P0-07`, `P0-08`)
 - [ ] **[Агент] `P0-07` Панель викладача (`/defenses`):** створення/редагування сесій захисту, компактна таблиця черги (`#`, `~час`, студент, група, робота, статус `active / completed / failed`), авто-`completed` при закритті.

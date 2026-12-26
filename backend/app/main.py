@@ -1,5 +1,7 @@
 """FastAPI application factory, lifespan management, and root API wiring."""
 
+import asyncio
+import sys
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from typing import Literal
@@ -13,13 +15,16 @@ from app.infra.config import Settings, get_settings
 from app.infra.db import create_db_pool
 from app.infra.errors import AppError, app_error_handler, validation_error_handler
 
+if sys.platform == "win32":
+    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
+
 
 class HealthResponse(BaseModel):
     """Response contract for GET /api/v1/health."""
 
     status: Literal["ok"]
     env: str
-    db: Literal["connected", "not_configured"]
+    db: Literal["connected", "not_configured", "error"]
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -60,10 +65,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     @application.get("/api/v1/health", response_model=HealthResponse, tags=["health"])
     async def health_check(request: Request) -> HealthResponse:
         pool = getattr(request.app.state, "db_pool", None)
+        db_state: Literal["connected", "not_configured", "error"] = "not_configured"
+        if pool is not None:
+            try:
+                async with pool.connection() as conn:
+                    await conn.execute("SELECT 1")
+                db_state = "connected"
+            except Exception:
+                db_state = "error"
         return HealthResponse(
             status="ok",
             env=resolved_settings.app_env,
-            db="connected" if pool is not None else "not_configured",
+            db=db_state,
         )
 
     return application
