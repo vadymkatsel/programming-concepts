@@ -1,26 +1,57 @@
+import { LogIn, Menu, Moon, Search, Sun } from 'lucide-react';
+import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import {
-  ArrowLeft,
-  Menu,
-  Moon,
-  Search,
-  Sun,
-  User,
-} from 'lucide-react';
+import { type AuthMe, LoginModal, useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 import { Badge, BrandLogo, Button } from '@/shared/ui';
 import { useTheme } from './ThemeContext';
 
+function getUserInitials(user: AuthMe): string {
+  const parts = user.full_name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length >= 2) {
+    return `${parts[0][0]}${parts[1][0]}`.toUpperCase();
+  }
+  if (parts.length === 1 && parts[0].length > 0) {
+    return parts[0].slice(0, 2).toUpperCase();
+  }
+  return (user.email[0] ?? 'U').toUpperCase();
+}
+
+function getCompactProfileLabel(user: AuthMe): string {
+  const trimmed = user.full_name.trim();
+  if (trimmed) {
+    const firstName = trimmed.split(/\s+/)[0];
+    return firstName || trimmed;
+  }
+  const emailHandle = user.email.split('@')[0]?.trim();
+  return emailHandle || 'Профіль';
+}
+
+function getProfileRoleHint(user: AuthMe): string {
+  if (user.role === 'superadmin') return 'Адмін';
+  if (user.role === 'teacher') return 'Викладач';
+  if (user.group?.name) {
+    return user.group.is_archived ? `${user.group.name} · Архів` : user.group.name;
+  }
+  return 'Слухач';
+}
+
 export function TopBar() {
   const { theme, toggleTheme } = useTheme();
   const { openDrawer } = useCourseDrawer();
+  const { session, user } = useAuth();
   const location = useLocation();
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
 
   const isHomeRoute = location.pathname === '/' || location.pathname === '';
   const isCourseRoute = location.pathname.startsWith('/courses/');
   const isAdminRoute = location.pathname.startsWith('/admin');
   const isProfileRoute = location.pathname.startsWith('/profile');
+
+  const isSignedIn = Boolean(session && user);
+  const compactLabel = user ? getCompactProfileLabel(user) : null;
+  const roleHint = user ? getProfileRoleHint(user) : null;
 
   return (
     <header
@@ -62,15 +93,9 @@ export function TopBar() {
             <span className="font-mono text-xs text-text-dim" aria-hidden="true">
               /
             </span>
-            <Badge variant="accent" className="py-0.5 text-[10px]">
+            <span className="font-mono text-[11px] font-bold tracking-wider text-accent uppercase [text-shadow:0_0_10px_var(--accent-glow)]">
               ADMIN
-            </Badge>
-            <Link to="/" className="no-underline">
-              <Button variant="secondary" size="sm" className="h-7">
-                <ArrowLeft size={12} strokeWidth={1.75} />
-                <span className="hidden sm:inline">До сайту</span>
-              </Button>
-            </Link>
+            </span>
           </div>
         )}
       </div>
@@ -114,18 +139,42 @@ export function TopBar() {
           <span className="text-accent">3.0.0</span>
         </Badge>
 
-        <Link to="/profile" className="no-underline">
+        {isSignedIn && user ? (
+          <Link to="/profile" className="no-underline">
+            <Button
+              variant="secondary"
+              size="md"
+              aria-label={`Профіль: ${user.full_name || user.email} (${roleHint})`}
+              title={`${user.full_name || user.email} · ${roleHint}`}
+              className={cn(
+                'h-8.5 w-8.5 gap-0 px-0 md:w-auto md:gap-2 md:px-2.5',
+                isProfileRoute && 'border-accent-border bg-accent-soft text-accent',
+              )}
+            >
+              <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-[5px] border border-border-glass bg-bg-panel-solid font-mono text-[10px] font-bold leading-none text-text-main">
+                {getUserInitials(user)}
+              </span>
+              <span className="hidden max-w-[110px] truncate font-mono text-[11px] font-medium md:inline">
+                {compactLabel}
+              </span>
+            </Button>
+          </Link>
+        ) : (
           <Button
-            variant={isProfileRoute ? 'primary' : 'secondary'}
-            size="icon"
-            aria-label="Профіль користувача"
-            title="Профіль"
-            className="h-8.5 w-8.5"
+            variant="secondary"
+            size="md"
+            onClick={() => setLoginModalOpen(true)}
+            aria-label="Увійти до кабінету"
+            title="Увійти через @kse.org.ua"
+            className="h-8.5 gap-1.5 px-2.5 font-mono text-[11px] font-semibold"
           >
-            <User size={15} strokeWidth={1.75} />
+            <LogIn size={14} strokeWidth={1.85} />
+            <span className="hidden sm:inline">Увійти</span>
           </Button>
-        </Link>
+        )}
       </div>
+
+      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </header>
   );
 }

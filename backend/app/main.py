@@ -14,6 +14,7 @@ from pydantic import BaseModel
 from app.infra.config import Settings, get_settings
 from app.infra.db import create_db_pool
 from app.infra.errors import AppError, app_error_handler, validation_error_handler
+from app.modules.auth import router as auth_router
 
 if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
@@ -61,6 +62,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
 
     application.add_exception_handler(AppError, app_error_handler)
     application.add_exception_handler(RequestValidationError, validation_error_handler)
+
+    application.include_router(auth_router, prefix="/api/v1")
 
     @application.get("/api/v1/health", response_model=HealthResponse, tags=["health"])
     async def health_check(request: Request) -> HealthResponse:

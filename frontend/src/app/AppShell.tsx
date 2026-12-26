@@ -1,5 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
+import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { CourseDrawerProvider, useCourseDrawer } from '@/shared/lib/course-drawer';
 import { ToolRail } from './ToolRail';
@@ -7,7 +8,8 @@ import { TopBar } from './TopBar';
 
 function AppShellInner() {
   const location = useLocation();
-  const { closeDrawer, setActiveCourseSlug } = useCourseDrawer();
+  const { user } = useAuth();
+  const { closeDrawer, setActiveCourseSlug, setPreferredCourseSlug } = useCourseDrawer();
   const isHome = location.pathname === '/' || location.pathname === '';
 
   useEffect(() => {
@@ -18,6 +20,13 @@ function AppShellInner() {
       setActiveCourseSlug(courseMatch[1]);
     }
   }, [location.pathname, closeDrawer, setActiveCourseSlug]);
+
+  useEffect(() => {
+    const slug = user?.group?.content_slug;
+    if (slug) {
+      setPreferredCourseSlug(slug);
+    }
+  }, [user?.group?.content_slug, setPreferredCourseSlug]);
 
   return (
     <div

@@ -1,5 +1,6 @@
 """Supabase JWT verification, domain guard, live profile loading, and RBAC dependencies."""
 
+import logging
 from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Any, Literal
@@ -15,6 +16,8 @@ from pydantic import BaseModel, ValidationError
 from app.infra.config import Settings, get_settings
 from app.infra.db import get_db_conn
 from app.infra.errors import ErrorCode, forbidden, unauthorized
+
+logger = logging.getLogger(__name__)
 
 UserRole = Literal["student", "teacher", "superadmin"]
 
@@ -43,7 +46,13 @@ class CurrentUser(BaseModel):
 @lru_cache(maxsize=4)
 def _get_jwks_client(jwks_url: str) -> PyJWKClient:
     """Return a cached JWKS client for ES256/RS256 Supabase token verification."""
-    return PyJWKClient(jwks_url)
+    return PyJWKClient(
+        jwks_url,
+        cache_jwk_set=True,
+        cache_keys=True,
+        lifespan=300,
+        timeout=10,
+    )
 
 
 def is_email_domain_allowed(email: str, allowed_domain: str = "kse.org.ua") -> bool:
@@ -71,22 +80,27 @@ def decode_supabase_jwt(token: str, settings: Settings) -> JwtClaims:
                 token,
                 settings.supabase_jwt_secret,
                 algorithms=["HS256"],
+                leeway=30,
                 options={"verify_aud": False},
             )
         elif alg in {"ES256", "RS256"}:
             if not settings.supabase_url:
                 raise unauthorized("Supabase URL is not configured for JWKS verification.")
-            jwks_url = f"{settings.supabase_url.rstrip('/')}/auth/v1/.well-known/jwks.json"
+            base_url = settings.supabase_url.rstrip("/")
+            jwks_url = f"{base_url}/auth/v1/.well-known/jwks.json"
             signing_key = _get_jwks_client(jwks_url).get_signing_key_from_jwt(token)
             payload = jwt.decode(
                 token,
                 signing_key.key,
                 algorithms=[alg],
+                issuer=f"{base_url}/auth/v1",
+                leeway=30,
                 options={"verify_aud": False},
             )
         else:
             raise unauthorized("Unsupported token signing algorithm.")
     except (InvalidTokenError, PyJWKClientError) as exc:
+        logger.warning("Supabase JWT verification failed (%s): %s", alg, exc)
         raise unauthorized("Invalid or expired authentication token.") from exc
 
     try:
@@ -95,16 +109,23 @@ def decode_supabase_jwt(token: str, settings: Settings) -> JwtClaims:
         raise unauthorized("Authentication token is missing required claims.") from exc
 
 
-async def get_current_user(
+def get_jwt_claims(
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
-    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
     settings: Annotated[Settings, Depends(get_settings)],
-) -> CurrentUser:
-    """Verify Bearer JWT, enforce domain/whitelist guard, and load live profile from Postgres."""
+) -> JwtClaims:
+    """Extract and verify Bearer JWT claims before acquiring a database connection."""
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise unauthorized("Missing Bearer authentication token.")
 
-    claims = decode_supabase_jwt(credentials.credentials, settings)
+    return decode_supabase_jwt(credentials.credentials, settings)
+
+
+async def get_current_user(
+    claims: Annotated[JwtClaims, Depends(get_jwt_claims)],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> CurrentUser:
+    """Verify domain/whitelist guard and load live profile from Postgres."""
     normalized_email = claims.email.strip().lower()
 
     if not is_email_domain_allowed(normalized_email, settings.allowed_email_domain):

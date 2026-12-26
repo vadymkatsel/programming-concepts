@@ -6,8 +6,8 @@
 
 ## Поточний фокус
 
-- **Етап:** старт **Wave 1** (Інфраструктура, БД, Auth, Групи).
-- **Головна ціль:** підняти Supabase + Google OAuth (`@kse.org.ua`), застосувати схему БД `001_initial_schema.sql` та запустити каркас FastAPI з RBAC і групами.
+- **Етап:** **Wave 1** — фінішна пряма (`P0-05` Адмінка потоків/груп/ролей + `P0-06` Moodle CSV-імпорт & онбординг-тур).
+- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth** (`GET /api/v1/auth/me`, JWT ES256 JWKS, Google + Password login, `LoginModal`, профіль, ролі/слухач/архів).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
@@ -16,17 +16,18 @@
 
 ### Wave 1 — Інфраструктура, БД, Auth & Групи (`P0-04`, `P0-05`, `P0-06`)
 - [x] **[Агент] `TOOL-01` Лінтери та каркас бекенду:** налаштовано `Biome` (`frontend/biome.json`), `Ruff` (`backend/pyproject.toml`), SQL-міграцію `001_initial_schema.sql`, каркас FastAPI (`app/infra/*`, `vercel.json`, `api/index.py`, `tests/`) і туторіал [`INFRA_SETUP.md`](./INFRA_SETUP.md).
-- [ ] **[Ти] `INFRA-01` Supabase + Google OAuth:** створити проєкт у Supabase (URL, `anon key`, `service_role`, PgBouncer URI) та налаштувати Google OAuth у Google Cloud Console (домен `@kse.org.ua`).
-- [ ] **[Ти] `INFRA-02` Хостинг:** підключити `backend/` до Vercel та узгодити деплой `frontend/` на GitHub Pages (`vadymkatsel/programming-concepts`).
-- [ ] **[Ти] `W1-CSV` Приклад CSV із Moodle:** підкинути 1 реальний експорт списку студентів із KSE Moodle (назви колонок) перед імплементацією батч-імпорту.
-- [ ] **[Агент] `P0-04` Auth + підключення фронту:** завершити слайс `modules/auth/` (`GET /auth/me`), підключити `@supabase/supabase-js` + кнопку «Увійти через Google (`@kse.org.ua`)» + згорнутий вхід за паролем (для тест-ролей) на фронті.
-- [ ] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/users/`, `modules/streams/`, `modules/groups/` (CRUD потоків `streams`, груп, `teacher_groups`, `stream_assignments`, керування ролями `student / teacher / superadmin`).
-- [ ] **[Агент] `P0-06` Moodle CSV-імпорт + онбординг-гайди:** батч-імпорт студентів із CSV Moodle (`preassigned_students` + оновлення існуючих `profiles`), гостьовий онбординг, статус «Слухач без групи» та 3-кроковий тур по захистах (без самостійного вибору групи).
+- [x] **[Ти] `INFRA-01` Supabase + Google OAuth:** створено проєкт у Supabase, застосовано `001_initial_schema.sql`, налаштовано Google OAuth (`@kse.org.ua`) + локальні `.env`.
+- [x] **[Ти] `INFRA-02` Хостинг:** гілка `v3-react` на GitHub, `backend/` задеплоєний на Vercel (`programming-concepts-api.vercel.app`), додано GitHub Actions (`deploy-frontend.yml`, `keepalive-supabase.yml`).
+- [x] **[Ти] `W1-CSV` Приклад CSV із Moodle:** зафіксовано реальний формат колонок KSE Moodle (`"First name","Last name","Email address",Groups`, ~122 студенти; підтримка UTF-8 BOM і колонки `Groups`).
+- [x] **[Агент] `P0-04` Auth + підключення фронту:** реалізовано слайс `modules/auth/` (`GET /api/v1/auth/me` з `is_archived`/`has_active_group`, JWKS ES256 + `leeway=30`, 13/13 `pytest`), підключено `@supabase/supabase-js`, `AuthContext`, `LoginModal` у `TopBar`, розмитий фон `/defenses` та 2-колонковий `/profile` із детермінованим mesh-банером і монограмою.
+- [ ] **[Агент] `OPENAPI-SYNC` (перед `P0-05`!):** налаштувати `openapi-typescript` для автогенерації `frontend/src/shared/lib/api-types.ts` прямо з FastAPI OpenAPI-схеми (скрипт `npm run gen:api-types` без підняття сервера через `python -c "import json; from app.main import app; print(json.dumps(app.openapi()))"`).
+- [ ] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/users/` і `modules/groups/` (`/streams`, `/groups`, `teacher_groups`, `stream_assignments`, ролі, `allowed_emails`). *Обов'язковий тест-гейт:* `pytest` матриця прав — `student` отримує `403` на кожному адмін/тічер-ендпоінті, а `teacher` перевіряє належність саме до своїх `teacher_groups`.
+- [ ] **[Агент] `P0-06a` Moodle CSV-імпорт (окремо від онбордингу!):** `POST /groups/{id}/import-csv` (і опційно по колонці `Groups`), суворо `utf-8-sig` (UTF-8 з BOM), `lower(trim(email))` та ідемпотентний повторний імпорт (`ON CONFLICT DO UPDATE` без дублів у `preassigned_students` і `profiles`).
+- [ ] **[Агент] `P0-06b` 3-кроковий онбординг-тур (окремий таск):** короткий інтерактивний гайд по захистах для залогіненого студента з активною групою.
 
 ### Wave 2 — Сервіс «Запис на захист» (`P0-07`, `P0-08`)
 - [ ] **[Агент] `P0-07` Панель викладача (`/defenses`):** створення/редагування сесій захисту, компактна таблиця черги (`#`, `~час`, студент, група, робота, статус `active / completed / failed`), авто-`completed` при закритті.
-- [ ] **[Агент] `P0-08` Запис студента (`/defenses`):** приватна «лотерея» (`available_tickets_count` + `my_bookings`), атомарний `FOR UPDATE` запис 1–2 тікетів, вихід без зсувів, Google Calendar URL + `.ics`, `pytest` тест конкурентності.
-- [ ] **[Агент] `OPENAPI-SYNC`:** налаштувати `openapi-typescript` для автогенерації `frontend/src/shared/lib/api-types.ts` з FastAPI `/openapi.json`.
+- [ ] **[Агент] `P0-08` Запис студента (`/defenses`):** приватна «лотерея» (`available_tickets_count` + `my_bookings`), атомарний `FOR UPDATE` запис 1–2 тікетів, вихід без зсувів, Google Calendar URL + `.ics`. *Обов'язковий тест-гейт:* `pytest` тест конкурентності саме по **реальному PostgreSQL** (не SQLite!) в явній транзакції, сумісній із Supabase Transaction Pooler (`:6543`).
 
 ### Wave 3 — P1 (Moodle у таблиці, Грейдинг, Модулі, Пошук, PDF)
 - [ ] **[Агент] `P1-01` Керування модулями курсу:** порядок і вкл/викл модулів (`course_modules`) із панелі викладача.

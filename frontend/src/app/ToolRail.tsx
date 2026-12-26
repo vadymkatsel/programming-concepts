@@ -1,4 +1,3 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
 import {
   CalendarClock,
   FolderCode,
@@ -7,6 +6,8 @@ import {
   Shield,
   Users,
 } from 'lucide-react';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 
@@ -15,6 +16,7 @@ const GITHUB_URL = 'https://github.com/vadymkatsel/programming-concepts';
 export function ToolRail() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { user } = useAuth();
   const {
     activeCourseSlug,
     projectOpen,
@@ -27,6 +29,7 @@ export function ToolRail() {
   const isDefenses = location.pathname.startsWith('/defenses');
   const isAdmin = location.pathname.startsWith('/admin');
   const isAuthors = location.pathname.startsWith('/authors');
+  const canAccessAdmin = user?.role === 'teacher' || user?.role === 'superadmin';
 
   const handleCourseClick = (isMobile: boolean) => {
     if (isCourse) {
@@ -101,16 +104,18 @@ export function ToolRail() {
           </Link>
         </nav>
 
-        {/* Bottom group: Адмін, Автори, GitHub */}
+        {/* Bottom group: Адмін (teacher/superadmin only), Автори, GitHub */}
         <div className="flex flex-col items-center gap-1 border-t border-border-glass pt-2">
-          <Link
-            to="/admin"
-            className={railItemClass(isAdmin)}
-            title="Панель викладача та адміністратора"
-          >
-            <Shield size={16} strokeWidth={1.75} />
-            <span>Адмін</span>
-          </Link>
+          {canAccessAdmin && (
+            <Link
+              to="/admin"
+              className={railItemClass(isAdmin)}
+              title="Панель викладача та адміністратора"
+            >
+              <Shield size={16} strokeWidth={1.75} />
+              <span>Адмін</span>
+            </Link>
+          )}
 
           <Link
             to="/authors"
@@ -158,10 +163,12 @@ export function ToolRail() {
           <span>Захист</span>
         </Link>
 
-        <Link to="/admin" className={mobileTabClass(isAdmin)}>
-          <Shield size={16} strokeWidth={1.75} />
-          <span>Адмін</span>
-        </Link>
+        {canAccessAdmin && (
+          <Link to="/admin" className={mobileTabClass(isAdmin)}>
+            <Shield size={16} strokeWidth={1.75} />
+            <span>Адмін</span>
+          </Link>
+        )}
 
         <Link to="/authors" className={mobileTabClass(isAuthors)}>
           <Users size={16} strokeWidth={1.75} />

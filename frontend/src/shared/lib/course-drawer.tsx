@@ -31,6 +31,16 @@ function readStoredCourseSlug(): string {
   return fallback;
 }
 
+function hasStoredCourseSlug(): boolean {
+  if (typeof window === 'undefined') return false;
+  try {
+    const raw = window.localStorage.getItem(ACTIVE_COURSE_STORAGE_KEY);
+    return Boolean(raw && VALID_SLUGS.has(raw));
+  } catch {
+    return false;
+  }
+}
+
 interface CourseDrawerContextValue {
   /** Mobile course syllabus drawer */
   isOpen: boolean;
@@ -51,6 +61,8 @@ interface CourseDrawerContextValue {
   /** Last visited / active course slug persisted in localStorage */
   activeCourseSlug: string;
   setActiveCourseSlug: (slug: string) => void;
+  /** Sets fallback course from user's assigned group if user hasn't picked one yet */
+  setPreferredCourseSlug: (slug: string) => void;
 }
 
 const CourseDrawerContext = createContext<CourseDrawerContextValue | null>(null);
@@ -80,6 +92,12 @@ export function CourseDrawerProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const setPreferredCourseSlug = useCallback((slug: string) => {
+    if (!VALID_SLUGS.has(slug)) return;
+    if (hasStoredCourseSlug()) return;
+    setActiveCourseSlugState(slug);
+  }, []);
+
   const value = useMemo(
     () => ({
       isOpen,
@@ -94,6 +112,7 @@ export function CourseDrawerProvider({ children }: { children: ReactNode }) {
       toggleTocOpen,
       activeCourseSlug,
       setActiveCourseSlug,
+      setPreferredCourseSlug,
     }),
     [
       isOpen,
@@ -106,6 +125,7 @@ export function CourseDrawerProvider({ children }: { children: ReactNode }) {
       toggleTocOpen,
       activeCourseSlug,
       setActiveCourseSlug,
+      setPreferredCourseSlug,
     ],
   );
 
