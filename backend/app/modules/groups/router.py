@@ -3,7 +3,7 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Request, Response, status
+from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
 from psycopg import AsyncConnection
 
 from app.infra.auth import CurrentUser, get_current_user
@@ -11,7 +11,11 @@ from app.infra.config import Settings, get_settings
 from app.infra.db import get_db_conn
 from app.infra.permissions import Permission, require_permission
 from app.modules.groups import service
+from app.modules.groups.csv_import import MAX_CSV_BYTES
 from app.modules.groups.schemas import (
+    BulkDetachRequest,
+    BulkDetachResponse,
+    CsvImportResponse,
     GroupCreateRequest,
     GroupDetailResponse,
     GroupListResponse,
@@ -74,6 +78,29 @@ async def delete_stream(
     """Physically delete an unreferenced stream (superadmin only)."""
     await service.delete_stream(conn, stream_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@streams_router.post("/{stream_id}/import-csv", response_model=CsvImportResponse)
+async def import_stream_csv(
+    stream_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.STUDENTS_MANAGE))],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    file: Annotated[UploadFile, File()],
+    dry_run: Annotated[bool, Form()] = True,
+    group_mapping: Annotated[str | None, Form()] = None,
+) -> CsvImportResponse:
+    """Preview (dry_run=true) or atomically import a full-stream Moodle CSV file."""
+    raw_bytes = await file.read(MAX_CSV_BYTES + 1)
+    return await service.import_stream_csv(
+        conn,
+        user,
+        stream_id,
+        raw_bytes,
+        dry_run=dry_run,
+        group_mapping_json=group_mapping,
+        settings=settings,
+    )
 
 
 @streams_router.get("/{stream_id}/assignments", response_model=StreamAssignmentListResponse)
@@ -214,6 +241,38 @@ async def detach_group_student(
     """Detach a student from a group (moves to Listener, keeping defense history)."""
     await service.detach_group_student(conn, user, group_id, email)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@groups_router.post("/{group_id}/import-csv", response_model=CsvImportResponse)
+async def import_group_csv(
+    group_id: UUID,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.STUDENTS_MANAGE))],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    file: Annotated[UploadFile, File()],
+    dry_run: Annotated[bool, Form()] = True,
+) -> CsvImportResponse:
+    """Preview (dry_run=true) or atomically import a Moodle CSV file into one group."""
+    raw_bytes = await file.read(MAX_CSV_BYTES + 1)
+    return await service.import_group_csv(
+        conn,
+        user,
+        group_id,
+        raw_bytes,
+        dry_run=dry_run,
+        settings=settings,
+    )
+
+
+@groups_router.post("/{group_id}/students/bulk-detach", response_model=BulkDetachResponse)
+async def bulk_detach_group_students(
+    group_id: UUID,
+    body: BulkDetachRequest,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.STUDENTS_MANAGE))],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+) -> BulkDetachResponse:
+    """Detach multiple students from a group in one transaction (moves to Listener)."""
+    return await service.bulk_detach_group_students(conn, user, group_id, body)
 
 
 router = APIRouter()

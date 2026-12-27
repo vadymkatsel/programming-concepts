@@ -1,5 +1,6 @@
 """Business logic and transaction boundaries for streams, assignments, and groups."""
 
+import json
 from typing import Any
 from uuid import UUID
 
@@ -16,8 +17,23 @@ from app.infra.permissions import (
     get_accessible_group_ids,
     get_teacher_stream_ids,
 )
-from app.modules.groups import repository
+from app.modules.groups.csv_import import import_roster, parse_moodle_csv
+from app.modules.groups.repositories import (
+    assignments as assignments_repo,
+)
+from app.modules.groups.repositories import (
+    groups as groups_repo,
+)
+from app.modules.groups.repositories import (
+    roster as roster_repo,
+)
+from app.modules.groups.repositories import (
+    streams as streams_repo,
+)
 from app.modules.groups.schemas import (
+    BulkDetachRequest,
+    BulkDetachResponse,
+    CsvImportResponse,
     GroupCreateRequest,
     GroupDetailResponse,
     GroupStudentResponse,
@@ -50,7 +66,7 @@ async def list_streams_for_user(
     allowed_stream_ids = (
         None if user.role == "superadmin" else await get_teacher_stream_ids(conn, user.id)
     )
-    return await repository.list_streams(
+    return await streams_repo.list_streams(
         conn,
         include_archived=include_archived,
         allowed_stream_ids=allowed_stream_ids,
@@ -62,7 +78,7 @@ async def create_stream(
     body: StreamCreateRequest,
 ) -> StreamResponse:
     try:
-        return await repository.create_stream(
+        return await streams_repo.create_stream(
             conn,
             code=body.code,
             name=body.name,
@@ -83,7 +99,7 @@ async def update_stream(
 ) -> StreamResponse:
     updates = body.model_dump(exclude_unset=True)
     try:
-        updated = await repository.update_stream(conn, stream_id, updates)
+        updated = await streams_repo.update_stream(conn, stream_id, updates)
     except UniqueViolation as exc:
         raise conflict(
             f"Stream with code '{updates.get('code', '')}' already exists.",
@@ -97,7 +113,7 @@ async def update_stream(
 
 async def delete_stream(conn: AsyncConnection[dict[str, Any]], stream_id: UUID) -> None:
     try:
-        deleted = await repository.delete_stream(conn, stream_id)
+        deleted = await streams_repo.delete_stream(conn, stream_id)
     except ForeignKeyViolation as exc:
         raise conflict(
             "Cannot delete stream with existing groups or defense sessions; archive it instead.",
@@ -120,12 +136,12 @@ async def list_stream_assignments_for_user(
                 "You are not assigned to any active group.",
                 code=ErrorCode.GROUP_NOT_ALLOWED,
             )
-        if await repository.get_group_stream_id(conn, user.group_id) != stream_id:
+        if await groups_repo.get_group_stream_id(conn, user.group_id) != stream_id:
             raise forbidden(
                 "You do not have access to assignments of another stream.",
                 code=ErrorCode.GROUP_NOT_ALLOWED,
             )
-        return await repository.list_stream_assignments(
+        return await assignments_repo.list_stream_assignments(
             conn,
             stream_id,
             include_inactive=False,
@@ -133,9 +149,9 @@ async def list_stream_assignments_for_user(
         )
 
     await ensure_stream_access(conn, user, stream_id, policy_key="streams_read")
-    if not await repository.stream_exists(conn, stream_id):
+    if not await streams_repo.stream_exists(conn, stream_id):
         raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
-    return await repository.list_stream_assignments(
+    return await assignments_repo.list_stream_assignments(
         conn,
         stream_id,
         include_inactive=include_inactive,
@@ -149,11 +165,11 @@ async def create_stream_assignment(
     body: StreamAssignmentCreateRequest,
 ) -> StreamAssignmentResponse:
     await ensure_stream_access(conn, user, stream_id, policy_key="assignments_write")
-    if not await repository.stream_exists(conn, stream_id):
+    if not await streams_repo.stream_exists(conn, stream_id):
         raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
 
     try:
-        return await repository.create_assignment(conn, stream_id, **body.model_dump())
+        return await assignments_repo.create_assignment(conn, stream_id, **body.model_dump())
     except UniqueViolation as exc:
         raise conflict(
             f"Assignment '{body.title}' already exists in this stream.",
@@ -167,14 +183,14 @@ async def update_stream_assignment(
     assignment_id: UUID,
     body: StreamAssignmentUpdateRequest,
 ) -> StreamAssignmentResponse:
-    existing = await repository.get_assignment_by_id(conn, assignment_id)
+    existing = await assignments_repo.get_assignment_by_id(conn, assignment_id)
     if existing is None:
         raise not_found("Assignment not found.", details={"assignment_id": str(assignment_id)})
 
     await ensure_stream_access(conn, user, existing.stream_id, policy_key="assignments_write")
     updates = body.model_dump(exclude_unset=True)
     try:
-        updated = await repository.update_assignment(conn, assignment_id, updates)
+        updated = await assignments_repo.update_assignment(conn, assignment_id, updates)
     except UniqueViolation as exc:
         raise conflict(
             "An assignment with this title already exists in the stream.",
@@ -191,7 +207,7 @@ async def delete_stream_assignment(
     assignment_id: UUID,
 ) -> None:
     try:
-        deleted = await repository.delete_assignment(conn, assignment_id)
+        deleted = await assignments_repo.delete_assignment(conn, assignment_id)
     except ForeignKeyViolation as exc:
         raise conflict(
             "Cannot delete assignment with existing defense bookings; deactivate it instead.",
@@ -211,7 +227,7 @@ async def list_groups_for_user(
     if stream_id is not None:
         await ensure_stream_access(conn, user, stream_id, policy_key="groups_read")
     allowed_group_ids = await get_accessible_group_ids(conn, user, "groups_read")
-    return await repository.list_groups(
+    return await groups_repo.list_groups(
         conn,
         stream_id=stream_id,
         include_inactive=include_inactive,
@@ -223,7 +239,7 @@ async def _validate_teacher_ids(
     conn: AsyncConnection[dict[str, Any]],
     teacher_ids: list[UUID],
 ) -> None:
-    invalid = await repository.fetch_invalid_teacher_ids(conn, teacher_ids)
+    invalid = await groups_repo.fetch_invalid_teacher_ids(conn, teacher_ids)
     if invalid:
         raise bad_request(
             "All teacher_ids must belong to existing teacher or superadmin profiles.",
@@ -235,20 +251,20 @@ async def create_group(
     conn: AsyncConnection[dict[str, Any]],
     body: GroupCreateRequest,
 ) -> GroupDetailResponse:
-    if not await repository.stream_exists(conn, body.stream_id):
+    if not await streams_repo.stream_exists(conn, body.stream_id):
         raise not_found("Stream not found.", details={"stream_id": str(body.stream_id)})
     await _validate_teacher_ids(conn, body.teacher_ids)
 
     try:
         async with conn.transaction():
-            group_id = await repository.create_group(conn, **body.model_dump())
+            group_id = await groups_repo.create_group(conn, **body.model_dump())
     except UniqueViolation as exc:
         raise conflict(
             f"Group '{body.name}' already exists in this stream.",
             details={"stream_id": str(body.stream_id), "name": body.name},
         ) from exc
 
-    group = await repository.get_group_detail_by_id(conn, group_id)
+    group = await groups_repo.get_group_detail_by_id(conn, group_id)
     assert group is not None
     return group
 
@@ -265,7 +281,7 @@ async def update_group(
 
     try:
         async with conn.transaction():
-            found = await repository.update_group(conn, group_id, updates, teacher_ids)
+            found = await groups_repo.update_group(conn, group_id, updates, teacher_ids)
     except UniqueViolation as exc:
         raise conflict(
             "A group with this name already exists in the stream.",
@@ -274,16 +290,16 @@ async def update_group(
 
     if not found:
         raise not_found("Group not found.", details={"group_id": str(group_id)})
-    group = await repository.get_group_detail_by_id(conn, group_id)
+    group = await groups_repo.get_group_detail_by_id(conn, group_id)
     assert group is not None
     return group
 
 
 async def delete_group(conn: AsyncConnection[dict[str, Any]], group_id: UUID) -> None:
-    if await repository.get_group_stream_id(conn, group_id) is None:
+    if await groups_repo.get_group_stream_id(conn, group_id) is None:
         raise not_found("Group not found.", details={"group_id": str(group_id)})
 
-    profiles_count, sessions_count = await repository.count_group_blocking_refs(conn, group_id)
+    profiles_count, sessions_count = await groups_repo.count_group_blocking_refs(conn, group_id)
     if profiles_count > 0 or sessions_count > 0:
         raise conflict(
             "Cannot delete group with assigned students or defense sessions; "
@@ -294,7 +310,7 @@ async def delete_group(conn: AsyncConnection[dict[str, Any]], group_id: UUID) ->
                 "sessions_count": sessions_count,
             },
         )
-    await repository.delete_group(conn, group_id)
+    await groups_repo.delete_group(conn, group_id)
 
 
 async def list_group_students_for_user(
@@ -303,9 +319,9 @@ async def list_group_students_for_user(
     group_id: UUID,
 ) -> list[GroupStudentResponse]:
     await ensure_group_access(conn, user, group_id, "students_read")
-    if await repository.get_group_stream_id(conn, group_id) is None:
+    if await groups_repo.get_group_stream_id(conn, group_id) is None:
         raise not_found("Group not found.", details={"group_id": str(group_id)})
-    return await repository.list_group_students(conn, group_id)
+    return await roster_repo.list_group_students(conn, group_id)
 
 
 async def upsert_group_student(
@@ -316,19 +332,19 @@ async def upsert_group_student(
     settings: Settings,
 ) -> GroupStudentResponse:
     await ensure_group_access(conn, user, group_id, "students_manage")
-    if await repository.get_group_stream_id(conn, group_id) is None:
+    if await groups_repo.get_group_stream_id(conn, group_id) is None:
         raise not_found("Group not found.", details={"group_id": str(group_id)})
 
     if not is_email_domain_allowed(body.email, settings.allowed_email_domain):
-        if not await repository.is_email_in_whitelist(conn, body.email):
+        if not await roster_repo.is_email_in_whitelist(conn, body.email):
             raise bad_request(
                 f"Email must belong to @{settings.allowed_email_domain} or be whitelisted.",
                 details={"email": body.email},
             )
 
     async with conn.transaction():
-        existing_profile = await repository.get_profile_by_email(conn, body.email)
-        existing_preassigned = await repository.get_preassigned_student_by_email(conn, body.email)
+        existing_profile = await roster_repo.get_profile_by_email(conn, body.email)
+        existing_preassigned = await roster_repo.get_preassigned_student_by_email(conn, body.email)
 
         await ensure_can_manage_student(
             conn,
@@ -349,7 +365,7 @@ async def upsert_group_student(
         status: GroupStudentStatus = "preassigned"
         if existing_profile is not None:
             profile_id = existing_profile["id"]
-            resulting_name = await repository.assign_profile_to_group(
+            resulting_name = await roster_repo.assign_profile_to_group(
                 conn,
                 profile_id,
                 group_id,
@@ -357,7 +373,7 @@ async def upsert_group_student(
             )
             status = "registered"
 
-        await repository.upsert_preassigned_student(
+        await roster_repo.upsert_preassigned_student(
             conn,
             email=body.email,
             full_name=body.full_name,
@@ -383,7 +399,7 @@ async def detach_group_student(
     email = _normalize_email(raw_email)
 
     async with conn.transaction():
-        existing_profile = await repository.get_profile_by_email(conn, email)
+        existing_profile = await roster_repo.get_profile_by_email(conn, email)
         profile_detached = False
         if existing_profile is not None and existing_profile["group_id"] == group_id:
             await ensure_can_manage_student(
@@ -396,10 +412,10 @@ async def detach_group_student(
                 verified_group_ids={group_id},
                 student_only=True,
             )
-            await repository.detach_profile_from_group(conn, existing_profile["id"])
+            await roster_repo.detach_profile_from_group(conn, existing_profile["id"])
             profile_detached = True
 
-        preassigned_deleted = await repository.delete_preassigned_student_in_group(
+        preassigned_deleted = await roster_repo.delete_preassigned_student_in_group(
             conn,
             email,
             group_id,
@@ -410,3 +426,104 @@ async def detach_group_student(
             "Student is not assigned to this group.",
             details={"group_id": str(group_id), "email": email},
         )
+
+
+def _parse_group_mapping(raw_json: str | None) -> dict[str, str]:
+    if not raw_json or not raw_json.strip():
+        return {}
+    try:
+        parsed = json.loads(raw_json)
+    except json.JSONDecodeError as exc:
+        raise bad_request("Поле group_mapping має бути валідним JSON-обʼєктом.") from exc
+    if not isinstance(parsed, dict) or not all(
+        isinstance(k, str) and isinstance(v, str) for k, v in parsed.items()
+    ):
+        raise bad_request("Поле group_mapping має містити пари рядок -> рядок.")
+    return parsed
+
+
+async def import_group_csv(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    group_id: UUID,
+    raw_bytes: bytes,
+    *,
+    dry_run: bool,
+    settings: Settings,
+) -> CsvImportResponse:
+    """Import a Moodle CSV roster into a single target group."""
+    await ensure_group_access(conn, user, group_id, "students_manage")
+    stream_id = await groups_repo.get_group_stream_id(conn, group_id)
+    if stream_id is None:
+        raise not_found("Group not found.", details={"group_id": str(group_id)})
+    rows = parse_moodle_csv(raw_bytes, require_groups_column=False)
+    return await import_roster(
+        conn,
+        user,
+        settings,
+        rows,
+        stream_id=stream_id,
+        fixed_group_id=group_id,
+        dry_run=dry_run,
+    )
+
+
+async def import_stream_csv(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    stream_id: UUID,
+    raw_bytes: bytes,
+    *,
+    dry_run: bool,
+    group_mapping_json: str | None,
+    settings: Settings,
+) -> CsvImportResponse:
+    """Import a full-stream Moodle CSV roster routed by the Groups column."""
+    await ensure_stream_access(conn, user, stream_id, policy_key="students_manage")
+    if not await streams_repo.stream_exists(conn, stream_id):
+        raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
+    mapping = _parse_group_mapping(group_mapping_json)
+    rows = parse_moodle_csv(raw_bytes, require_groups_column=True)
+    return await import_roster(
+        conn,
+        user,
+        settings,
+        rows,
+        stream_id=stream_id,
+        fixed_group_id=None,
+        group_mapping=mapping,
+        dry_run=dry_run,
+    )
+
+
+async def bulk_detach_group_students(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    group_id: UUID,
+    body: BulkDetachRequest,
+) -> BulkDetachResponse:
+    """Detach multiple students from a group in one transaction (keeps defense history)."""
+    await ensure_group_access(conn, user, group_id, "students_manage")
+    if await groups_repo.get_group_stream_id(conn, group_id) is None:
+        raise not_found("Group not found.", details={"group_id": str(group_id)})
+
+    profiles = await roster_repo.get_profiles_by_emails(conn, body.emails)
+    for email in body.emails:
+        profile = profiles.get(email)
+        if profile is not None and profile["group_id"] == group_id and profile["role"] != "student":
+            await ensure_can_manage_student(
+                conn,
+                user,
+                target_role=profile["role"],
+                current_group_id=profile["group_id"],
+                new_group_id=None,
+                changing_group=True,
+                verified_group_ids={group_id},
+                student_only=True,
+            )
+
+    async with conn.transaction():
+        affected = await roster_repo.bulk_detach_group_students(conn, group_id, body.emails)
+
+    not_found_emails = [email for email in body.emails if email not in affected]
+    return BulkDetachResponse(detached_count=len(affected), not_found_emails=not_found_emails)

@@ -28,6 +28,7 @@ class Permission(StrEnum):
     GROUPS_READ = "groups:read"
     GROUPS_WRITE = "groups:write"
     GROUPS_DELETE = "groups:delete"
+    CSV_CREATE_GROUPS = "groups:csv_create"
     USERS_READ = "users:read"
     STUDENTS_MANAGE = "students:manage"
     USER_ROLES_MANAGE = "user_roles:manage"
@@ -50,6 +51,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.ASSIGNMENTS_READ,
             Permission.ASSIGNMENTS_WRITE,
             Permission.GROUPS_READ,
+            Permission.CSV_CREATE_GROUPS,
             Permission.USERS_READ,
             Permission.STUDENTS_MANAGE,
         }

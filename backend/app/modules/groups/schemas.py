@@ -288,3 +288,92 @@ class GroupStudentUpsertRequest(BaseModel):
     @classmethod
     def strip_full_name(cls, value: str) -> str:
         return value.strip()
+
+
+CsvIssueCode = Literal[
+    "INVALID_EMAIL",
+    "DISALLOWED_DOMAIN",
+    "DUPLICATE_IN_CSV",
+    "NON_STUDENT_ACCOUNT",
+    "FOREIGN_STREAM",
+    "MULTIPLE_GROUPS",
+    "MISSING_GROUP",
+    "UNMAPPED_GROUP",
+]
+CsvGroupAction = Literal["matched", "mapped", "create", "skip", "unmapped"]
+CsvRowAction = Literal["create", "update", "unchanged"]
+
+
+class CsvDetectedGroup(BaseModel):
+    """Summary of a distinct group name detected in a stream CSV import."""
+
+    csv_name: str
+    students_count: int
+    matched_group_id: UUID | None
+    matched_group_name: str | None
+    action: CsvGroupAction
+
+
+class CsvRowIssue(BaseModel):
+    """Row-level validation or access warning produced during CSV import."""
+
+    row_number: int
+    email: str
+    full_name: str
+    raw_group: str
+    code: CsvIssueCode
+    message: str
+
+
+class CsvRowPreview(BaseModel):
+    """Planned change for a single valid CSV row during dry-run preview."""
+
+    row_number: int
+    email: str
+    full_name: str
+    target_group_name: str
+    action: CsvRowAction
+    note: str | None
+
+
+class CsvImportResponse(BaseModel):
+    """Response contract for group and stream CSV import endpoints."""
+
+    dry_run: bool
+    total_rows: int
+    valid_rows: int
+    created_count: int
+    updated_count: int
+    unchanged_count: int
+    skipped_count: int
+    created_groups: list[str]
+    detected_groups: list[CsvDetectedGroup]
+    issues: list[CsvRowIssue]
+    preview_rows: list[CsvRowPreview]
+
+
+class BulkDetachRequest(BaseModel):
+    """Request contract for POST /api/v1/groups/{group_id}/students/bulk-detach."""
+
+    emails: list[str] = Field(min_length=1, max_length=500)
+
+    @field_validator("emails")
+    @classmethod
+    def normalize_and_dedupe(cls, values: list[str]) -> list[str]:
+        result: list[str] = []
+        seen: set[str] = set()
+        for raw in values:
+            email = _normalize_email(raw)
+            if email not in seen:
+                seen.add(email)
+                result.append(email)
+        if not result:
+            raise ValueError("At least one email address is required.")
+        return result
+
+
+class BulkDetachResponse(BaseModel):
+    """Response contract for POST /api/v1/groups/{group_id}/students/bulk-detach."""
+
+    detached_count: int
+    not_found_emails: list[str]

@@ -218,3 +218,9 @@ frontend/src/
 - **Server State:** `TanStack Query` (кеш, рефетч, інвалідація після мутацій).
 - **Client UI State:** `React Context` (тема, сесія, in-memory Moodle token).
 - **Синхронізація контрактів:** `openapi-typescript` генерує TS-типи прямо з `/openapi.json` FastAPI, тому будь-яка зміна полів у `schemas.py` миттєво підсвічується компілятором TypeScript на фронті.
+
+### 7.3. Зафіксовані архітектурні рішення та межі (ADR-нотатки)
+
+1. **Форматні парсери (`parse_moodle_csv` + `ParsedStudentRow`):** живуть ізольовано (без імпортів БД) усередині слайсу-споживача (`modules/groups/csv_import.py`), доки споживач один. Тригер виносу в `app/infra/` — поява 2-го слайсу-споживача або 2-го формату експорту (`.xlsx` / `.xml`).
+2. **Розбиття SQL-шару слайсу:** якщо `repository.py` слайсу обслуговує кілька підресурсів і переростає ~500 рядків, розбиваємо його на пакет `repositories/<subresource>.py` (як у `modules/groups/repositories/{streams,assignments,groups,roster}.py`) із прямими імпортами модулів — без ORM, без barrel-ре-експортів і без зайвих generic-інтерфейсів (`IRepository<T>`).
+3. **Централізований RBAC та 403-аудит:** усі дозволи та скоуп-гарди зосереджені в `app/infra/permissions.py` (перемикання прав ролі, як-от `CSV_CREATE_GROUPS`, в 1 рядок), а глобальне логування відмов `403` — у `app/infra/errors.py`.

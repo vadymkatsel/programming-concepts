@@ -72,6 +72,26 @@ export interface paths {
         patch: operations["update_stream_api_v1_streams__stream_id__patch"];
         trace?: never;
     };
+    "/api/v1/streams/{stream_id}/import-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Stream Csv
+         * @description Preview (dry_run=true) or atomically import a full-stream Moodle CSV file.
+         */
+        post: operations["import_stream_csv_api_v1_streams__stream_id__import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams/{stream_id}/assignments": {
         parameters: {
             query?: never;
@@ -191,6 +211,46 @@ export interface paths {
          * @description Detach a student from a group (moves to Listener, keeping defense history).
          */
         delete: operations["detach_group_student_api_v1_groups__group_id__students_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{group_id}/import-csv": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Group Csv
+         * @description Preview (dry_run=true) or atomically import a Moodle CSV file into one group.
+         */
+        post: operations["import_group_csv_api_v1_groups__group_id__import_csv_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{group_id}/students/bulk-detach": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Bulk Detach Group Students
+         * @description Detach multiple students from a group in one transaction (moves to Listener).
+         */
+        post: operations["bulk_detach_group_students_api_v1_groups__group_id__students_bulk_detach_post"];
+        delete?: never;
         options?: never;
         head?: never;
         patch?: never;
@@ -349,6 +409,141 @@ export interface components {
             has_group: boolean;
             /** Has Active Group */
             has_active_group: boolean;
+        };
+        /** Body_import_group_csv_api_v1_groups__group_id__import_csv_post */
+        Body_import_group_csv_api_v1_groups__group_id__import_csv_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run?: boolean;
+        };
+        /** Body_import_stream_csv_api_v1_streams__stream_id__import_csv_post */
+        Body_import_stream_csv_api_v1_streams__stream_id__import_csv_post: {
+            /**
+             * File
+             * Format: binary
+             */
+            file: string;
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run?: boolean;
+            /** Group Mapping */
+            group_mapping?: string | null;
+        };
+        /**
+         * BulkDetachRequest
+         * @description Request contract for POST /api/v1/groups/{group_id}/students/bulk-detach.
+         */
+        BulkDetachRequest: {
+            /** Emails */
+            emails: string[];
+        };
+        /**
+         * BulkDetachResponse
+         * @description Response contract for POST /api/v1/groups/{group_id}/students/bulk-detach.
+         */
+        BulkDetachResponse: {
+            /** Detached Count */
+            detached_count: number;
+            /** Not Found Emails */
+            not_found_emails: string[];
+        };
+        /**
+         * CsvDetectedGroup
+         * @description Summary of a distinct group name detected in a stream CSV import.
+         */
+        CsvDetectedGroup: {
+            /** Csv Name */
+            csv_name: string;
+            /** Students Count */
+            students_count: number;
+            /** Matched Group Id */
+            matched_group_id: string | null;
+            /** Matched Group Name */
+            matched_group_name: string | null;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "matched" | "mapped" | "create" | "skip" | "unmapped";
+        };
+        /**
+         * CsvImportResponse
+         * @description Response contract for group and stream CSV import endpoints.
+         */
+        CsvImportResponse: {
+            /** Dry Run */
+            dry_run: boolean;
+            /** Total Rows */
+            total_rows: number;
+            /** Valid Rows */
+            valid_rows: number;
+            /** Created Count */
+            created_count: number;
+            /** Updated Count */
+            updated_count: number;
+            /** Unchanged Count */
+            unchanged_count: number;
+            /** Skipped Count */
+            skipped_count: number;
+            /** Created Groups */
+            created_groups: string[];
+            /** Detected Groups */
+            detected_groups: components["schemas"]["CsvDetectedGroup"][];
+            /** Issues */
+            issues: components["schemas"]["CsvRowIssue"][];
+            /** Preview Rows */
+            preview_rows: components["schemas"]["CsvRowPreview"][];
+        };
+        /**
+         * CsvRowIssue
+         * @description Row-level validation or access warning produced during CSV import.
+         */
+        CsvRowIssue: {
+            /** Row Number */
+            row_number: number;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Raw Group */
+            raw_group: string;
+            /**
+             * Code
+             * @enum {string}
+             */
+            code: "INVALID_EMAIL" | "DISALLOWED_DOMAIN" | "DUPLICATE_IN_CSV" | "NON_STUDENT_ACCOUNT" | "FOREIGN_STREAM" | "MULTIPLE_GROUPS" | "MISSING_GROUP" | "UNMAPPED_GROUP";
+            /** Message */
+            message: string;
+        };
+        /**
+         * CsvRowPreview
+         * @description Planned change for a single valid CSV row during dry-run preview.
+         */
+        CsvRowPreview: {
+            /** Row Number */
+            row_number: number;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Target Group Name */
+            target_group_name: string;
+            /**
+             * Action
+             * @enum {string}
+             */
+            action: "create" | "update" | "unchanged";
+            /** Note */
+            note: string | null;
         };
         /**
          * GroupCreateRequest
@@ -935,6 +1130,41 @@ export interface operations {
             };
         };
     };
+    import_stream_csv_api_v1_streams__stream_id__import_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_stream_csv_api_v1_streams__stream_id__import_csv_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
     list_stream_assignments_api_v1_streams__stream_id__assignments_get: {
         parameters: {
             query?: {
@@ -1281,6 +1511,76 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_group_csv_api_v1_groups__group_id__import_csv_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "multipart/form-data": components["schemas"]["Body_import_group_csv_api_v1_groups__group_id__import_csv_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    bulk_detach_group_students_api_v1_groups__group_id__students_bulk_detach_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BulkDetachRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BulkDetachResponse"];
+                };
             };
             /** @description Validation Error */
             422: {
