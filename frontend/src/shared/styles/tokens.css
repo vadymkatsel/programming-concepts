@@ -38,10 +38,11 @@
   --accent-border: rgba(255, 101, 0, 0.34);
   --accent-glow: rgba(255, 101, 0, 0.22);
 
-  /* Ambient Grid & Subtle Glow */
-  --grid-line: rgba(255, 255, 255, 0.018);
-  --glow-primary: rgba(255, 101, 0, 0.032);
-  --glow-secondary: rgba(255, 255, 255, 0.012);
+  /* Ambient Radial Glow (no grid lines) */
+  --glow-primary: rgba(255, 101, 0, 0.085);
+  --glow-secondary: rgba(255, 154, 71, 0.04);
+  --glow-neutral: rgba(255, 255, 255, 0.022);
+  --reader-glow: rgba(255, 101, 0, 0.045);
 
   /* Semantic Statuses (restrained low-alpha) */
   --status-success-bg: rgba(16, 185, 129, 0.12);
@@ -104,10 +105,11 @@
   --accent-border: rgba(217, 85, 0, 0.28);
   --accent-glow: rgba(217, 85, 0, 0.08);
 
-  /* Ambient Grid & Subtle Glow */
-  --grid-line: rgba(45, 42, 38, 0.03);
-  --glow-primary: rgba(217, 85, 0, 0.018);
-  --glow-secondary: transparent;
+  /* Ambient Radial Glow (no grid lines) */
+  --glow-primary: rgba(217, 85, 0, 0.055);
+  --glow-secondary: rgba(180, 120, 70, 0.036);
+  --glow-neutral: rgba(255, 255, 255, 0.36);
+  --reader-glow: rgba(217, 85, 0, 0.03);
 
   /* Semantic Statuses */
   --status-success-bg: rgba(16, 185, 129, 0.1);

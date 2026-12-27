@@ -108,20 +108,20 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
         )}
 
         <div className="min-w-0 flex-1 p-4 sm:p-6">
-          <Tabs.Content value="streams" className="outline-none">
+          <Tabs.Content value="streams" className="pc-page-enter outline-none">
             <StreamsTab isSuperadmin={isSuperadmin} onNotify={handleNotify} />
           </Tabs.Content>
 
-          <Tabs.Content value="groups" className="outline-none">
+          <Tabs.Content value="groups" className="pc-page-enter outline-none">
             <GroupsTab isSuperadmin={isSuperadmin} onNotify={handleNotify} />
           </Tabs.Content>
 
-          <Tabs.Content value="users" className="outline-none">
+          <Tabs.Content value="users" className="pc-page-enter outline-none">
             <UsersTab currentUser={user} isSuperadmin={isSuperadmin} onNotify={handleNotify} />
           </Tabs.Content>
 
           {isSuperadmin && (
-            <Tabs.Content value="whitelist" className="outline-none">
+            <Tabs.Content value="whitelist" className="pc-page-enter outline-none">
               <AllowedEmailsTab onNotify={handleNotify} />
             </Tabs.Content>
           )}

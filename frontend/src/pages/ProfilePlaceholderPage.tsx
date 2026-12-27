@@ -1,7 +1,7 @@
-import { AlertTriangle, ArrowUpRight, BookOpen, Loader2, LogOut, Users } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, BookOpen, Compass, Loader2, LogOut, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type AuthMe, LoginCard, type UserRole, useAuth } from '@/features/auth';
+import { type AuthMe, LoginCard, type UserRole, useAuth, useOnboarding } from '@/features/auth';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -124,6 +124,7 @@ function getInitials(user: AuthMe): string {
 
 export function ProfilePlaceholderPage() {
   const { session, user, loading, error, isFallbackProfile, signOut } = useAuth();
+  const { openOnboarding } = useOnboarding();
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -296,12 +297,20 @@ export function ProfilePlaceholderPage() {
         {/* Top block: Group/Teachers OR Listener notice OR Staff groups */}
         {user.role === 'student' && user.group && (
           <GlassPanel padding="md" radius="lg" className="flex flex-1 flex-col gap-3 rounded-[12px]">
-            <div className="flex items-center justify-between gap-2">
-              <span className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
-                <Users size={13} strokeWidth={1.75} />
-                <span>Викладачі групи {user.group.name}</span>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
+                <Users size={13} strokeWidth={1.75} className="shrink-0" />
+                <span className="truncate">Викладачі групи {user.group.name}</span>
               </span>
-              {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
+              <div className="flex items-center gap-2">
+                {user.has_active_group && (
+                  <Button variant="ghost" size="sm" onClick={openOnboarding}>
+                    <Compass size={13} strokeWidth={1.75} />
+                    <span>Гайд</span>
+                  </Button>
+                )}
+                {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
+              </div>
             </div>
 
             {user.group.teachers.length > 0 ? (

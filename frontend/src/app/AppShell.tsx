@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { useAuth } from '@/features/auth';
+import { OnboardingProvider, useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { CourseDrawerProvider, useCourseDrawer } from '@/shared/lib/course-drawer';
 import { ToolRail } from './ToolRail';
@@ -11,6 +11,7 @@ function AppShellInner() {
   const { user } = useAuth();
   const { closeDrawer, setActiveCourseSlug, setPreferredCourseSlug } = useCourseDrawer();
   const isHome = location.pathname === '/' || location.pathname === '';
+  const routeGroup = location.pathname.split('/')[1] || 'home';
 
   useEffect(() => {
     closeDrawer();
@@ -46,7 +47,12 @@ function AppShellInner() {
         <ToolRail />
 
         <main className={cn('min-w-0 flex-1', isHome && 'flex min-h-0 flex-col')}>
-          <Outlet />
+          <div
+            key={routeGroup}
+            className={cn('pc-page-enter min-w-0', isHome && 'flex min-h-0 flex-1 flex-col')}
+          >
+            <Outlet />
+          </div>
         </main>
       </div>
     </div>
@@ -55,8 +61,10 @@ function AppShellInner() {
 
 export function AppShell() {
   return (
-    <CourseDrawerProvider>
-      <AppShellInner />
-    </CourseDrawerProvider>
+    <OnboardingProvider>
+      <CourseDrawerProvider>
+        <AppShellInner />
+      </CourseDrawerProvider>
+    </OnboardingProvider>
   );
 }

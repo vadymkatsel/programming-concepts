@@ -6,24 +6,13 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 1** — фінішна пряма (`P0-06b` 3-кроковий онбординг-тур).
-- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth**, ✅ **`OPENAPI-SYNC`** (`gen:api-types`), ✅ **`P0-05` Адмінка**, ✅ **`P0-06a` Moodle CSV-імпорт + Bulk-Detach** (`groups/repositories/` спліт, `dry_run=true`, `group_mapping`, `GROUP_MISMATCH`, 75/75 `pytest`, `CsvImportModal`, пошук у складі групи).
+- **Етап:** **Wave 2** — сервіс «Запис на захист» (`P0-07` / `P0-08`).
+- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, естетична поліровка й нова `AuthorsPage`).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
 ## Активна черга
-
-### Wave 1 — Інфраструктура, БД, Auth & Групи (`P0-04`, `P0-05`, `P0-06`)
-- [x] **[Агент] `TOOL-01` Лінтери та каркас бекенду:** налаштовано `Biome` (`frontend/biome.json`), `Ruff` (`backend/pyproject.toml`), SQL-міграцію `001_initial_schema.sql`, каркас FastAPI (`app/infra/*`, `vercel.json`, `api/index.py`, `tests/`) і туторіал [`INFRA_SETUP.md`](./INFRA_SETUP.md).
-- [x] **[Ти] `INFRA-01` Supabase + Google OAuth:** створено проєкт у Supabase, застосовано `001_initial_schema.sql`, налаштовано Google OAuth (`@kse.org.ua`) + локальні `.env`.
-- [x] **[Ти] `INFRA-02` Хостинг:** гілка `v3-react` на GitHub, `backend/` задеплоєний на Vercel (`programming-concepts-api.vercel.app`), додано GitHub Actions (`deploy-frontend.yml`, `keepalive-supabase.yml`).
-- [x] **[Ти] `W1-CSV` Приклад CSV із Moodle:** зафіксовано реальний формат колонок KSE Moodle (`"First name","Last name","Email address",Groups`, ~122 студенти; підтримка UTF-8 BOM і колонки `Groups`).
-- [x] **[Агент] `P0-04` Auth + підключення фронту:** реалізовано слайс `modules/auth/` (`GET /api/v1/auth/me` з `is_archived`/`has_active_group`, JWKS ES256 + `leeway=30`, 13/13 `pytest`), підключено `@supabase/supabase-js`, `AuthContext`, `LoginModal` у `TopBar`, розмитий фон `/defenses` та 2-колонковий `/profile` із детермінованим mesh-банером і монограмою.
-- [x] **[Агент] `OPENAPI-SYNC`:** офлайн-генератор `frontend/scripts/gen-api-types.mjs` (`openapi-typescript` з `defaultNonNullable: false`) → `frontend/src/shared/lib/api-types.ts` + вимкнення `/docs`, `/redoc`, `/openapi.json` у `production`/`staging` (Варіант A).
-- [x] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/groups/` і `modules/users/`, централізований `infra/permissions.py` (`ROLE_PERMISSIONS`, `TEACHER_SCOPE_POLICY`, `ensure_can_manage_student`), `psycopg.sql` (0 SQL f-strings), централізований `403` security-лог у `app_error_handler` (62/62 `pytest`, RBAC-матриця + `preassigned_students` регресії), та `/admin` UI (`TanStack Query`, Radix `Select`/`Modal`/`ConfirmModal`, рік+терм, автопідказки студентів, `Assignment / Проєкт / Інший...`, `sticky`-скрол).
-- [x] **[Агент] `P0-06a` Moodle CSV-імпорт + Bulk-Detach:** `POST /groups/{id}/import-csv`, `POST /streams/{id}/import-csv` (`dry_run=true`, `group_mapping`, `Permission.CSV_CREATE_GROUPS`, `GROUP_MISMATCH` при імпорті з колонкою `Groups`), `POST /groups/{id}/students/bulk-detach`, `groups/repositories/{streams,assignments,groups,roster}.py`, O(1) batch SQL (`ANY`/`unnest`), `CsvImportModal` (`+ В Whitelist`, 2-колонковий мапінг, зафіксований футер, типографіка адмінки), пошук у складі групи, 75/75 `pytest`.
-- [ ] **[Агент] `P0-06b` 3-кроковий онбординг-тур (окремий таск):** короткий інтерактивний гайд по захистах для залогіненого студента з активною групою.
 
 ### Wave 2 — Сервіс «Запис на захист» (`P0-07`, `P0-08`)
 - [ ] **[Агент] `P0-07` Панель викладача (`/defenses`):** створення/редагування сесій захисту, компактна таблиця черги (`#`, `~час`, студент, група, робота, статус `active / completed / failed`), авто-`completed` при закритті.
@@ -36,6 +25,7 @@
 - [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (0 запитів до API, фільтрація за видимими модулями).
 - [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
 - [ ] **[Агент] `P1-06` Картка оцінок студента:** перелік асайментів поруч із захистами на `/defenses` (статус захисту + оцінка).
+- [ ] **[Агент] `P1-07` Інтерактивний spotlight-онбординг (студент + викладач):** затемнення фону, анімована підсвітка реальних кнопок і секцій на `/defenses` та `/admin` із покроковими підказками окремо для студента й викладача (після готовності Wave 2).
 
 ### P2 / Ідеї на потім
 - [ ] `P2-01` Прогрес студента та аналітика по вивчених модулях і задачах.
@@ -43,8 +33,20 @@
 - [ ] `P2-03` **Pre-assign викладачів до першого входу:** окрема таблиця `preassigned_roles` + підтримка в тригері `handle_new_user`, щоб викладачів можна було призначати (і коректно розпізнавати в CSV-імпорті) ще до їхнього першого Google OAuth логіну. *Поточне обмеження:* викладач 1 раз логіниться через Google → `superadmin` призначає роль і групи у `/admin`.
 - [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
+- [ ] `OPT-02` **«Про ресурс» та «Музей версій» (v1 → v4):** перейменування розділу `/authors` у «Про ресурс» із галереєю скриншотів та історією еволюції всіх 4 версій сайту (потрібен доступ до гілки `main` / історії старого Quarto-репо для рендеру v1–v3).
 
 ---
+
+<details>
+<summary><strong>Завершено — Wave 1 (Інфраструктура, Auth, Адмінка, CSV-імпорт, UI-поліровка)</strong></summary>
+
+- [x] **`TOOL-01` / `INFRA-01` / `INFRA-02` / `W1-CSV`:** `Biome` + `Ruff`, Supabase + Google OAuth (`001_initial_schema.sql`), Vercel API + GitHub Actions, зафіксований формат KSE Moodle CSV.
+- [x] **`P0-04` Auth + `OPENAPI-SYNC`:** слайс `modules/auth/` (JWKS ES256, `GET /api/v1/auth/me`), `LoginModal`, `/profile`, офлайн `gen:api-types` та вимкнення prod Swagger.
+- [x] **`P0-05` Адмінка ролей, потоків і груп:** слайси `modules/groups/` + `modules/users/`, `infra/permissions.py`, `403` security-лог, `/admin` UI (Radix + TanStack Query).
+- [x] **`P0-06a` Moodle CSV-імпорт + Bulk-Detach:** `groups/repositories/{streams,assignments,groups,roster}.py`, `dry_run=true`, `group_mapping`, `GROUP_MISMATCH`, `CsvImportModal`, пошук у складі групи, 75/75 `pytest`.
+- [x] **`P0-06b` Референс-гайд по захистах + UI-поліровка:** `OnboardingModal` (ручний запуск), grid-free ambient-градієнти + `--reader-glow`, GPU-мікроанімації (`opacity`/`transform`, `prefers-reduced-motion`, фікс Tailwind v4 `translate`/`scale`), нова сторінка `AuthorsPage`.
+
+</details>
 
 <details>
 <summary><strong>Завершено — Wave 0 (UI-оболонка, Quarto-рушій, 61 модуль, поліровка, мобайл)</strong></summary>

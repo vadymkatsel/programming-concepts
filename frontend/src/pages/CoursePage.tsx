@@ -194,7 +194,10 @@ export function CoursePage() {
           )}
         </div>
 
-        <article className={styles.article}>
+        <article
+          key={`${course.slug}/${normalizedModuleSlug}`}
+          className={`${styles.article} pc-page-enter`}
+        >
           {status === 'not-found' ? (
             <div className={styles.stateBox}>
               <p className={styles.stateCode}>[404 // MODULE NOT FOUND]</p>

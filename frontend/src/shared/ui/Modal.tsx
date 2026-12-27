@@ -25,11 +25,11 @@ export function Modal({
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[4px]" />
+        <Dialog.Overlay className="pc-modal-overlay fixed inset-0 z-50 bg-black/55 backdrop-blur-[4px]" />
         <Dialog.Content
           {...(description ? {} : { 'aria-describedby': undefined })}
           className={cn(
-            'fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[460px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border-glass bg-bg-panel-solid text-text-main shadow-[0_20px_56px_rgba(0,0,0,0.42)] outline-none',
+            'pc-modal-content fixed top-1/2 left-1/2 z-50 flex max-h-[calc(100vh-2rem)] w-[calc(100vw-2rem)] max-w-[460px] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-[14px] border border-border-glass bg-bg-panel-solid text-text-main shadow-[0_20px_56px_rgba(0,0,0,0.42)] outline-none',
             className,
           )}
         >

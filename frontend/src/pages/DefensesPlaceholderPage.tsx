@@ -1,6 +1,7 @@
 import {
   ArrowLeft,
   CalendarClock,
+  Compass,
   Loader2,
   Lock,
   Shield,
@@ -8,11 +9,12 @@ import {
   User,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { LoginCard, useAuth } from '@/features/auth';
+import { LoginCard, useAuth, useOnboarding } from '@/features/auth';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
 export function DefensesPlaceholderPage() {
   const { session, user, loading } = useAuth();
+  const { openOnboarding } = useOnboarding();
 
   if (loading && !user) {
     return (
@@ -266,14 +268,20 @@ export function DefensesPlaceholderPage() {
             </p>
           </div>
 
-          {isStaff && (
-            <Link to="/admin" className="no-underline">
-              <Button variant="secondary" size="sm">
-                <Shield size={13} strokeWidth={1.75} />
-                <span>Адмін-панель</span>
-              </Button>
-            </Link>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <Button variant="ghost" size="sm" onClick={openOnboarding}>
+              <Compass size={13} strokeWidth={1.75} />
+              <span>Гайд по захистах</span>
+            </Button>
+            {isStaff && (
+              <Link to="/admin" className="no-underline">
+                <Button variant="secondary" size="sm">
+                  <Shield size={13} strokeWidth={1.75} />
+                  <span>Адмін-панель</span>
+                </Button>
+              </Link>
+            )}
+          </div>
         </div>
 
         <div className="grid grid-cols-1 gap-3.5 md:grid-cols-3">
