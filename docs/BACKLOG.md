@@ -6,8 +6,8 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 1** — фінішна пряма (`P0-05` Адмінка потоків/груп/ролей + `P0-06` Moodle CSV-імпорт & онбординг-тур).
-- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth** (`GET /api/v1/auth/me`, JWT ES256 JWKS, Google + Password login, `LoginModal`, профіль, ролі/слухач/архів).
+- **Етап:** **Wave 1** — фінішна пряма (`P0-06a` Moodle CSV-імпорт + `P0-06b` 3-кроковий онбординг-тур).
+- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth**, ✅ **`OPENAPI-SYNC`** (`gen:api-types`), ✅ **`P0-05` Адмінка** (`modules/groups`, `modules/users`, `infra/permissions.py`, централізований `403` security-лог, 62/62 `pytest`, `/admin` UI).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
@@ -20,8 +20,8 @@
 - [x] **[Ти] `INFRA-02` Хостинг:** гілка `v3-react` на GitHub, `backend/` задеплоєний на Vercel (`programming-concepts-api.vercel.app`), додано GitHub Actions (`deploy-frontend.yml`, `keepalive-supabase.yml`).
 - [x] **[Ти] `W1-CSV` Приклад CSV із Moodle:** зафіксовано реальний формат колонок KSE Moodle (`"First name","Last name","Email address",Groups`, ~122 студенти; підтримка UTF-8 BOM і колонки `Groups`).
 - [x] **[Агент] `P0-04` Auth + підключення фронту:** реалізовано слайс `modules/auth/` (`GET /api/v1/auth/me` з `is_archived`/`has_active_group`, JWKS ES256 + `leeway=30`, 13/13 `pytest`), підключено `@supabase/supabase-js`, `AuthContext`, `LoginModal` у `TopBar`, розмитий фон `/defenses` та 2-колонковий `/profile` із детермінованим mesh-банером і монограмою.
-- [ ] **[Агент] `OPENAPI-SYNC` (перед `P0-05`!):** налаштувати `openapi-typescript` для автогенерації `frontend/src/shared/lib/api-types.ts` прямо з FastAPI OpenAPI-схеми (скрипт `npm run gen:api-types` без підняття сервера через `python -c "import json; from app.main import app; print(json.dumps(app.openapi()))"`).
-- [ ] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/users/` і `modules/groups/` (`/streams`, `/groups`, `teacher_groups`, `stream_assignments`, ролі, `allowed_emails`). *Обов'язковий тест-гейт:* `pytest` матриця прав — `student` отримує `403` на кожному адмін/тічер-ендпоінті, а `teacher` перевіряє належність саме до своїх `teacher_groups`.
+- [x] **[Агент] `OPENAPI-SYNC`:** офлайн-генератор `frontend/scripts/gen-api-types.mjs` (`openapi-typescript` з `defaultNonNullable: false`) → `frontend/src/shared/lib/api-types.ts` + вимкнення `/docs`, `/redoc`, `/openapi.json` у `production`/`staging` (Варіант A).
+- [x] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/groups/` і `modules/users/`, централізований `infra/permissions.py` (`ROLE_PERMISSIONS`, `TEACHER_SCOPE_POLICY`, `ensure_can_manage_student`), `psycopg.sql` (0 SQL f-strings), централізований `403` security-лог у `app_error_handler` (62/62 `pytest`, RBAC-матриця + `preassigned_students` регресії), та `/admin` UI (`TanStack Query`, Radix `Select`/`Modal`/`ConfirmModal`, рік+терм, автопідказки студентів, `Assignment / Проєкт / Інший...`, `sticky`-скрол).
 - [ ] **[Агент] `P0-06a` Moodle CSV-імпорт (окремо від онбордингу!):** `POST /groups/{id}/import-csv` (і опційно по колонці `Groups`), суворо `utf-8-sig` (UTF-8 з BOM), `lower(trim(email))` та ідемпотентний повторний імпорт (`ON CONFLICT DO UPDATE` без дублів у `preassigned_students` і `profiles`).
 - [ ] **[Агент] `P0-06b` 3-кроковий онбординг-тур (окремий таск):** короткий інтерактивний гайд по захистах для залогіненого студента з активною групою.
 
@@ -33,13 +33,14 @@
 - [ ] **[Агент] `P1-01` Керування модулями курсу:** порядок і вкл/викл модулів (`course_modules`) із панелі викладача.
 - [ ] **[Агент] `P1-02` Moodle у таблиці захисту:** поле non-persistent Moodle-токена (в пам'яті React), підтягування сабмітів студентів і виставлення оцінки в 1 клік через `app/infra/moodle.py`.
 - [ ] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** перенести логіку автоматизованого оцінювання в адмін-панель (`modules/grading/`) + opt-in дисклеймер для зашифрованого збереження токена.
-- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** повнотекстовий пошук по модулях курсів.
-- [ ] **[Агент] `P1-05` PDF-експорт:** оцінити Typst або готовий MD→PDF конвертер замість браузерного `Ctrl+P`.
+- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (0 запитів до API, фільтрація за видимими модулями).
+- [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
 - [ ] **[Агент] `P1-06` Картка оцінок студента:** перелік асайментів поруч із захистами на `/defenses` (статус захисту + оцінка).
 
 ### P2 / Ідеї на потім
 - [ ] `P2-01` Прогрес студента та аналітика по вивчених модулях і задачах.
 - [ ] `P2-02` Опційна інтерактивна клітинка перевірки задач усередині практик.
+- [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
 
 ---

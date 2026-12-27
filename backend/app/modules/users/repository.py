@@ -71,7 +71,7 @@ async def list_users(
         conditions.append(sql.SQL("g.stream_id = %s"))
         params.append(stream_id)
     if unassigned_only:
-        conditions.append(sql.SQL("p.group_id IS NULL"))
+        conditions.append(sql.SQL("p.role = 'student' AND p.group_id IS NULL"))
     if allowed_group_ids is not None:
         conditions.append(sql.SQL("p.group_id = ANY(%s)"))
         params.append(list(allowed_group_ids))

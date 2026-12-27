@@ -526,7 +526,7 @@ export interface components {
         StreamAssignmentCreateRequest: {
             /**
              * Work Type
-             * @default Практика
+             * @default Assignment
              */
             work_type?: string;
             /** Title */

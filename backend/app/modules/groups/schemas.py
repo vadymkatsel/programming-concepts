@@ -147,7 +147,7 @@ class StreamAssignmentListResponse(BaseModel):
 class StreamAssignmentCreateRequest(BaseModel):
     """Request contract for POST /api/v1/streams/{stream_id}/assignments."""
 
-    work_type: str = Field(default="Практика", min_length=1, max_length=50)
+    work_type: str = Field(default="Assignment", min_length=1, max_length=50)
     title: str = Field(min_length=1, max_length=250)
     moodle_assignment_id: int | None = Field(default=None, gt=0)
     max_grade: float = Field(default=100.0, gt=0, le=9999.99)

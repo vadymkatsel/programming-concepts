@@ -1,0 +1,132 @@
+import * as Tabs from '@radix-ui/react-tabs';
+import { Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import type { AuthMe } from '@/features/auth';
+import { cn } from '@/shared/lib/cn';
+import { Badge, GlassPanel } from '@/shared/ui';
+import { AllowedEmailsTab } from './AllowedEmailsTab';
+import { GroupsTab } from './GroupsTab';
+import { StreamsTab } from './StreamsTab';
+import { UsersTab } from './UsersTab';
+
+export interface AdminWorkspaceProps {
+  user: AuthMe;
+}
+
+interface Notice {
+  type: 'success' | 'error';
+  message: string;
+}
+
+export function AdminWorkspace({ user }: AdminWorkspaceProps) {
+  const isSuperadmin = user.role === 'superadmin';
+  const [notice, setNotice] = useState<Notice | null>(null);
+
+  useEffect(() => {
+    if (notice?.type !== 'success') return;
+    const timer = window.setTimeout(() => setNotice(null), 4000);
+    return () => window.clearTimeout(timer);
+  }, [notice]);
+
+  const handleNotify = (type: 'success' | 'error', message: string) => {
+    setNotice({ type, message });
+  };
+
+  const tabTriggerClass =
+    'inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-[7px] border border-transparent px-3 py-2 font-mono text-xs font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text-main data-[state=active]:border-accent-border data-[state=active]:bg-accent-soft data-[state=active]:text-accent';
+
+  return (
+    <GlassPanel
+      padding="none"
+      radius="lg"
+      className="flex min-h-[calc(100vh-116px)] w-full min-w-0 flex-col rounded-[12px]"
+    >
+      {/* Spacious Workspace Header */}
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-glass px-4 py-3.5 sm:px-6">
+        <div className="flex min-w-0 items-center gap-3">
+          <Shield size={17} strokeWidth={1.75} className="shrink-0 text-accent" />
+          <h1 className="m-0 truncate font-mono text-[15px] font-bold tracking-tight text-text-main">
+            Панель керування
+          </h1>
+          <Badge variant={isSuperadmin ? 'accent' : 'default'}>
+            {isSuperadmin ? 'Суперадмін' : 'Викладач'}
+          </Badge>
+        </div>
+        <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
+          {user.email}
+        </span>
+      </div>
+
+      {/* Tabs Root */}
+      <Tabs.Root defaultValue="streams" className="flex min-h-0 min-w-0 flex-1 flex-col">
+        <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border-subtle px-4 py-2.5 sm:px-6">
+          <Tabs.List className="flex items-center gap-1.5" aria-label="Розділи адмінки">
+            <Tabs.Trigger value="streams" className={tabTriggerClass}>
+              <Layers size={13} strokeWidth={1.75} />
+              <span>Потоки й роботи</span>
+            </Tabs.Trigger>
+            <Tabs.Trigger value="groups" className={tabTriggerClass}>
+              <Users size={13} strokeWidth={1.75} />
+              <span>Групи та склад</span>
+            </Tabs.Trigger>
+            <Tabs.Trigger value="users" className={tabTriggerClass}>
+              <UserCog size={13} strokeWidth={1.75} />
+              <span>{isSuperadmin ? 'Користувачі' : 'Студенти'}</span>
+            </Tabs.Trigger>
+            {isSuperadmin && (
+              <Tabs.Trigger value="whitelist" className={tabTriggerClass}>
+                <MailCheck size={13} strokeWidth={1.75} />
+                <span>Whitelist</span>
+              </Tabs.Trigger>
+            )}
+          </Tabs.List>
+        </div>
+
+        {/* Inline Status Notice */}
+        {notice && (
+          <div className="px-4 pt-4 sm:px-6">
+            <div
+              role={notice.type === 'error' ? 'alert' : 'status'}
+              className={cn(
+                'flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2 font-sans text-xs',
+                notice.type === 'success'
+                  ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
+                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
+              )}
+            >
+              <span className="min-w-0">{notice.message}</span>
+              <button
+                type="button"
+                aria-label="Сховати повідомлення"
+                onClick={() => setNotice(null)}
+                className="shrink-0 cursor-pointer border-0 bg-transparent p-0.5 text-current opacity-75 hover:opacity-100"
+              >
+                <X size={13} strokeWidth={1.75} />
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="min-w-0 flex-1 p-4 sm:p-6">
+          <Tabs.Content value="streams" className="outline-none">
+            <StreamsTab isSuperadmin={isSuperadmin} onNotify={handleNotify} />
+          </Tabs.Content>
+
+          <Tabs.Content value="groups" className="outline-none">
+            <GroupsTab isSuperadmin={isSuperadmin} onNotify={handleNotify} />
+          </Tabs.Content>
+
+          <Tabs.Content value="users" className="outline-none">
+            <UsersTab currentUser={user} isSuperadmin={isSuperadmin} onNotify={handleNotify} />
+          </Tabs.Content>
+
+          {isSuperadmin && (
+            <Tabs.Content value="whitelist" className="outline-none">
+              <AllowedEmailsTab onNotify={handleNotify} />
+            </Tabs.Content>
+          )}
+        </div>
+      </Tabs.Root>
+    </GlassPanel>
+  );
+}

@@ -149,7 +149,7 @@ export function LoginCard({
       <div className="flex flex-col gap-1.5">
         <div className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-wide text-accent uppercase">
           <span className="inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />
-          <span>KSE AUTH</span>
+          <span>АВТОРИЗАЦІЯ</span>
         </div>
         <h2 className="m-0 font-sans text-base font-semibold tracking-tight text-text-main">
           {title}

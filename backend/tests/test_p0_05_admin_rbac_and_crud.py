@@ -723,6 +723,58 @@ def test_detach_group_student_moves_to_listener_and_404_when_absent() -> None:
     assert missing.status_code == 404
 
 
+def test_superadmin_cannot_add_non_student_to_group_roster_returns_409() -> None:
+    """Superadmin gets 409 CONFLICT (not 403) when adding a teacher/superadmin as student."""
+    app = create_app(settings=_make_settings())
+    admin = _make_user("superadmin", email="admin@kse.org.ua")
+    group_id = uuid4()
+    stream_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: admin
+    conn = _FakeAsyncConnection(
+        [
+            {"stream_id": stream_id},  # group exists
+            {
+                "id": admin.id,
+                "email": "admin@kse.org.ua",
+                "full_name": "Admin User",
+                "role": "superadmin",
+                "group_id": None,
+            },
+            None,  # get_preassigned_student_by_email
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/groups/{group_id}/students",
+            json={"email": "admin@kse.org.ua", "full_name": "Admin User"},
+        )
+
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == "CONFLICT"
+    assert "Only student accounts" in res.json()["error"]["message"]
+
+
+def test_superadmin_unassigned_only_filters_students_only() -> None:
+    """unassigned_only=true restricts results strictly to students with group_id IS NULL."""
+    app = create_app(settings=_make_settings())
+    admin = _make_user("superadmin")
+    listener_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: admin
+    conn = _FakeAsyncConnection(
+        [[_user_row(listener_id, "listener@kse.org.ua", role="student", group_id=None)]]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    with TestClient(app) as client:
+        res = client.get("/api/v1/users?unassigned_only=true")
+
+    assert res.status_code == 200
+    assert len(res.json()["users"]) == 1
+    assert any("p.role = 'student' AND p.group_id IS NULL" in q for q, _ in conn.executed)
+
+
 def test_superadmin_user_roles_self_demote_and_allowed_emails_crud() -> None:
     """Superadmin manages roles (no self-demotion) and allowed_emails whitelist."""
     app = create_app(settings=_make_settings())

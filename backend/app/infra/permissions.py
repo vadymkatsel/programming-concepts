@@ -13,7 +13,7 @@ from fastapi import Depends, Request
 from psycopg import AsyncConnection
 
 from app.infra.auth import CurrentUser, UserRole, get_current_user
-from app.infra.errors import ErrorCode, forbidden
+from app.infra.errors import ErrorCode, conflict, forbidden
 
 
 class Permission(StrEnum):
@@ -184,13 +184,17 @@ async def ensure_can_manage_student(
     student_only: bool = False,
 ) -> None:
     """Enforce student-only and stream/group scope rules in at most one scope query."""
-    if target_role is not None and target_role != "student" and (
-        actor.role != "superadmin" or student_only
-    ):
-        raise forbidden(
-            "Only student accounts can be managed via this operation.",
-            code=ErrorCode.FORBIDDEN_ROLE,
-        )
+    if target_role is not None and target_role != "student":
+        if actor.role != "superadmin":
+            raise forbidden(
+                "Only student accounts can be managed via this operation.",
+                code=ErrorCode.FORBIDDEN_ROLE,
+            )
+        if student_only:
+            raise conflict(
+                "Only student accounts can be assigned to a group roster.",
+                code=ErrorCode.CONFLICT,
+            )
 
     if actor.role == "superadmin":
         return
