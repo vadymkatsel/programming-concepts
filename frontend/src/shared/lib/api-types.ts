@@ -24,6 +24,246 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Streams
+         * @description List streams visible to the current user.
+         */
+        get: operations["list_streams_api_v1_streams_get"];
+        put?: never;
+        /**
+         * Create Stream
+         * @description Create a new academic stream (superadmin only).
+         */
+        post: operations["create_stream_api_v1_streams_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/{stream_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Stream
+         * @description Physically delete an unreferenced stream (superadmin only).
+         */
+        delete: operations["delete_stream_api_v1_streams__stream_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Stream
+         * @description Update or archive a stream (superadmin only).
+         */
+        patch: operations["update_stream_api_v1_streams__stream_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/streams/{stream_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Stream Assignments
+         * @description List assignments for a stream (students see own stream enriched with status/grade).
+         */
+        get: operations["list_stream_assignments_api_v1_streams__stream_id__assignments_get"];
+        put?: never;
+        /**
+         * Create Stream Assignment
+         * @description Create a new assignment within a stream.
+         */
+        post: operations["create_stream_assignment_api_v1_streams__stream_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/assignments/{assignment_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Stream Assignment
+         * @description Physically delete an unreferenced assignment (superadmin only).
+         */
+        delete: operations["delete_stream_assignment_api_v1_streams_assignments__assignment_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Stream Assignment
+         * @description Update an assignment within an authorized stream.
+         */
+        patch: operations["update_stream_assignment_api_v1_streams_assignments__assignment_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Groups
+         * @description List groups within the caller's authorized scope.
+         */
+        get: operations["list_groups_api_v1_groups_get"];
+        put?: never;
+        /**
+         * Create Group
+         * @description Create a group and attach teachers (superadmin only).
+         */
+        post: operations["create_group_api_v1_groups_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/groups/{group_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Group
+         * @description Physically delete a group with no students or defense sessions (superadmin only).
+         */
+        delete: operations["delete_group_api_v1_groups__group_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Group
+         * @description Update a group or replace its teacher assignments (superadmin only).
+         */
+        patch: operations["update_group_api_v1_groups__group_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/groups/{group_id}/students": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Group Students
+         * @description List registered and pending preassigned students in a group.
+         */
+        get: operations["list_group_students_api_v1_groups__group_id__students_get"];
+        put?: never;
+        /**
+         * Upsert Group Student
+         * @description Manually add or move a student email into a group (updates profile & preassigned).
+         */
+        post: operations["upsert_group_student_api_v1_groups__group_id__students_post"];
+        /**
+         * Detach Group Student
+         * @description Detach a student from a group (moves to Listener, keeping defense history).
+         */
+        delete: operations["detach_group_student_api_v1_groups__group_id__students_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Users
+         * @description List users visible to the caller with optional filters.
+         */
+        get: operations["list_users_api_v1_users_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/users/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Update User
+         * @description Update user role (superadmin only), group assignment, or full name.
+         */
+        patch: operations["update_user_api_v1_users__user_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/allowed-emails": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Allowed Emails
+         * @description List all whitelisted external emails (superadmin only).
+         */
+        get: operations["list_allowed_emails_api_v1_allowed_emails_get"];
+        put?: never;
+        /**
+         * Create Allowed Email
+         * @description Add an external email to the login whitelist (superadmin only).
+         */
+        post: operations["create_allowed_email_api_v1_allowed_emails_post"];
+        /**
+         * Delete Allowed Email
+         * @description Remove an external email from the login whitelist (superadmin only).
+         */
+        delete: operations["delete_allowed_email_api_v1_allowed_emails_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -45,6 +285,42 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /**
+         * AllowedEmailCreateRequest
+         * @description Request contract for POST /api/v1/allowed-emails.
+         */
+        AllowedEmailCreateRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Note
+             * @default
+             */
+            note?: string;
+        };
+        /**
+         * AllowedEmailListResponse
+         * @description Response contract for GET /api/v1/allowed-emails.
+         */
+        AllowedEmailListResponse: {
+            /** Items */
+            items: components["schemas"]["AllowedEmailResponse"][];
+        };
+        /**
+         * AllowedEmailResponse
+         * @description Response contract for a single email whitelist entry.
+         */
+        AllowedEmailResponse: {
+            /** Email */
+            email: string;
+            /** Note */
+            note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
         /**
          * AuthMeResponse
          * @description Response contract for GET /api/v1/auth/me.
@@ -75,6 +351,116 @@ export interface components {
             has_active_group: boolean;
         };
         /**
+         * GroupCreateRequest
+         * @description Request contract for POST /api/v1/groups.
+         */
+        GroupCreateRequest: {
+            /**
+             * Stream Id
+             * Format: uuid
+             */
+            stream_id: string;
+            /** Name */
+            name: string;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active?: boolean;
+            /** Teacher Ids */
+            teacher_ids?: string[];
+        };
+        /**
+         * GroupDetailResponse
+         * @description Response contract for a single group with stream metadata and teachers.
+         */
+        GroupDetailResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Stream Id
+             * Format: uuid
+             */
+            stream_id: string;
+            /** Stream Code */
+            stream_code: string;
+            /** Stream Name */
+            stream_name: string;
+            /** Content Slug */
+            content_slug: string | null;
+            /** Is Archived */
+            is_archived: boolean;
+            /** Name */
+            name: string;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Teachers */
+            teachers: components["schemas"]["TeacherRef"][];
+            /** Students Count */
+            students_count: number;
+            /** Preassigned Count */
+            preassigned_count: number;
+        };
+        /**
+         * GroupListResponse
+         * @description Response contract for GET /api/v1/groups.
+         */
+        GroupListResponse: {
+            /** Groups */
+            groups: components["schemas"]["GroupDetailResponse"][];
+        };
+        /**
+         * GroupStudentListResponse
+         * @description Response contract for GET /api/v1/groups/{group_id}/students.
+         */
+        GroupStudentListResponse: {
+            /** Students */
+            students: components["schemas"]["GroupStudentResponse"][];
+        };
+        /**
+         * GroupStudentResponse
+         * @description Response contract for a student roster entry (registered or preassigned).
+         */
+        GroupStudentResponse: {
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Profile Id */
+            profile_id: string | null;
+            /**
+             * Group Id
+             * Format: uuid
+             */
+            group_id: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "registered" | "preassigned";
+        };
+        /**
+         * GroupStudentUpsertRequest
+         * @description Request contract for POST /api/v1/groups/{group_id}/students.
+         */
+        GroupStudentUpsertRequest: {
+            /** Email */
+            email: string;
+            /**
+             * Full Name
+             * @default
+             */
+            full_name?: string;
+        };
+        /**
          * GroupSummary
          * @description Group summary with stream content slug, archive flag, and assigned teachers.
          */
@@ -93,13 +479,27 @@ export interface components {
             stream_id: string;
             /** Content Slug */
             content_slug: string | null;
-            /**
-             * Is Archived
-             * @default false
-             */
+            /** Is Archived */
             is_archived: boolean;
             /** Teachers */
             teachers: components["schemas"]["TeacherSummary"][];
+        };
+        /**
+         * GroupUpdateRequest
+         * @description Request contract for PATCH /api/v1/groups/{group_id}.
+         */
+        GroupUpdateRequest: {
+            /** Name */
+            name?: string | null;
+            /** Is Active */
+            is_active?: boolean | null;
+            /** Teacher Ids */
+            teacher_ids?: string[] | null;
+        };
+        /** HTTPValidationError */
+        HTTPValidationError: {
+            /** Detail */
+            detail?: components["schemas"]["ValidationError"][];
         };
         /**
          * HealthResponse
@@ -120,6 +520,182 @@ export interface components {
             db: "connected" | "not_configured" | "error";
         };
         /**
+         * StreamAssignmentCreateRequest
+         * @description Request contract for POST /api/v1/streams/{stream_id}/assignments.
+         */
+        StreamAssignmentCreateRequest: {
+            /**
+             * Work Type
+             * @default Практика
+             */
+            work_type?: string;
+            /** Title */
+            title: string;
+            /** Moodle Assignment Id */
+            moodle_assignment_id?: number | null;
+            /**
+             * Max Grade
+             * @default 100
+             */
+            max_grade?: number;
+            /**
+             * Sort Order
+             * @default 0
+             */
+            sort_order?: number;
+            /**
+             * Is Active
+             * @default true
+             */
+            is_active?: boolean;
+        };
+        /**
+         * StreamAssignmentListResponse
+         * @description Response contract for GET /api/v1/streams/{stream_id}/assignments.
+         */
+        StreamAssignmentListResponse: {
+            /** Assignments */
+            assignments: components["schemas"]["StreamAssignmentResponse"][];
+        };
+        /**
+         * StreamAssignmentResponse
+         * @description Response contract for a single stream assignment.
+         */
+        StreamAssignmentResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Stream Id
+             * Format: uuid
+             */
+            stream_id: string;
+            /** Work Type */
+            work_type: string;
+            /** Title */
+            title: string;
+            /** Moodle Assignment Id */
+            moodle_assignment_id: number | null;
+            /** Max Grade */
+            max_grade: number;
+            /** Sort Order */
+            sort_order: number;
+            /** Is Active */
+            is_active: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** My Status */
+            my_status: ("none" | "active" | "completed" | "failed") | null;
+            /** My Grade */
+            my_grade: number | null;
+        };
+        /**
+         * StreamAssignmentUpdateRequest
+         * @description Request contract for PATCH /api/v1/streams/assignments/{assignment_id}.
+         */
+        StreamAssignmentUpdateRequest: {
+            /** Work Type */
+            work_type?: string | null;
+            /** Title */
+            title?: string | null;
+            /** Moodle Assignment Id */
+            moodle_assignment_id?: number | null;
+            /** Max Grade */
+            max_grade?: number | null;
+            /** Sort Order */
+            sort_order?: number | null;
+            /** Is Active */
+            is_active?: boolean | null;
+        };
+        /**
+         * StreamCreateRequest
+         * @description Request contract for POST /api/v1/streams.
+         */
+        StreamCreateRequest: {
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Academic Term */
+            academic_term: string;
+            /** Content Slug */
+            content_slug?: string | null;
+        };
+        /**
+         * StreamListResponse
+         * @description Response contract for GET /api/v1/streams.
+         */
+        StreamListResponse: {
+            /** Streams */
+            streams: components["schemas"]["StreamResponse"][];
+        };
+        /**
+         * StreamResponse
+         * @description Response contract for a single stream (academic cohort).
+         */
+        StreamResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Code */
+            code: string;
+            /** Name */
+            name: string;
+            /** Academic Term */
+            academic_term: string;
+            /** Content Slug */
+            content_slug: string | null;
+            /** Is Archived */
+            is_archived: boolean;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /** Groups Count */
+            groups_count: number;
+            /** Students Count */
+            students_count: number;
+        };
+        /**
+         * StreamUpdateRequest
+         * @description Request contract for PATCH /api/v1/streams/{stream_id}.
+         */
+        StreamUpdateRequest: {
+            /** Code */
+            code?: string | null;
+            /** Name */
+            name?: string | null;
+            /** Academic Term */
+            academic_term?: string | null;
+            /** Content Slug */
+            content_slug?: string | null;
+            /** Is Archived */
+            is_archived?: boolean | null;
+        };
+        /**
+         * TeacherRef
+         * @description Minimal teacher reference attached to a group.
+         */
+        TeacherRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
+            /** Email */
+            email: string;
+        };
+        /**
          * TeacherSummary
          * @description Minimal teacher profile attached to a group summary.
          */
@@ -131,6 +707,76 @@ export interface components {
             id: string;
             /** Full Name */
             full_name: string;
+        };
+        /**
+         * UserAdminResponse
+         * @description Response contract for a user profile in admin/teacher views.
+         */
+        UserAdminResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Email */
+            email: string;
+            /** Full Name */
+            full_name: string;
+            /** Avatar Url */
+            avatar_url: string | null;
+            /**
+             * Role
+             * @enum {string}
+             */
+            role: "student" | "teacher" | "superadmin";
+            /** Group Id */
+            group_id: string | null;
+            /** Group Name */
+            group_name: string | null;
+            /** Stream Id */
+            stream_id: string | null;
+            /** Stream Name */
+            stream_name: string | null;
+            /** Teacher Group Ids */
+            teacher_group_ids: string[];
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+        };
+        /**
+         * UserListResponse
+         * @description Response contract for GET /api/v1/users.
+         */
+        UserListResponse: {
+            /** Users */
+            users: components["schemas"]["UserAdminResponse"][];
+        };
+        /**
+         * UserUpdateRequest
+         * @description Request contract for PATCH /api/v1/users/{user_id}.
+         */
+        UserUpdateRequest: {
+            /** Role */
+            role?: ("student" | "teacher" | "superadmin") | null;
+            /** Group Id */
+            group_id?: string | null;
+            /** Full Name */
+            full_name?: string | null;
+        };
+        /** ValidationError */
+        ValidationError: {
+            /** Location */
+            loc: (string | number)[];
+            /** Message */
+            msg: string;
+            /** Error Type */
+            type: string;
+            /** Input */
+            input?: unknown;
+            /** Context */
+            ctx?: Record<string, never>;
         };
     };
     responses: never;
@@ -157,6 +803,644 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+        };
+    };
+    list_streams_api_v1_streams_get: {
+        parameters: {
+            query?: {
+                include_archived?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_stream_api_v1_streams_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_stream_api_v1_streams__stream_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_stream_api_v1_streams__stream_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_stream_assignments_api_v1_streams__stream_id__assignments_get: {
+        parameters: {
+            query?: {
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamAssignmentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_stream_assignment_api_v1_streams__stream_id__assignments_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamAssignmentCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamAssignmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_stream_assignment_api_v1_streams_assignments__assignment_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_stream_assignment_api_v1_streams_assignments__assignment_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                assignment_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StreamAssignmentUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StreamAssignmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_groups_api_v1_groups_get: {
+        parameters: {
+            query?: {
+                stream_id?: string | null;
+                include_inactive?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_group_api_v1_groups_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_group_api_v1_groups__group_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_group_api_v1_groups__group_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupDetailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_group_students_api_v1_groups__group_id__students_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupStudentListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    upsert_group_student_api_v1_groups__group_id__students_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["GroupStudentUpsertRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["GroupStudentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    detach_group_student_api_v1_groups__group_id__students_delete: {
+        parameters: {
+            query: {
+                email: string;
+            };
+            header?: never;
+            path: {
+                group_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_users_api_v1_users_get: {
+        parameters: {
+            query?: {
+                role?: ("student" | "teacher" | "superadmin") | null;
+                group_id?: string | null;
+                stream_id?: string | null;
+                q?: string | null;
+                unassigned_only?: boolean;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_user_api_v1_users__user_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                user_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UserUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UserAdminResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_allowed_emails_api_v1_allowed_emails_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedEmailListResponse"];
+                };
+            };
+        };
+    };
+    create_allowed_email_api_v1_allowed_emails_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AllowedEmailCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AllowedEmailResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_allowed_email_api_v1_allowed_emails_delete: {
+        parameters: {
+            query: {
+                email: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

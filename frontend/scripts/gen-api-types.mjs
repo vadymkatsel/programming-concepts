@@ -39,7 +39,7 @@ const rawSchema = execFileSync(
 );
 
 const schema = JSON.parse(rawSchema);
-const ast = await openapiTS(schema, { defaultNonNullable: true });
+const ast = await openapiTS(schema, { defaultNonNullable: false });
 const generatedBody = astToString(ast).replace(/\r\n/g, '\n');
 
 const header = `/**

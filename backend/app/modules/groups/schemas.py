@@ -1,0 +1,290 @@
+"""Pydantic v2 request and response schemas for streams, assignments, and groups."""
+
+from datetime import datetime
+from typing import Any, Literal, Self
+from uuid import UUID
+
+from pydantic import BaseModel, Field, field_validator, model_validator
+
+AssignmentStatus = Literal["none", "active", "completed", "failed"]
+GroupStudentStatus = Literal["registered", "preassigned"]
+
+
+def _strip_required(value: str, field_name: str) -> str:
+    cleaned = value.strip()
+    if not cleaned:
+        raise ValueError(f"Field '{field_name}' cannot be empty.")
+    return cleaned
+
+
+def _strip_optional_non_null(value: str | None, field_name: str) -> str:
+    if value is None:
+        raise ValueError(f"Field '{field_name}' cannot be null.")
+    return _strip_required(value, field_name)
+
+
+def _normalize_email(value: str) -> str:
+    email = value.strip().lower()
+    parts = email.split("@")
+    if len(parts) != 2 or not parts[0] or not parts[1] or "." not in parts[1]:
+        raise ValueError("Invalid email address format.")
+    return email
+
+
+def _require_non_empty_patch(model: BaseModel) -> BaseModel:
+    if not model.model_fields_set:
+        raise ValueError("At least one field must be provided for update.")
+    return model
+
+
+class TeacherRef(BaseModel):
+    """Minimal teacher reference attached to a group."""
+
+    id: UUID
+    full_name: str
+    email: str
+
+
+class StreamResponse(BaseModel):
+    """Response contract for a single stream (academic cohort)."""
+
+    id: UUID
+    code: str
+    name: str
+    academic_term: str
+    content_slug: str | None
+    is_archived: bool
+    created_at: datetime
+    groups_count: int
+    students_count: int
+
+
+class StreamListResponse(BaseModel):
+    """Response contract for GET /api/v1/streams."""
+
+    streams: list[StreamResponse]
+
+
+class StreamCreateRequest(BaseModel):
+    """Request contract for POST /api/v1/streams."""
+
+    code: str = Field(min_length=1, max_length=50)
+    name: str = Field(min_length=1, max_length=200)
+    academic_term: str = Field(min_length=1, max_length=50)
+    content_slug: str | None = Field(default=None, max_length=50)
+
+    @field_validator("code", "name", "academic_term")
+    @classmethod
+    def validate_required_text(cls, value: str, info: Any) -> str:
+        return _strip_required(value, str(info.field_name))
+
+    @field_validator("content_slug")
+    @classmethod
+    def normalize_slug(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+
+class StreamUpdateRequest(BaseModel):
+    """Request contract for PATCH /api/v1/streams/{stream_id}."""
+
+    code: str | None = Field(default=None, min_length=1, max_length=50)
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    academic_term: str | None = Field(default=None, min_length=1, max_length=50)
+    content_slug: str | None = Field(default=None, max_length=50)
+    is_archived: bool | None = None
+
+    @field_validator("code", "name", "academic_term")
+    @classmethod
+    def validate_non_null_text(cls, value: str | None, info: Any) -> str:
+        return _strip_optional_non_null(value, str(info.field_name))
+
+    @field_validator("content_slug")
+    @classmethod
+    def normalize_slug(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        return cleaned or None
+
+    @field_validator("is_archived")
+    @classmethod
+    def reject_null_archived(cls, value: bool | None) -> bool:
+        if value is None:
+            raise ValueError("Field 'is_archived' cannot be null.")
+        return value
+
+    @model_validator(mode="after")
+    def require_any_field(self) -> Self:
+        _require_non_empty_patch(self)
+        return self
+
+
+class StreamAssignmentResponse(BaseModel):
+    """Response contract for a single stream assignment."""
+
+    id: UUID
+    stream_id: UUID
+    work_type: str
+    title: str
+    moodle_assignment_id: int | None
+    max_grade: float
+    sort_order: int
+    is_active: bool
+    created_at: datetime
+    my_status: AssignmentStatus | None
+    my_grade: float | None
+
+
+class StreamAssignmentListResponse(BaseModel):
+    """Response contract for GET /api/v1/streams/{stream_id}/assignments."""
+
+    assignments: list[StreamAssignmentResponse]
+
+
+class StreamAssignmentCreateRequest(BaseModel):
+    """Request contract for POST /api/v1/streams/{stream_id}/assignments."""
+
+    work_type: str = Field(default="Практика", min_length=1, max_length=50)
+    title: str = Field(min_length=1, max_length=250)
+    moodle_assignment_id: int | None = Field(default=None, gt=0)
+    max_grade: float = Field(default=100.0, gt=0, le=9999.99)
+    sort_order: int = 0
+    is_active: bool = True
+
+    @field_validator("work_type", "title")
+    @classmethod
+    def validate_required_text(cls, value: str, info: Any) -> str:
+        return _strip_required(value, str(info.field_name))
+
+
+class StreamAssignmentUpdateRequest(BaseModel):
+    """Request contract for PATCH /api/v1/streams/assignments/{assignment_id}."""
+
+    work_type: str | None = Field(default=None, min_length=1, max_length=50)
+    title: str | None = Field(default=None, min_length=1, max_length=250)
+    moodle_assignment_id: int | None = Field(default=None, gt=0)
+    max_grade: float | None = Field(default=None, gt=0, le=9999.99)
+    sort_order: int | None = None
+    is_active: bool | None = None
+
+    @field_validator("work_type", "title")
+    @classmethod
+    def validate_non_null_text(cls, value: str | None, info: Any) -> str:
+        return _strip_optional_non_null(value, str(info.field_name))
+
+    @field_validator("max_grade", "sort_order", "is_active")
+    @classmethod
+    def reject_null_scalar(cls, value: Any, info: Any) -> Any:
+        if value is None:
+            raise ValueError(f"Field '{info.field_name}' cannot be null.")
+        return value
+
+    @model_validator(mode="after")
+    def require_any_field(self) -> Self:
+        _require_non_empty_patch(self)
+        return self
+
+
+class GroupDetailResponse(BaseModel):
+    """Response contract for a single group with stream metadata and teachers."""
+
+    id: UUID
+    stream_id: UUID
+    stream_code: str
+    stream_name: str
+    content_slug: str | None
+    is_archived: bool
+    name: str
+    is_active: bool
+    created_at: datetime
+    teachers: list[TeacherRef]
+    students_count: int
+    preassigned_count: int
+
+
+class GroupListResponse(BaseModel):
+    """Response contract for GET /api/v1/groups."""
+
+    groups: list[GroupDetailResponse]
+
+
+class GroupCreateRequest(BaseModel):
+    """Request contract for POST /api/v1/groups."""
+
+    stream_id: UUID
+    name: str = Field(min_length=1, max_length=100)
+    is_active: bool = True
+    teacher_ids: list[UUID] = Field(default_factory=list)
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str) -> str:
+        return _strip_required(value, "name")
+
+
+class GroupUpdateRequest(BaseModel):
+    """Request contract for PATCH /api/v1/groups/{group_id}."""
+
+    name: str | None = Field(default=None, min_length=1, max_length=100)
+    is_active: bool | None = None
+    teacher_ids: list[UUID] | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value: str | None) -> str:
+        return _strip_optional_non_null(value, "name")
+
+    @field_validator("is_active")
+    @classmethod
+    def reject_null_active(cls, value: bool | None) -> bool:
+        if value is None:
+            raise ValueError("Field 'is_active' cannot be null.")
+        return value
+
+    @field_validator("teacher_ids")
+    @classmethod
+    def reject_null_teachers(cls, value: list[UUID] | None) -> list[UUID]:
+        if value is None:
+            raise ValueError("Field 'teacher_ids' cannot be null; pass [] to clear teachers.")
+        return value
+
+    @model_validator(mode="after")
+    def require_any_field(self) -> Self:
+        _require_non_empty_patch(self)
+        return self
+
+
+class GroupStudentResponse(BaseModel):
+    """Response contract for a student roster entry (registered or preassigned)."""
+
+    email: str
+    full_name: str
+    profile_id: UUID | None
+    group_id: UUID
+    status: GroupStudentStatus
+
+
+class GroupStudentListResponse(BaseModel):
+    """Response contract for GET /api/v1/groups/{group_id}/students."""
+
+    students: list[GroupStudentResponse]
+
+
+class GroupStudentUpsertRequest(BaseModel):
+    """Request contract for POST /api/v1/groups/{group_id}/students."""
+
+    email: str = Field(min_length=3, max_length=254)
+    full_name: str = Field(default="", max_length=200)
+
+    @field_validator("email")
+    @classmethod
+    def validate_email(cls, value: str) -> str:
+        return _normalize_email(value)
+
+    @field_validator("full_name")
+    @classmethod
+    def strip_full_name(cls, value: str) -> str:
+        return value.strip()

@@ -1,5 +1,6 @@
 """Standardized application exceptions and HTTP error response handlers."""
 
+import logging
 from enum import StrEnum
 from typing import Any
 
@@ -7,6 +8,8 @@ from fastapi import Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
+
+logger = logging.getLogger(__name__)
 
 
 class ErrorCode(StrEnum):
@@ -143,8 +146,30 @@ def bad_request(
     )
 
 
-async def app_error_handler(_request: Request, exc: AppError) -> JSONResponse:
-    """FastAPI exception handler for AppError."""
+async def app_error_handler(request: Request, exc: AppError) -> JSONResponse:
+    """FastAPI exception handler for AppError (logs all 403 denials automatically)."""
+    if exc.status_code == status.HTTP_403_FORBIDDEN:
+        current_user = getattr(request.state, "current_user", None)
+        auth_claims = getattr(request.state, "auth_claims", None)
+        email = (
+            getattr(current_user, "email", None)
+            or getattr(auth_claims, "email", None)
+            or "-"
+        )
+        user_id = (
+            getattr(current_user, "id", None)
+            or getattr(auth_claims, "sub", None)
+        )
+        role = getattr(current_user, "role", None) or "-"
+        logger.warning(
+            "Security 403 denied: email=%s user_id=%s role=%s method=%s path=%s code=%s",
+            email,
+            str(user_id) if user_id is not None else "-",
+            role,
+            request.method,
+            request.url.path,
+            exc.code,
+        )
     return JSONResponse(status_code=exc.status_code, content=exc.to_payload())
 
 

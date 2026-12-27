@@ -93,6 +93,7 @@ async def get_teacher_groups(
             name=row["name"],
             stream_id=row["stream_id"],
             content_slug=row["content_slug"],
+            is_archived=False,
             teachers=teachers_by_group.get(row["id"], []),
         )
         for row in group_rows

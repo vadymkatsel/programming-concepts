@@ -7,7 +7,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 import jwt
-from fastapi import Depends
+from fastapi import Depends, Request
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from jwt import InvalidTokenError, PyJWKClient, PyJWKClientError
 from psycopg import AsyncConnection
@@ -110,6 +110,7 @@ def decode_supabase_jwt(token: str, settings: Settings) -> JwtClaims:
 
 
 def get_jwt_claims(
+    request: Request,
     credentials: Annotated[HTTPAuthorizationCredentials | None, Depends(_bearer_scheme)],
     settings: Annotated[Settings, Depends(get_settings)],
 ) -> JwtClaims:
@@ -117,10 +118,13 @@ def get_jwt_claims(
     if credentials is None or credentials.scheme.lower() != "bearer" or not credentials.credentials:
         raise unauthorized("Missing Bearer authentication token.")
 
-    return decode_supabase_jwt(credentials.credentials, settings)
+    claims = decode_supabase_jwt(credentials.credentials, settings)
+    request.state.auth_claims = claims
+    return claims
 
 
 async def get_current_user(
+    request: Request,
     claims: Annotated[JwtClaims, Depends(get_jwt_claims)],
     conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
     settings: Annotated[Settings, Depends(get_settings)],
@@ -156,15 +160,19 @@ async def get_current_user(
     if profile_row is None:
         raise unauthorized("User profile not found.")
 
-    return CurrentUser.model_validate(profile_row)
+    user = CurrentUser.model_validate(profile_row)
+    request.state.current_user = user
+    return user
 
 
 def require_roles(*allowed_roles: UserRole) -> Callable[..., CurrentUser]:
     """Dependency factory enforcing that the authenticated user has one of the allowed roles."""
 
     async def _role_guard(
+        request: Request,
         user: Annotated[CurrentUser, Depends(get_current_user)],
     ) -> CurrentUser:
+        request.state.current_user = user
         if user.role not in allowed_roles:
             raise forbidden(
                 "Insufficient permissions for this action.",
