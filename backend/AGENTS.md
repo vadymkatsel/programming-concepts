@@ -12,6 +12,7 @@ These rules apply strictly to everything inside `backend/` and `supabase/`.
 - Keep slice complexity proportional:
   - Simple read-mostly slices (`courses`, `users`): `router.py` + `schemas.py` (+ `repository.py`).
   - Transactional/integration slices (`defenses`, `groups`, `grading`): `router.py` → `service.py` → `repository.py`.
+- **Clean Signatures & No Speculative Boilerplate:** Prefer short reusable dependency aliases (e.g., `DbConn`, `CurrentUserDep`) over repeating verbose `Annotated[..., Depends(...)]` in every route, and avoid generic base repositories or single-use wrapper classes.
 
 ---
 
@@ -29,8 +30,14 @@ These rules apply strictly to everything inside `backend/` and `supabase/`.
 
 ## 3. Security, Auth & Moodle Token Handling
 
-- **RBAC & Domain Guard:** Validate Supabase JWT signature in `app/infra/auth.py`, enforce `@kse.org.ua` + `allowed_emails`, and always load current `role` and `group_id` from `profiles` so role revocations take effect immediately.
-- **Zero Secret Leakage:**
+- **Zero-Trust Auth & RBAC:** Validate Supabase ES256/RS256 JWT via JWKS (`SUPABASE_URL`, `issuer` check, `leeway=30` — do NOT require legacy `SUPABASE_JWT_SECRET` in prod). Always load live `role` and `group_id` from `public.profiles` (never trust `user_id` or `role` from request bodies or JWT claims). Enforce `@kse.org.ua` + `allowed_emails`.
+- **3 Student Membership States (No Self-Onboarding):** Never allow students to self-select groups (`POST /auth/onboarding` is removed). Distinguish cleanly between **Active** (`group != None` and `not is_archived`), **Archived Graduate** (`group.is_archived == True`, read-only history), and **Listener** (`group is None`).
+- **Security Logging & Zero Secret Leakage:**
+  - Log structured `WARNING` (`email`, `user_id`, `role`, `method`, `path`, `code`) on `403` authorization denials so unauthorized attempts are traceable in Vercel Logs.
   - NEVER log `Authorization` or `X-Moodle-Token` headers, request bodies containing tokens, or encrypted credentials.
   - Persistent Moodle token storage (`teacher_moodle_credentials`) is allowed ONLY when `consent_accepted == True` is explicitly passed, encrypted with `AES-256-GCM` / `Fernet` using `MOODLE_TOKEN_ENCRYPTION_KEY` from environment variables.
-- **Strict Contracts:** Every endpoint MUST declare explicit Pydantic v2 `response_model` and raise structured `AppError(code, message, status_code)` matching `docs/API_CONTRACTS.md`.
+- **Moodle CSV Import (`P0-06a`):** KSE Moodle export uses `"First name","Last name","Email address",Groups`. Always decode with `utf-8-sig` (BOM-safe), normalize `email.strip().lower()`, and make re-imports 100% idempotent (`ON CONFLICT (email) DO UPDATE` + backfill existing `profiles.group_id`).
+- **Strict Contracts & Mandatory Verification:**
+  - Every endpoint MUST declare explicit Pydantic v2 `response_model` and raise structured `AppError(code, message, status_code)` matching `docs/API_CONTRACTS.md`.
+  - Every admin/teacher slice MUST include a `pytest` RBAC matrix asserting `student → 403` and `teacher` scoped strictly to their `teacher_groups`.
+  - Before reporting done, run `.\.venv\Scripts\ruff.exe check .` and `.\.venv\Scripts\pytest.exe -q` inside `backend/`. For `P0-08` concurrency tests, run against real PostgreSQL (never SQLite).

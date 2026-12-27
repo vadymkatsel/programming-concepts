@@ -27,7 +27,12 @@ We follow the **PyCharm Islands** engineered aesthetic: neutral matte obsidian i
   - `10px–12px` — islands, callouts, secondary containers;
   - `14px` — floating glass bars and modals.
 - **NO emoji clutter in UI chrome:** Do not sprinkle emojis (`🚀`, `✨`, `📚`, `🎉`) into navbar links, buttons, table headers, empty states, or form labels. Use crisp inline SVG icons (`14px–18px`, `1.75px` stroke) or clean monospace labels.
-- **NO bloated card grids for dense data:** Teacher views (especially the Defense Session Queue & Moodle Grading view) MUST use compact, high-density data tables with sticky headers, row hover states, and inline controls — never giant sprawling cards with wasted whitespace.
+- **NO bloated card grids or SaaS marketing filler:** Teacher views MUST use compact, high-density data tables with sticky headers and inline controls. On sparse pages (`/profile`, `/defenses`), NEVER pad empty space with fake marketing feature cards, debug buttons (like manual «Оновити профіль»), or technical footer ballast (`[AUTH] Сесія активна...`).
+- **Auth & Profile UX Standards:**
+  - Guest `TopBar` shows a compact `Увійти` button opening `LoginModal` (Radix `Dialog`) over the current page; `/defenses` guest state renders a subtle blurred queue skeleton behind centered `<LoginCard />`.
+  - Google Sign-In button MUST sit on a neutral surface (never orange, which swallows the multicolor Google `G` mark).
+  - Active `TopBar` profile button uses a subtle accent border (`border-accent-border bg-accent-soft`), never solid orange fill. Use our crisp neutral matte monogram avatar (`VK`) everywhere so default Google green squares never clash with the palette.
+  - Profile page uses a full-width, height-aligned 2-column grid (`items-stretch`, capped internal scroll on lists) with a unique deterministic smooth mesh-gradient cover (no grid/dot overlays).
 
 ### Mandatory Design & UX Pillars
 1. **Pillar 1 — Typography & Code Parity:**

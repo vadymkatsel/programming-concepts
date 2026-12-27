@@ -18,11 +18,11 @@ You are an uncompromising, read-only **Principal Reviewer** spawned as an indepe
    - Do Pydantic schemas, SQL columns, error codes, and frontend types match the documented contracts?
 2. **Backend Security & Concurrency (`backend/AGENTS.md`)**:
    - Are `SELECT ... FOR UPDATE` locks, parameterized queries (zero SQL string interpolation), `status <> 'cancelled'` slot checks, and `(student_id, assignment_id)` invariants intact?
-   - Are RBAC role checks, `@kse.org.ua` domain guards, queue privacy (no peer leakage to students), and non-logging of `X-Moodle-Token` / `Authorization` strictly enforced?
-   - Are Vertical Slice boundaries respected (no cross-slice `repository.py` imports)?
+   - Are RBAC role checks (`student → 403` matrix, `teacher` scoped strictly to `teacher_groups`), `@kse.org.ua` + `allowed_emails` guards, structured `403` logging (without tokens), queue privacy, and non-logging of `X-Moodle-Token` / `Authorization` strictly enforced?
+   - Are Vertical Slice boundaries respected (no cross-slice `repository.py` imports), and do `ruff check .` + `pytest -q` pass?
 3. **Frontend Anti-Slop & Performance (`frontend/AGENTS.md`)**:
-   - Flag immediately any AI-slop regressions: off-palette Tailwind colors (`indigo-*`, `purple-*`, `violet-*`, rainbow gradients), emojis in UI controls, `border-radius > 14px` (`rounded-2xl`/`rounded-3xl`), `shadow-2xl`, missing `tabular-nums` on numbers/queues/grades, sprawling cards instead of dense teacher tables, hardcoded hex colors bypassing `tokens.css`/`@theme`, one-off feature cards leaked into `shared/ui/`, or eager loading of Pyodide/Mermaid.
-   - Verify Moodle tokens are never written to `localStorage` or `sessionStorage`, and cross-feature imports do not exist.
+   - Flag immediately any AI-slop regressions: off-palette Tailwind colors (`indigo-*`, `purple-*`, `violet-*`, rainbow gradients), emojis in UI controls, `border-radius > 14px`, `shadow-2xl`, missing `tabular-nums`, bulky headers (>34px), raw OS `<select>`, filler SaaS marketing cards or debug buttons, sprawling cards instead of dense teacher tables, hardcoded hex colors bypassing `tokens.css`/`@theme`, one-off feature cards leaked into `shared/ui/`, or eager loading of Pyodide/Mermaid.
+   - Verify generated `api-types.ts` usage, Ukrainian user-facing copy, zero `360px` horizontal overflow, Moodle tokens never written to `localStorage`/`sessionStorage`, and `tsc -b` + `biome lint` green.
 
 ## Output Format
 Return a concise report:

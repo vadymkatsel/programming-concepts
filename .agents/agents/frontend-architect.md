@@ -35,8 +35,8 @@ Before writing any component or CSS, read and obey:
 ## Mandatory Pre-Delivery Self-Audit Checklist
 Before reporting any UI work as done, verify:
 - [ ] **Both themes checked:** Dark (neutral obsidian, no bluish tint) AND Light (warm paper `#FAF8F4`, no blinding `#FFFFFF`, readable `#D95500` accent).
-- [ ] **No visual bloat:** Headers on cards/callouts/code cells are slim (~`30–32px`), no redundant divider lines, no boxed pills where subtle glow suffices, no raw OS `<select>`.
-- [ ] **Viewport fit:** Page islands align with `ToolRail` (`min-h-[calc(100vh-116px)]`) with no accidental desktop vertical overflow.
+- [ ] **No visual bloat:** Headers on cards/callouts/code cells are slim (~`30–32px`), no redundant divider lines, no boxed pills where subtle glow suffices, no raw OS `<select>`, no SaaS marketing filler cards, no debug buttons or technical footer ballast.
+- [ ] **Viewport fit:** Full-page islands align with `ToolRail` (`min-h-[calc(100vh-116px)]`); sparse pages (`/profile`) fit content cleanly with aligned columns (`items-stretch`) instead of empty dark voids.
 - [ ] **Mobile (`360px` / `375px`):** Zero horizontal overflow (`min-w-0` on flex/grid children, wrapping badges, compact mobile padding, no TopBar collisions).
-- [ ] **Language consistency:** User-facing UI copy and error messages are in natural Ukrainian.
-- [ ] **Build green:** `npx tsc -b` (and `npm run build` for major changes) exits with code 0.
+- [ ] **Language & Contracts:** User-facing UI copy and error messages are in natural Ukrainian; API types consume generated `src/shared/lib/api-types.ts` (never hand-invented field names).
+- [ ] **Build & Lint green:** `npx tsc -b` and `npx biome lint` on all touched files exit with code 0. NEVER run `git commit`, `git tag`, or `git push`.
