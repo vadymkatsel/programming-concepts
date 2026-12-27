@@ -595,3 +595,143 @@ def test_stream_csv_flags_email_with_embedded_whitespace() -> None:
     assert body["valid_rows"] == 0
     assert body["skipped_count"] == 1
     assert [item["code"] for item in body["issues"]] == ["INVALID_EMAIL"]
+
+
+def test_stream_csv_reports_non_student_before_missing_group() -> None:
+    """Existing superadmin/teacher rows with empty Groups must report NON_STUDENT_ACCOUNT."""
+    app = create_app(settings=_make_settings())
+    stream_id = uuid4()
+    group_id = uuid4()
+    admin = _make_user("superadmin")
+    app.dependency_overrides[get_current_user] = lambda: admin
+
+    csv_bytes = _bom_csv(
+        '"First name","Last name","Email address",Groups\n'
+        '"Admin","One","admin@kse.org.ua",""\n'
+        '"Teacher","Two","teacher@kse.org.ua",""\n'
+        '"Student","NoGroup","student@kse.org.ua",""\n'
+    )
+    conn = _FakeAsyncConnection(
+        [
+            {"exists": True},  # stream_exists
+            [{"id": group_id, "name": "BE-1", "is_active": True}],  # list_stream_groups_minimal
+            [
+                {
+                    "norm_email": "admin@kse.org.ua",
+                    "id": uuid4(),
+                    "email": "admin@kse.org.ua",
+                    "full_name": "Admin One",
+                    "role": "superadmin",
+                    "group_id": None,
+                },
+                {
+                    "norm_email": "teacher@kse.org.ua",
+                    "id": uuid4(),
+                    "email": "teacher@kse.org.ua",
+                    "full_name": "Teacher Two",
+                    "role": "teacher",
+                    "group_id": None,
+                },
+            ],  # get_profiles_by_emails
+            [],  # get_preassigned_by_emails
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/streams/{stream_id}/import-csv",
+            files={"file": ("staff.csv", csv_bytes, "text/csv")},
+            data={"dry_run": "true"},
+        )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["valid_rows"] == 0
+    assert body["skipped_count"] == 3
+    by_email = {item["email"]: item["code"] for item in body["issues"]}
+    assert by_email == {
+        "admin@kse.org.ua": "NON_STUDENT_ACCOUNT",
+        "teacher@kse.org.ua": "NON_STUDENT_ACCOUNT",
+        "student@kse.org.ua": "MISSING_GROUP",
+    }
+
+
+def test_group_csv_filters_by_groups_column_when_present() -> None:
+    """Group import respects populated Groups column, and still allows plain group-only CSVs."""
+    app = create_app(settings=_make_settings())
+    stream_id = uuid4()
+    group_5_id = uuid4()
+    group_1_id = uuid4()
+    admin = _make_user("superadmin")
+    app.dependency_overrides[get_current_user] = lambda: admin
+
+    mixed_csv = _bom_csv(
+        '"First name","Last name","Email address",Groups\n'
+        '"Match","Five","match@kse.org.ua","Group 5"\n'
+        '"Other","One","other@kse.org.ua","Group 1"\n'
+        '"Ext","Other","guest@gmail.com","Group 1"\n'
+        '"Empty","Row","empty@kse.org.ua",""\n'
+        '"Multi","Row","multi@kse.org.ua","Group 1, Group 5"\n'
+    )
+    conn = _FakeAsyncConnection(
+        [
+            {"stream_id": stream_id},  # get_group_stream_id
+            [
+                {"id": group_5_id, "name": "Group 5", "is_active": True},
+                {"id": group_1_id, "name": "Group 1", "is_active": True},
+            ],  # list_stream_groups_minimal
+            [],  # get_profiles_by_emails
+            [],  # get_preassigned_by_emails
+            [],  # get_whitelisted_emails
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/groups/{group_5_id}/import-csv",
+            files={"file": ("mixed.csv", mixed_csv, "text/csv")},
+            data={"dry_run": "true"},
+        )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["valid_rows"] == 1
+    assert body["created_count"] == 1
+    assert body["skipped_count"] == 4
+    by_email = {item["email"]: item["code"] for item in body["issues"]}
+    assert by_email == {
+        "other@kse.org.ua": "GROUP_MISMATCH",
+        "guest@gmail.com": "GROUP_MISMATCH",
+        "empty@kse.org.ua": "MISSING_GROUP",
+        "multi@kse.org.ua": "MULTIPLE_GROUPS",
+    }
+
+    # Plain CSV without populated Groups column still imports all rows into Group 5
+    plain_csv = _bom_csv(
+        '"First name","Last name","Email address"\n'
+        '"A","One","a@kse.org.ua"\n'
+        '"B","Two","b@kse.org.ua"\n'
+    )
+    conn2 = _FakeAsyncConnection(
+        [
+            {"stream_id": stream_id},
+            [{"id": group_5_id, "name": "Group 5", "is_active": True}],
+            [],
+            [],
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn2
+
+    with TestClient(app) as client:
+        res2 = client.post(
+            f"/api/v1/groups/{group_5_id}/import-csv",
+            files={"file": ("plain.csv", plain_csv, "text/csv")},
+            data={"dry_run": "true"},
+        )
+
+    assert res2.status_code == 200
+    assert res2.json()["valid_rows"] == 2
+    assert res2.json()["created_count"] == 2
+    assert res2.json()["skipped_count"] == 0

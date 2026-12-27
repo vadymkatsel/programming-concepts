@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  bulkDetachGroupStudents,
   createAllowedEmail,
   createGroup,
   createStream,
@@ -17,6 +18,8 @@ import {
   fetchStreamAssignments,
   fetchStreams,
   fetchUsers,
+  importGroupCsv,
+  importStreamCsv,
   updateGroup,
   updateStream,
   updateStreamAssignment,
@@ -25,6 +28,7 @@ import {
 } from './api';
 import type {
   AllowedEmailCreateInput,
+  BulkDetachRequest,
   GroupCreateInput,
   GroupStudentUpsertInput,
   GroupUpdateInput,
@@ -126,10 +130,11 @@ export function useDeleteStreamAssignment(streamId: string) {
 }
 
 /* Groups & Roster */
-export function useGroups(params: FetchGroupsParams = {}) {
+export function useGroups(params: FetchGroupsParams = {}, enabled = true) {
   return useQuery({
     queryKey: adminKeys.groups(params),
     queryFn: () => fetchGroups(params),
+    enabled,
   });
 }
 
@@ -197,6 +202,58 @@ export function useDetachGroupStudent(groupId: string) {
       void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+    },
+  });
+}
+
+export function useBulkDetachGroupStudents(groupId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: BulkDetachRequest) => bulkDetachGroupStudents(groupId, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: adminKeys.groupStudents(groupId) });
+      void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
+      void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+    },
+  });
+}
+
+export function useImportGroupCsv(groupId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ file, dryRun }: { file: File; dryRun: boolean }) =>
+      importGroupCsv(groupId, file, dryRun),
+    onSuccess: (_data, variables) => {
+      if (!variables.dryRun) {
+        void qc.invalidateQueries({ queryKey: adminKeys.groupStudents(groupId) });
+        void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      }
+    },
+  });
+}
+
+export function useImportStreamCsv(streamId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      file,
+      dryRun,
+      groupMapping,
+    }: {
+      file: File;
+      dryRun: boolean;
+      groupMapping?: Record<string, string>;
+    }) => importStreamCsv(streamId, file, dryRun, groupMapping),
+    onSuccess: (_data, variables) => {
+      if (!variables.dryRun) {
+        void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'groupStudents'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      }
     },
   });
 }

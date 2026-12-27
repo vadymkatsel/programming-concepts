@@ -21,6 +21,17 @@ export type GroupStudent = Schemas['GroupStudentResponse'];
 export type GroupStudentListResponse = Schemas['GroupStudentListResponse'];
 export type GroupStudentUpsertInput = Schemas['GroupStudentUpsertRequest'];
 
+export type CsvImportResponse = Schemas['CsvImportResponse'];
+export type CsvDetectedGroup = Schemas['CsvDetectedGroup'];
+export type CsvRowIssue = Schemas['CsvRowIssue'];
+export type CsvRowPreview = Schemas['CsvRowPreview'];
+export type CsvIssueCode = CsvRowIssue['code'];
+export type CsvGroupAction = CsvDetectedGroup['action'];
+export type CsvRowAction = CsvRowPreview['action'];
+
+export type BulkDetachRequest = Schemas['BulkDetachRequest'];
+export type BulkDetachResponse = Schemas['BulkDetachResponse'];
+
 export type UserAdmin = Schemas['UserAdminResponse'];
 export type UserListResponse = Schemas['UserListResponse'];
 export type UserUpdateInput = Schemas['UserUpdateRequest'];

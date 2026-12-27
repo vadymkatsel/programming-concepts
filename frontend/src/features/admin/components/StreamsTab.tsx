@@ -1,4 +1,4 @@
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2 } from 'lucide-react';
+import { Archive, ArchiveRestore, Pencil, Plus, Trash2, Upload } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Badge, Button, ConfirmModal, Input, Modal, Select } from '@/shared/ui';
@@ -14,6 +14,7 @@ import {
   useUpdateStreamAssignment,
 } from '../hooks';
 import type { Stream, StreamAssignment } from '../types';
+import { CsvImportModal } from './CsvImportModal';
 
 type TermSeason = 'fall' | 'spring' | 'summer';
 
@@ -111,6 +112,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   const [sortOrder, setSortOrder] = useState('0');
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
 
   const streamsQuery = useStreams(includeArchived);
   const streams = streamsQuery.data ?? [];
@@ -309,8 +311,11 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
       <section className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-0.5">
           <div className="flex items-center gap-3">
-            <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-              Потоки ({streams.length})
+            <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+              Потоки{' '}
+              <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+                ({streams.length})
+              </span>
             </h2>
             <label className="flex cursor-pointer items-center gap-1.5 font-sans text-xs text-text-muted">
               <input
@@ -322,18 +327,34 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               <span>Архівні</span>
             </label>
           </div>
-          {isSuperadmin && (
-            <Button variant="primary" size="sm" onClick={openCreateStream}>
-              <Plus size={13} strokeWidth={2} />
-              <span>Новий потік</span>
-            </Button>
-          )}
+          <div className="flex flex-wrap items-center gap-2">
+            <span
+              className="inline-flex"
+              title={!activeStream ? 'Оберіть потік для імпорту CSV' : undefined}
+            >
+              <Button
+                variant="secondary"
+                size="sm"
+                disabled={!activeStream}
+                onClick={() => setCsvModalOpen(true)}
+              >
+                <Upload size={13} strokeWidth={1.75} />
+                <span>Імпорт CSV</span>
+              </Button>
+            </span>
+            {isSuperadmin && (
+              <Button variant="primary" size="sm" onClick={openCreateStream}>
+                <Plus size={13} strokeWidth={2} />
+                <span>Новий потік</span>
+              </Button>
+            )}
+          </div>
         </div>
 
         <div className="overflow-x-auto rounded-[10px] border border-border-glass bg-bg-surface">
           <table className="w-full min-w-[680px] border-collapse text-left">
             <thead>
-              <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+              <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
                 <th className="px-3">Код</th>
                 <th className="px-3">Назва</th>
                 <th className="px-3">Терм</th>
@@ -349,7 +370,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 <tr>
                   <td
                     colSpan={isSuperadmin ? 8 : 7}
-                    className="px-3 py-6 text-center font-mono text-xs text-text-dim"
+                    className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                   >
                     Завантаження потоків...
                   </td>
@@ -470,9 +491,14 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         <section className="flex min-w-0 flex-col gap-3 border-t border-border-subtle pt-5">
           <div className="flex flex-wrap items-center justify-between gap-3 pb-0.5">
             <div className="flex flex-wrap items-center gap-3">
-              <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-                Роботи потоку: <span className="text-accent">{activeStream.code}</span> (
-                {assignments.length})
+              <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+                Роботи потоку:{' '}
+                <span className="font-mono text-xs font-semibold text-accent">
+                  {activeStream.code}
+                </span>{' '}
+                <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+                  ({assignments.length})
+                </span>
               </h2>
               <label className="flex cursor-pointer items-center gap-1.5 font-sans text-xs text-text-muted">
                 <input
@@ -493,7 +519,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
           <div className="max-h-[380px] overflow-auto rounded-[10px] border border-border-glass bg-bg-surface">
             <table className="w-full min-w-[640px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-bg-panel-solid">
-                <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+                <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
                   <th className="w-12 px-3">#</th>
                   <th className="px-3">Тип</th>
                   <th className="px-3">Назва</th>
@@ -508,7 +534,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                   <tr>
                     <td
                       colSpan={7}
-                      className="px-3 py-6 text-center font-mono text-xs text-text-dim"
+                      className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                     >
                       Завантаження робіт...
                     </td>
@@ -610,7 +636,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         description="Організаційний контейнер терму для груп і робіт."
       >
         <form className="flex flex-col gap-3.5" onSubmit={handleStreamSubmit}>
-          <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
             <label htmlFor="stream-code-input">Код *</label>
             <Input
               id="stream-code-input"
@@ -623,7 +649,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
           </div>
 
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <span>Рік *</span>
               <Select
                 value={termYear}
@@ -632,7 +658,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 ariaLabel="Рік потоку"
               />
             </div>
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <span>Терм *</span>
               <Select
                 value={termSeason}
@@ -643,7 +669,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             </div>
           </div>
 
-          <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
             <label htmlFor="stream-name-input">Назва *</label>
             <Input
               id="stream-name-input"
@@ -654,7 +680,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             />
           </div>
 
-          <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
             <span>Матеріали курсу</span>
             <Select
               value={streamSlug}
@@ -688,7 +714,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
       >
         <form className="flex flex-col gap-3.5" onSubmit={handleAssignmentSubmit}>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <span>Тип</span>
               <Select
                 value={workType}
@@ -697,7 +723,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 ariaLabel="Тип роботи"
               />
             </div>
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="assignment-order-input">Порядок (#)</label>
               <Input
                 id="assignment-order-input"
@@ -709,7 +735,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             </div>
           </div>
           {workType === '__custom__' && (
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="assignment-custom-type-input">Власний тип роботи *</label>
               <Input
                 id="assignment-custom-type-input"
@@ -721,7 +747,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               />
             </div>
           )}
-          <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
             <label htmlFor="assignment-title-input">Назва *</label>
             <Input
               id="assignment-title-input"
@@ -732,7 +758,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             />
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="assignment-grade-input">Макс. бал</label>
               <Input
                 id="assignment-grade-input"
@@ -744,7 +770,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 onChange={(e) => setMaxGrade(e.target.value)}
               />
             </div>
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="assignment-moodle-input">Moodle Assign ID</label>
               <Input
                 id="assignment-moodle-input"
@@ -789,6 +815,17 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         confirmLabel="Видалити"
         pending={deleteStreamMut.isPending || deleteAssignmentMut.isPending}
         onConfirm={handleConfirmDelete}
+      />
+
+      {/* Stream CSV Import Modal */}
+      <CsvImportModal
+        open={csvModalOpen}
+        onOpenChange={setCsvModalOpen}
+        target={
+          activeStream ? { kind: 'stream', id: activeStream.id, label: activeStream.code } : null
+        }
+        isSuperadmin={isSuperadmin}
+        onNotify={onNotify}
       />
     </div>
   );

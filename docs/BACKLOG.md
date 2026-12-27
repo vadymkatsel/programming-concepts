@@ -6,8 +6,8 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 1** — фінішна пряма (`P0-06a` Moodle CSV-імпорт + `P0-06b` 3-кроковий онбординг-тур).
-- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth**, ✅ **`OPENAPI-SYNC`** (`gen:api-types`), ✅ **`P0-05` Адмінка** (`modules/groups`, `modules/users`, `infra/permissions.py`, централізований `403` security-лог, 62/62 `pytest`, `/admin` UI).
+- **Етап:** **Wave 1** — фінішна пряма (`P0-06b` 3-кроковий онбординг-тур).
+- **Готово в Wave 1:** ✅ Інфраструктура ($0/міс: Supabase + Google OAuth + Vercel + GitHub Actions), ✅ Лінтери (`Ruff` + `Biome`), ✅ **`P0-04` Auth**, ✅ **`OPENAPI-SYNC`** (`gen:api-types`), ✅ **`P0-05` Адмінка**, ✅ **`P0-06a` Moodle CSV-імпорт + Bulk-Detach** (`groups/repositories/` спліт, `dry_run=true`, `group_mapping`, `GROUP_MISMATCH`, 75/75 `pytest`, `CsvImportModal`, пошук у складі групи).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
@@ -22,7 +22,7 @@
 - [x] **[Агент] `P0-04` Auth + підключення фронту:** реалізовано слайс `modules/auth/` (`GET /api/v1/auth/me` з `is_archived`/`has_active_group`, JWKS ES256 + `leeway=30`, 13/13 `pytest`), підключено `@supabase/supabase-js`, `AuthContext`, `LoginModal` у `TopBar`, розмитий фон `/defenses` та 2-колонковий `/profile` із детермінованим mesh-банером і монограмою.
 - [x] **[Агент] `OPENAPI-SYNC`:** офлайн-генератор `frontend/scripts/gen-api-types.mjs` (`openapi-typescript` з `defaultNonNullable: false`) → `frontend/src/shared/lib/api-types.ts` + вимкнення `/docs`, `/redoc`, `/openapi.json` у `production`/`staging` (Варіант A).
 - [x] **[Агент] `P0-05` Адмінка ролей, потоків і груп:** слайси `modules/groups/` і `modules/users/`, централізований `infra/permissions.py` (`ROLE_PERMISSIONS`, `TEACHER_SCOPE_POLICY`, `ensure_can_manage_student`), `psycopg.sql` (0 SQL f-strings), централізований `403` security-лог у `app_error_handler` (62/62 `pytest`, RBAC-матриця + `preassigned_students` регресії), та `/admin` UI (`TanStack Query`, Radix `Select`/`Modal`/`ConfirmModal`, рік+терм, автопідказки студентів, `Assignment / Проєкт / Інший...`, `sticky`-скрол).
-- [ ] **[Агент] `P0-06a` Moodle CSV-імпорт (окремо від онбордингу!):** `POST /groups/{id}/import-csv` (і опційно по колонці `Groups`), суворо `utf-8-sig` (UTF-8 з BOM), `lower(trim(email))` та ідемпотентний повторний імпорт (`ON CONFLICT DO UPDATE` без дублів у `preassigned_students` і `profiles`).
+- [x] **[Агент] `P0-06a` Moodle CSV-імпорт + Bulk-Detach:** `POST /groups/{id}/import-csv`, `POST /streams/{id}/import-csv` (`dry_run=true`, `group_mapping`, `Permission.CSV_CREATE_GROUPS`, `GROUP_MISMATCH` при імпорті з колонкою `Groups`), `POST /groups/{id}/students/bulk-detach`, `groups/repositories/{streams,assignments,groups,roster}.py`, O(1) batch SQL (`ANY`/`unnest`), `CsvImportModal` (`+ В Whitelist`, 2-колонковий мапінг, зафіксований футер, типографіка адмінки), пошук у складі групи, 75/75 `pytest`.
 - [ ] **[Агент] `P0-06b` 3-кроковий онбординг-тур (окремий таск):** короткий інтерактивний гайд по захистах для залогіненого студента з активною групою.
 
 ### Wave 2 — Сервіс «Запис на захист» (`P0-07`, `P0-08`)
@@ -40,6 +40,7 @@
 ### P2 / Ідеї на потім
 - [ ] `P2-01` Прогрес студента та аналітика по вивчених модулях і задачах.
 - [ ] `P2-02` Опційна інтерактивна клітинка перевірки задач усередині практик.
+- [ ] `P2-03` **Pre-assign викладачів до першого входу:** окрема таблиця `preassigned_roles` + підтримка в тригері `handle_new_user`, щоб викладачів можна було призначати (і коректно розпізнавати в CSV-імпорті) ще до їхнього першого Google OAuth логіну. *Поточне обмеження:* викладач 1 раз логіниться через Google → `superadmin` призначає роль і групи у `/admin`.
 - [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
 

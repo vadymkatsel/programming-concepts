@@ -52,8 +52,11 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
   return (
     <div className="flex min-w-0 flex-col gap-3.5">
       <div className="flex flex-col gap-1 pb-0.5">
-        <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-          Whitelist зовнішніх пошт ({items.length})
+        <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+          Whitelist зовнішніх пошт{' '}
+          <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+            ({items.length})
+          </span>
         </h2>
         <p className="m-0 font-sans text-xs text-text-muted">
           Дозволяє вхід запрошеним викладачам поза доменом{' '}
@@ -65,7 +68,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
         className="flex flex-col gap-2.5 rounded-[10px] border border-border-glass bg-bg-surface p-3.5 sm:flex-row sm:items-end"
         onSubmit={handleAdd}
       >
-        <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-[11px] text-text-muted">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 font-sans text-xs font-medium text-text-muted">
           <label htmlFor="whitelist-email">Email *</label>
           <Input
             id="whitelist-email"
@@ -77,7 +80,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
             onChange={(e) => setEmail(e.target.value)}
           />
         </div>
-        <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-[11px] text-text-muted">
+        <div className="flex min-w-0 flex-1 flex-col gap-1 font-sans text-xs font-medium text-text-muted">
           <label htmlFor="whitelist-note">Примітка</label>
           <Input
             id="whitelist-note"
@@ -95,7 +98,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
       <div className="max-h-[calc(100vh-380px)] min-h-[180px] overflow-auto rounded-[10px] border border-border-glass bg-bg-surface">
         <table className="w-full min-w-[520px] border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-bg-panel-solid">
-            <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+            <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
               <th className="px-3">Email</th>
               <th className="px-3">Примітка</th>
               <th className="px-3">Додано</th>
@@ -105,7 +108,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
           <tbody>
             {listQuery.isLoading ? (
               <tr>
-                <td colSpan={4} className="px-3 py-6 text-center font-mono text-xs text-text-dim">
+                <td colSpan={4} className="px-3 py-6 text-center font-sans text-xs text-text-dim">
                   Завантаження...
                 </td>
               </tr>

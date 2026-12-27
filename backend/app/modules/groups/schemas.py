@@ -299,6 +299,7 @@ CsvIssueCode = Literal[
     "MULTIPLE_GROUPS",
     "MISSING_GROUP",
     "UNMAPPED_GROUP",
+    "GROUP_MISMATCH",
 ]
 CsvGroupAction = Literal["matched", "mapped", "create", "skip", "unmapped"]
 CsvRowAction = Literal["create", "update", "unchanged"]

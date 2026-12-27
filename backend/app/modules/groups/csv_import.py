@@ -377,6 +377,11 @@ async def import_roster(
     preassigned_map = await roster_repo.get_preassigned_by_emails(conn, valid_format_emails)
     whitelisted = await roster_repo.get_whitelisted_emails(conn, non_domain_emails)
 
+    has_any_group_values = any(bool(r.group_names) for r in rows)
+    fixed_group_name = (
+        groups_name_by_id.get(fixed_group_id, "") if fixed_group_id is not None else ""
+    )
+
     issues: list[CsvRowIssue] = []
     planned: list[_PlannedRow] = []
     seen_emails: set[str] = set()
@@ -393,7 +398,7 @@ async def import_roster(
                     full_name=row.full_name,
                     raw_group=row.raw_group,
                     code="INVALID_EMAIL",
-                    message="Некоректний формат email-адреси.",
+                    message="Некоректний email",
                 )
             )
             continue
@@ -406,37 +411,29 @@ async def import_roster(
                     full_name=row.full_name,
                     raw_group=row.raw_group,
                     code="DUPLICATE_IN_CSV",
-                    message="Дублікат email у цьому ж файлі (використано перший рядок).",
+                    message="Дублікат у файлі",
                 )
             )
             continue
         seen_emails.add(row.email)
 
-        if not is_email_domain_allowed(row.email, settings.allowed_email_domain):
-            if row.email not in whitelisted:
-                issues.append(
-                    CsvRowIssue(
-                        row_number=row.row_number,
-                        email=row.email,
-                        full_name=row.full_name,
-                        raw_group=row.raw_group,
-                        code="DISALLOWED_DOMAIN",
-                        message=(
-                            f"Email поза @{settings.allowed_email_domain} та відсутній у "
-                            "Whitelist. Додайте його у Whitelist перед імпортом."
-                        ),
-                    )
+        existing_profile = profiles_map.get(row.email)
+        existing_preassigned = preassigned_map.get(row.email)
+
+        if existing_profile is not None and existing_profile["role"] != "student":
+            issues.append(
+                CsvRowIssue(
+                    row_number=row.row_number,
+                    email=row.email,
+                    full_name=row.full_name,
+                    raw_group=row.raw_group,
+                    code="NON_STUDENT_ACCOUNT",
+                    message=f"Роль «{existing_profile['role']}» — пропущено",
                 )
-                continue
+            )
+            continue
 
-        target_group_id: UUID | None = None
-        target_group_key: str | None = None
-        target_group_name = ""
-
-        if fixed_group_id is not None:
-            target_group_id = fixed_group_id
-            target_group_name = groups_name_by_id.get(fixed_group_id, "")
-        else:
+        if fixed_group_id is not None and has_any_group_values:
             if len(row.group_names) == 0:
                 issues.append(
                     CsvRowIssue(
@@ -445,7 +442,7 @@ async def import_roster(
                         full_name=row.full_name,
                         raw_group=row.raw_group,
                         code="MISSING_GROUP",
-                        message="У рядку не вказано групу (колонка «Groups» порожня).",
+                        message="Порожня колонка Groups",
                     )
                 )
                 continue
@@ -457,9 +454,66 @@ async def import_roster(
                         full_name=row.full_name,
                         raw_group=row.raw_group,
                         code="MULTIPLE_GROUPS",
-                        message=(
-                            "Студент належить до кількох груп у CSV — призначте групу вручну."
-                        ),
+                        message="Кілька груп у клітинці",
+                    )
+                )
+                continue
+            if row.group_names[0].strip().lower() != fixed_group_name.strip().lower():
+                issues.append(
+                    CsvRowIssue(
+                        row_number=row.row_number,
+                        email=row.email,
+                        full_name=row.full_name,
+                        raw_group=row.raw_group,
+                        code="GROUP_MISMATCH",
+                        message=f"Інша група в CSV («{row.group_names[0]}»)",
+                    )
+                )
+                continue
+
+        if not is_email_domain_allowed(row.email, settings.allowed_email_domain):
+            if row.email not in whitelisted:
+                issues.append(
+                    CsvRowIssue(
+                        row_number=row.row_number,
+                        email=row.email,
+                        full_name=row.full_name,
+                        raw_group=row.raw_group,
+                        code="DISALLOWED_DOMAIN",
+                        message=f"Поза @{settings.allowed_email_domain}, немає в Whitelist",
+                    )
+                )
+                continue
+
+        target_group_id: UUID | None = None
+        target_group_key: str | None = None
+        target_group_name = ""
+
+        if fixed_group_id is not None:
+            target_group_id = fixed_group_id
+            target_group_name = fixed_group_name
+        else:
+            if len(row.group_names) == 0:
+                issues.append(
+                    CsvRowIssue(
+                        row_number=row.row_number,
+                        email=row.email,
+                        full_name=row.full_name,
+                        raw_group=row.raw_group,
+                        code="MISSING_GROUP",
+                        message="Порожня колонка Groups",
+                    )
+                )
+                continue
+            if len(row.group_names) > 1:
+                issues.append(
+                    CsvRowIssue(
+                        row_number=row.row_number,
+                        email=row.email,
+                        full_name=row.full_name,
+                        raw_group=row.raw_group,
+                        code="MULTIPLE_GROUPS",
+                        message="Кілька груп у клітинці",
                     )
                 )
                 continue
@@ -474,7 +528,7 @@ async def import_roster(
                         full_name=row.full_name,
                         raw_group=row.raw_group,
                         code="UNMAPPED_GROUP",
-                        message=f"Групу «{row.group_names[0]}» пропущено за вашим вибором.",
+                        message="Групу пропущено",
                     )
                 )
                 continue
@@ -486,10 +540,7 @@ async def import_roster(
                         full_name=row.full_name,
                         raw_group=row.raw_group,
                         code="UNMAPPED_GROUP",
-                        message=(
-                            f"Група «{row.group_names[0]}» не співпала з жодною групою потоку — "
-                            "оберіть мапінг або створіть групу."
-                        ),
+                        message="Немає відповідної групи",
                     )
                 )
                 continue
@@ -499,25 +550,6 @@ async def import_roster(
             else:
                 target_group_id = rg.group_id
                 target_group_name = rg.group_name or row.group_names[0]
-
-        existing_profile = profiles_map.get(row.email)
-        existing_preassigned = preassigned_map.get(row.email)
-
-        if existing_profile is not None and existing_profile["role"] != "student":
-            issues.append(
-                CsvRowIssue(
-                    row_number=row.row_number,
-                    email=row.email,
-                    full_name=row.full_name,
-                    raw_group=row.raw_group,
-                    code="NON_STUDENT_ACCOUNT",
-                    message=(
-                        f"Акаунт має роль «{existing_profile['role']}» — "
-                        "автоматично пропущено, щоб не змінювати роль викладача/адміна."
-                    ),
-                )
-            )
-            continue
 
         cur_profile_group: UUID | None = (
             existing_profile["group_id"] if existing_profile is not None else None
@@ -549,15 +581,20 @@ async def import_roster(
                     full_name=row.full_name,
                     raw_group=row.raw_group,
                     code="FOREIGN_STREAM",
-                    message=(
-                        "Студент уже закріплений за групою поза вашим потоком/доступом — "
-                        "рядок пропущено."
-                    ),
+                    message="Належить до іншого потоку",
                 )
             )
             continue
 
-        note = "Переїде з іншого потоку" if foreign_groups else None
+        if foreign_groups:
+            note: str | None = "Переїде з іншого потоку"
+        elif target_group_id is not None and any(
+            gid is not None and gid != target_group_id
+            for gid in (cur_profile_group, cur_pre_group)
+        ):
+            note = "Переїде з іншої групи"
+        else:
+            note = None
 
         # Classify row action
         if target_group_key is not None:

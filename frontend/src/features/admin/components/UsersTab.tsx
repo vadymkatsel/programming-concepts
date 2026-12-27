@@ -145,8 +145,11 @@ export function UsersTab({ currentUser, isSuperadmin, onNotify }: UsersTabProps)
   return (
     <div className="flex min-w-0 flex-col gap-3.5">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-0.5">
-        <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-          {isSuperadmin ? 'Користувачі' : 'Студенти потоку'} ({users.length})
+        <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+          {isSuperadmin ? 'Користувачі' : 'Студенти потоку'}{' '}
+          <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+            ({users.length})
+          </span>
         </h2>
       </div>
 
@@ -212,7 +215,7 @@ export function UsersTab({ currentUser, isSuperadmin, onNotify }: UsersTabProps)
       <div className="max-h-[calc(100vh-340px)] min-h-[220px] overflow-auto rounded-[10px] border border-border-glass bg-bg-surface">
         <table className="w-full min-w-[740px] border-collapse text-left">
           <thead className="sticky top-0 z-10 bg-bg-panel-solid">
-            <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+            <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
               <th className="px-3">Користувач</th>
               <th className="px-3">Email</th>
               <th className="w-36 px-3">Роль</th>
@@ -223,7 +226,7 @@ export function UsersTab({ currentUser, isSuperadmin, onNotify }: UsersTabProps)
           <tbody>
             {usersQuery.isLoading ? (
               <tr>
-                <td colSpan={5} className="px-3 py-6 text-center font-mono text-xs text-text-dim">
+                <td colSpan={5} className="px-3 py-6 text-center font-sans text-xs text-text-dim">
                   Завантаження користувачів...
                 </td>
               </tr>

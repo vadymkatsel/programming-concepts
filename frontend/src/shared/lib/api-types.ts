@@ -520,7 +520,7 @@ export interface components {
              * Code
              * @enum {string}
              */
-            code: "INVALID_EMAIL" | "DISALLOWED_DOMAIN" | "DUPLICATE_IN_CSV" | "NON_STUDENT_ACCOUNT" | "FOREIGN_STREAM" | "MULTIPLE_GROUPS" | "MISSING_GROUP" | "UNMAPPED_GROUP";
+            code: "INVALID_EMAIL" | "DISALLOWED_DOMAIN" | "DUPLICATE_IN_CSV" | "NON_STUDENT_ACCOUNT" | "FOREIGN_STREAM" | "MULTIPLE_GROUPS" | "MISSING_GROUP" | "UNMAPPED_GROUP" | "GROUP_MISMATCH";
             /** Message */
             message: string;
         };

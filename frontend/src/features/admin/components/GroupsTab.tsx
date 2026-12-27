@@ -1,9 +1,10 @@
-import { Pencil, Plus, Trash2, UserMinus } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
+import { Pencil, Plus, Search, Trash2, Upload, UserMinus, X } from 'lucide-react';
+import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Badge, Button, ConfirmModal, Input, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
+  useBulkDetachGroupStudents,
   useCreateGroup,
   useDeleteGroup,
   useDetachGroupStudent,
@@ -15,9 +16,12 @@ import {
   useUsers,
 } from '../hooks';
 import type { GroupDetail } from '../types';
+import { CsvImportModal } from './CsvImportModal';
 
 type ConfirmTarget =
-  { kind: 'group'; item: GroupDetail } | { kind: 'student'; email: string; groupName: string };
+  | { kind: 'group'; item: GroupDetail }
+  | { kind: 'student'; email: string; groupName: string }
+  | { kind: 'bulk-detach'; emails: string[]; groupName: string };
 
 export interface GroupsTabProps {
   isSuperadmin: boolean;
@@ -42,6 +46,10 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [csvModalOpen, setCsvModalOpen] = useState(false);
+  const [selectedEmails, setSelectedEmails] = useState<Set<string>>(() => new Set());
+  const [rosterSearch, setRosterSearch] = useState('');
+  const selectAllRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const trimmed = studentEmail.trim();
@@ -69,6 +77,36 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
 
   const studentsQuery = useGroupStudents(activeGroup?.id ?? null);
   const roster = studentsQuery.data ?? [];
+  const activeGroupId = activeGroup?.id ?? null;
+
+  useEffect(() => {
+    setSelectedEmails(new Set());
+    setRosterSearch('');
+  }, [activeGroupId]);
+
+  const normalizedRosterSearch = rosterSearch.trim().toLowerCase();
+  const filteredRoster = normalizedRosterSearch
+    ? roster.filter(
+        (item) =>
+          item.email.toLowerCase().includes(normalizedRosterSearch) ||
+          item.full_name.toLowerCase().includes(normalizedRosterSearch),
+      )
+    : roster;
+
+  const visibleSelectedEmails = roster
+    .map((item) => item.email)
+    .filter((email) => selectedEmails.has(email));
+  const filteredSelectedCount = filteredRoster.filter((item) =>
+    selectedEmails.has(item.email),
+  ).length;
+  const allSelected = filteredRoster.length > 0 && filteredSelectedCount === filteredRoster.length;
+  const someSelected = filteredSelectedCount > 0 && !allSelected;
+
+  useEffect(() => {
+    if (selectAllRef.current) {
+      selectAllRef.current.indeterminate = someSelected;
+    }
+  }, [someSelected]);
 
   const rosterEmails = new Set(roster.map((item) => item.email.trim().toLowerCase()));
   const suggestUsersQuery = useUsers(
@@ -104,6 +142,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
   const deleteGroupMut = useDeleteGroup();
   const upsertStudentMut = useUpsertGroupStudent(activeGroup?.id ?? '');
   const detachStudentMut = useDetachGroupStudent(activeGroup?.id ?? '');
+  const bulkDetachMut = useBulkDetachGroupStudents(activeGroup?.id ?? '');
 
   const streamFilterOptions = [
     { value: '__all__', label: 'Усі потоки' },
@@ -199,6 +238,27 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
     }
   };
 
+  const toggleStudentSelection = (email: string) => {
+    setSelectedEmails((prev) => {
+      const next = new Set(prev);
+      if (next.has(email)) next.delete(email);
+      else next.add(email);
+      return next;
+    });
+  };
+
+  const toggleSelectAll = () => {
+    setSelectedEmails((prev) => {
+      const next = new Set(prev);
+      if (allSelected) {
+        for (const item of filteredRoster) next.delete(item.email);
+      } else {
+        for (const item of filteredRoster) next.add(item.email);
+      }
+      return next;
+    });
+  };
+
   const handleConfirmAction = async () => {
     if (!confirmTarget) return;
     try {
@@ -206,8 +266,25 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
         await deleteGroupMut.mutateAsync(confirmTarget.item.id);
         if (selectedGroupId === confirmTarget.item.id) setSelectedGroupId(null);
         onNotify('success', `Групу «${confirmTarget.item.name}» видалено.`);
+      } else if (confirmTarget.kind === 'bulk-detach') {
+        const res = await bulkDetachMut.mutateAsync({ emails: confirmTarget.emails });
+        setSelectedEmails(new Set());
+        const missingNote =
+          res.not_found_emails.length > 0
+            ? ` Не знайдено у групі: ${res.not_found_emails.length}.`
+            : '';
+        onNotify(
+          'success',
+          `Відкріплено ${res.detached_count} студ. від «${confirmTarget.groupName}» (переведено у Слухачі).${missingNote}`,
+        );
       } else {
         await detachStudentMut.mutateAsync(confirmTarget.email);
+        setSelectedEmails((prev) => {
+          if (!prev.has(confirmTarget.email)) return prev;
+          const next = new Set(prev);
+          next.delete(confirmTarget.email);
+          return next;
+        });
         onNotify('success', `${confirmTarget.email} відкріплено (переведено у Слухачі).`);
       }
     } catch (err) {
@@ -223,8 +300,11 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
       <section className="flex min-w-0 flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3 pb-0.5">
           <div className="flex flex-wrap items-center gap-3">
-            <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-              Групи ({groups.length})
+            <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+              Групи{' '}
+              <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+                ({groups.length})
+              </span>
             </h2>
             <div className="w-40">
               <Select
@@ -270,7 +350,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
         <div className="overflow-x-auto rounded-[10px] border border-border-glass bg-bg-surface">
           <table className="w-full min-w-[660px] border-collapse text-left">
             <thead>
-              <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+              <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
                 <th className="px-3">Група</th>
                 <th className="px-3">Потік</th>
                 <th className="px-3">Викладачі</th>
@@ -285,7 +365,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 <tr>
                   <td
                     colSpan={isSuperadmin ? 7 : 6}
-                    className="px-3 py-6 text-center font-mono text-xs text-text-dim"
+                    className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                   >
                     Завантаження груп...
                   </td>
@@ -391,15 +471,73 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
       {/* Group Roster Section */}
       {activeGroup && (
         <section className="flex min-w-0 flex-col gap-3 border-t border-border-subtle pt-5">
-          <h2 className="m-0 font-mono text-xs font-bold tracking-wide text-text-main uppercase">
-            Склад групи: <span className="text-accent">{activeGroup.name}</span> ({roster.length})
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 pb-0.5">
+            <h2 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
+              Склад групи:{' '}
+              <span className="font-mono text-xs font-semibold text-accent">
+                {activeGroup.name}
+              </span>{' '}
+              <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
+                ({normalizedRosterSearch ? `${filteredRoster.length} / ` : ''}
+                {roster.length})
+              </span>
+            </h2>
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="relative w-full sm:w-52">
+                <Search
+                  size={13}
+                  strokeWidth={1.75}
+                  className="pointer-events-none absolute top-1/2 left-2.5 -translate-y-1/2 text-text-dim"
+                />
+                <Input
+                  type="text"
+                  aria-label="Пошук у складі групи"
+                  placeholder="Пошук за email або ПІБ..."
+                  value={rosterSearch}
+                  onChange={(e) => setRosterSearch(e.target.value)}
+                  className="h-7 pr-7 pl-8 text-[11px]"
+                />
+                {rosterSearch && (
+                  <button
+                    type="button"
+                    aria-label="Очистити пошук"
+                    onClick={() => setRosterSearch('')}
+                    className="absolute top-1/2 right-2 -translate-y-1/2 cursor-pointer border-0 bg-transparent p-0.5 text-text-dim hover:text-text-main"
+                  >
+                    <X size={12} strokeWidth={1.75} />
+                  </button>
+                )}
+              </div>
+              {visibleSelectedEmails.length > 0 && (
+                <Button
+                  variant="outline"
+                  size="sm"
+                  className="hover:border-[var(--status-danger-border)] hover:text-[var(--status-danger-fg)]"
+                  disabled={bulkDetachMut.isPending}
+                  onClick={() =>
+                    setConfirmTarget({
+                      kind: 'bulk-detach',
+                      emails: visibleSelectedEmails,
+                      groupName: activeGroup.name,
+                    })
+                  }
+                >
+                  <UserMinus size={13} strokeWidth={1.75} />
+                  <span>Відкріпити обраних ({visibleSelectedEmails.length})</span>
+                </Button>
+              )}
+              <Button variant="secondary" size="sm" onClick={() => setCsvModalOpen(true)}>
+                <Upload size={13} strokeWidth={1.75} />
+                <span>Імпорт CSV</span>
+              </Button>
+            </div>
+          </div>
 
           <form
             className="flex flex-col gap-2.5 rounded-[10px] border border-border-glass bg-bg-surface p-3.5 sm:flex-row sm:items-end"
             onSubmit={handleAddStudent}
           >
-            <div className="relative flex min-w-0 flex-1 flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="relative flex min-w-0 flex-1 flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="roster-student-email">Email студента *</label>
               <Input
                 id="roster-student-email"
@@ -456,7 +594,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                   </div>
                 )}
             </div>
-            <div className="flex min-w-0 flex-1 flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex min-w-0 flex-1 flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <label htmlFor="roster-student-name">ПІБ (необовʼязково)</label>
               <Input
                 id="roster-student-name"
@@ -479,7 +617,18 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
           <div className="max-h-[380px] overflow-auto rounded-[10px] border border-border-glass bg-bg-surface">
             <table className="w-full min-w-[560px] border-collapse text-left">
               <thead className="sticky top-0 z-10 bg-bg-panel-solid">
-                <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-mono text-[10.5px] font-semibold tracking-wider text-text-dim uppercase">
+                <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
+                  <th className="w-9 px-3">
+                    <input
+                      ref={selectAllRef}
+                      type="checkbox"
+                      aria-label="Обрати всіх студентів"
+                      disabled={filteredRoster.length === 0}
+                      checked={allSelected}
+                      onChange={toggleSelectAll}
+                      className="cursor-pointer accent-[var(--accent-color)] disabled:cursor-not-allowed"
+                    />
+                  </th>
                   <th className="px-3">Email</th>
                   <th className="px-3">ПІБ</th>
                   <th className="px-3">Статус</th>
@@ -490,8 +639,8 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 {studentsQuery.isLoading ? (
                   <tr>
                     <td
-                      colSpan={4}
-                      className="px-3 py-6 text-center font-mono text-xs text-text-dim"
+                      colSpan={5}
+                      className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                     >
                       Завантаження списку...
                     </td>
@@ -499,7 +648,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 ) : studentsQuery.isError ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-3 py-6 text-center font-sans text-xs text-[var(--status-danger-fg)]"
                     >
                       <div className="flex flex-wrap items-center justify-center gap-2">
@@ -517,45 +666,69 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 ) : roster.length === 0 ? (
                   <tr>
                     <td
-                      colSpan={4}
+                      colSpan={5}
                       className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                     >
                       У цій групі поки немає студентів.
                     </td>
                   </tr>
-                ) : (
-                  roster.map((st) => (
-                    <tr
-                      key={st.email}
-                      className="h-9 border-b border-border-subtle text-xs transition-colors last:border-b-0 hover:bg-bg-surface-hover"
+                ) : filteredRoster.length === 0 ? (
+                  <tr>
+                    <td
+                      colSpan={5}
+                      className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                     >
-                      <td className="px-3 font-mono text-text-main">{st.email}</td>
-                      <td className="px-3 font-sans text-text-muted">{st.full_name || '—'}</td>
-                      <td className="px-3">
-                        <Badge variant={st.status === 'registered' ? 'success' : 'warn'}>
-                          {st.status === 'registered' ? 'Зареєстрований' : 'Очікує входу'}
-                        </Badge>
-                      </td>
-                      <td className="px-3 text-right">
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          className="h-7 px-2 text-[11px] hover:text-[var(--status-danger-fg)]"
-                          disabled={detachStudentMut.isPending}
-                          onClick={() =>
-                            setConfirmTarget({
-                              kind: 'student',
-                              email: st.email,
-                              groupName: activeGroup.name,
-                            })
-                          }
-                        >
-                          <UserMinus size={12} strokeWidth={1.75} />
-                          <span>Відкріпити</span>
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
+                      Нікого не знайдено за запитом «{rosterSearch.trim()}».
+                    </td>
+                  </tr>
+                ) : (
+                  filteredRoster.map((st) => {
+                    const isChecked = selectedEmails.has(st.email);
+                    return (
+                      <tr
+                        key={st.email}
+                        className={cn(
+                          'h-9 border-b border-border-subtle text-xs transition-colors last:border-b-0',
+                          isChecked ? 'bg-accent-soft' : 'hover:bg-bg-surface-hover',
+                        )}
+                      >
+                        <td className="w-9 px-3">
+                          <input
+                            type="checkbox"
+                            aria-label={`Обрати ${st.email}`}
+                            checked={isChecked}
+                            onChange={() => toggleStudentSelection(st.email)}
+                            className="cursor-pointer accent-[var(--accent-color)]"
+                          />
+                        </td>
+                        <td className="px-3 font-mono text-text-main">{st.email}</td>
+                        <td className="px-3 font-sans text-text-muted">{st.full_name || '—'}</td>
+                        <td className="px-3">
+                          <Badge variant={st.status === 'registered' ? 'success' : 'warn'}>
+                            {st.status === 'registered' ? 'Зареєстрований' : 'Очікує входу'}
+                          </Badge>
+                        </td>
+                        <td className="px-3 text-right">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            className="h-7 px-2 text-[11px] hover:text-[var(--status-danger-fg)]"
+                            disabled={detachStudentMut.isPending || bulkDetachMut.isPending}
+                            onClick={() =>
+                              setConfirmTarget({
+                                kind: 'student',
+                                email: st.email,
+                                groupName: activeGroup.name,
+                              })
+                            }
+                          >
+                            <UserMinus size={12} strokeWidth={1.75} />
+                            <span>Відкріпити</span>
+                          </Button>
+                        </td>
+                      </tr>
+                    );
+                  })
                 )}
               </tbody>
             </table>
@@ -572,7 +745,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
       >
         <form className="flex flex-col gap-3.5" onSubmit={handleGroupSubmit}>
           {!editingGroup && (
-            <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
               <span>Потік *</span>
               <Select
                 value={groupStreamId}
@@ -584,7 +757,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
             </div>
           )}
 
-          <div className="flex flex-col gap-1 font-mono text-[11px] text-text-muted">
+          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
             <label htmlFor="group-name-input">Назва групи *</label>
             <Input
               id="group-name-input"
@@ -607,10 +780,10 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
           </label>
 
           <div className="flex flex-col gap-1.5">
-            <span className="font-mono text-[11px] text-text-muted">Викладачі групи</span>
+            <span className="font-sans text-xs font-medium text-text-muted">Викладачі групи</span>
             <div className="max-h-40 overflow-y-auto rounded-[8px] border border-border-glass bg-bg-surface p-2">
               {teachersQuery.isLoading || adminsQuery.isLoading ? (
-                <p className="m-0 py-2 text-center font-mono text-[11px] text-text-dim">
+                <p className="m-0 py-2 text-center font-sans text-xs text-text-dim">
                   Завантаження списку...
                 </p>
               ) : availableTeachers.length === 0 ? (
@@ -664,17 +837,34 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
         onOpenChange={(open) => {
           if (!open) setConfirmTarget(null);
         }}
-        title={confirmTarget?.kind === 'group' ? 'Видалити групу?' : 'Відкріпити студента?'}
+        title={
+          confirmTarget?.kind === 'group'
+            ? 'Видалити групу?'
+            : confirmTarget?.kind === 'bulk-detach'
+              ? `Відкріпити ${confirmTarget.emails.length} студ.?`
+              : 'Відкріпити студента?'
+        }
         description={
           confirmTarget?.kind === 'group'
             ? `Групу «${confirmTarget.item.name}» буде видалено назавжди. Це можливо лише якщо немає студентів і сесій захисту.`
-            : confirmTarget
-              ? `${confirmTarget.email} буде відкріплено від «${confirmTarget.groupName}» і переведено у Слухачі. Історія захистів збережеться.`
-              : ''
+            : confirmTarget?.kind === 'bulk-detach'
+              ? `Обраних студентів (${confirmTarget.emails.length}) буде відкріплено від «${confirmTarget.groupName}» і переведено у Слухачі. Історія захистів збережеться.`
+              : confirmTarget
+                ? `${confirmTarget.email} буде відкріплено від «${confirmTarget.groupName}» і переведено у Слухачі. Історія захистів збережеться.`
+                : ''
         }
         confirmLabel={confirmTarget?.kind === 'group' ? 'Видалити' : 'Відкріпити'}
-        pending={deleteGroupMut.isPending || detachStudentMut.isPending}
+        pending={deleteGroupMut.isPending || detachStudentMut.isPending || bulkDetachMut.isPending}
         onConfirm={handleConfirmAction}
+      />
+
+      {/* Group CSV Import Modal */}
+      <CsvImportModal
+        open={csvModalOpen}
+        onOpenChange={setCsvModalOpen}
+        target={activeGroup ? { kind: 'group', id: activeGroup.id, label: activeGroup.name } : null}
+        isSuperadmin={isSuperadmin}
+        onNotify={onNotify}
       />
     </div>
   );

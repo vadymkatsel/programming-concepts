@@ -33,7 +33,7 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
   };
 
   const tabTriggerClass =
-    'inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-[7px] border border-transparent px-3 py-2 font-mono text-xs font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text-main data-[state=active]:border-accent-border data-[state=active]:bg-accent-soft data-[state=active]:text-accent';
+    'inline-flex shrink-0 cursor-pointer items-center gap-2 rounded-[7px] border border-transparent px-3 py-2 font-sans text-[13px] font-medium whitespace-nowrap text-text-muted transition-colors hover:text-text-main data-[state=active]:border-accent-border data-[state=active]:bg-accent-soft data-[state=active]:text-accent';
 
   return (
     <GlassPanel
@@ -45,7 +45,7 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-glass px-4 py-3.5 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
           <Shield size={17} strokeWidth={1.75} className="shrink-0 text-accent" />
-          <h1 className="m-0 truncate font-mono text-[15px] font-bold tracking-tight text-text-main">
+          <h1 className="m-0 truncate font-sans text-[16px] font-semibold tracking-[-0.01em] text-text-main">
             Панель керування
           </h1>
           <Badge variant={isSuperadmin ? 'accent' : 'default'}>

@@ -9,10 +9,19 @@ export interface ModalProps {
   title: string;
   description?: string;
   children: ReactNode;
+  footer?: ReactNode;
   className?: string;
 }
 
-export function Modal({ open, onOpenChange, title, description, children, className }: ModalProps) {
+export function Modal({
+  open,
+  onOpenChange,
+  title,
+  description,
+  children,
+  footer,
+  className,
+}: ModalProps) {
   return (
     <Dialog.Root open={open} onOpenChange={onOpenChange}>
       <Dialog.Portal>
@@ -24,13 +33,13 @@ export function Modal({ open, onOpenChange, title, description, children, classN
             className,
           )}
         >
-          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-glass px-4 py-3">
+          <div className="flex shrink-0 items-start justify-between gap-3 border-b border-border-glass px-5 py-3.5">
             <div className="min-w-0">
-              <Dialog.Title className="m-0 font-mono text-[13px] font-bold tracking-tight text-text-main">
+              <Dialog.Title className="m-0 font-sans text-[15px] font-semibold tracking-[-0.01em] text-text-main">
                 {title}
               </Dialog.Title>
               {description && (
-                <Dialog.Description className="m-0 mt-0.5 font-sans text-xs text-text-muted">
+                <Dialog.Description className="m-0 mt-1 font-sans text-xs text-text-muted">
                   {description}
                 </Dialog.Description>
               )}
@@ -45,7 +54,12 @@ export function Modal({ open, onOpenChange, title, description, children, classN
               </button>
             </Dialog.Close>
           </div>
-          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3.5">{children}</div>
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-3.5">{children}</div>
+          {footer && (
+            <div className="flex shrink-0 flex-wrap items-center justify-end gap-2 border-t border-border-glass bg-bg-panel-solid px-5 py-3">
+              {footer}
+            </div>
+          )}
         </Dialog.Content>
       </Dialog.Portal>
     </Dialog.Root>

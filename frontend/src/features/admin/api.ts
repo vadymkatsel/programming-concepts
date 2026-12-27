@@ -4,6 +4,9 @@ import type {
   AllowedEmail,
   AllowedEmailCreateInput,
   AllowedEmailListResponse,
+  BulkDetachRequest,
+  BulkDetachResponse,
+  CsvImportResponse,
   GroupCreateInput,
   GroupDetail,
   GroupListResponse,
@@ -36,8 +39,33 @@ function buildQuery(params: Record<string, string | boolean | undefined | null>)
 
 export function formatAdminError(err: unknown): string {
   if (err instanceof ApiError) {
-    if (err.message.toLowerCase().includes('only student accounts')) {
+    const msg = err.message.toLowerCase();
+    if (msg.includes('only student accounts')) {
       return 'До групи можна додавати лише акаунти з роллю «Студент» (викладачів закріплюють у налаштуваннях групи).';
+    }
+    if (msg.includes('cannot delete stream with existing')) {
+      return 'Не можна видалити потік, у якому є групи або сесії захисту — краще архівуй його.';
+    }
+    if (msg.includes('cannot delete group with assigned')) {
+      return 'Не можна видалити групу, у якій є студенти або сесії захисту — спершу відкріпи студентів або вимкни групу.';
+    }
+    if (msg.includes('cannot delete assignment with existing')) {
+      return 'Не можна видалити роботу, на яку вже є захисти — краще приховай її.';
+    }
+    if (msg.includes('stream with code') && msg.includes('already exists')) {
+      return 'Потік із таким кодом уже існує.';
+    }
+    if (msg.includes('group') && msg.includes('already exists in')) {
+      return 'Група з такою назвою вже існує в цьому потоці.';
+    }
+    if (msg.includes('assignment') && msg.includes('already exists in')) {
+      return 'Робота з такою назвою вже існує в цьому потоці.';
+    }
+    if (msg.includes('whitelisted') || msg.includes('must belong to @')) {
+      return 'Email має належати до корпоративного домену або бути в Whitelist.';
+    }
+    if (msg.includes('cannot change your own')) {
+      return 'Не можна змінити власну роль суперадміна.';
     }
     if (err.status === 403) {
       return 'Недостатньо прав для цієї дії.';
@@ -175,6 +203,48 @@ export function detachGroupStudent(groupId: string, email: string): Promise<void
   const qs = buildQuery({ email });
   return apiFetch<void>(`/api/v1/groups/${groupId}/students${qs}`, {
     method: 'DELETE',
+  });
+}
+
+export function importGroupCsv(
+  groupId: string,
+  file: File,
+  dryRun: boolean,
+): Promise<CsvImportResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', String(dryRun));
+  return apiFetch<CsvImportResponse>(`/api/v1/groups/${groupId}/import-csv`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function importStreamCsv(
+  streamId: string,
+  file: File,
+  dryRun: boolean,
+  groupMapping?: Record<string, string>,
+): Promise<CsvImportResponse> {
+  const form = new FormData();
+  form.append('file', file);
+  form.append('dry_run', String(dryRun));
+  if (groupMapping && Object.keys(groupMapping).length > 0) {
+    form.append('group_mapping', JSON.stringify(groupMapping));
+  }
+  return apiFetch<CsvImportResponse>(`/api/v1/streams/${streamId}/import-csv`, {
+    method: 'POST',
+    body: form,
+  });
+}
+
+export function bulkDetachGroupStudents(
+  groupId: string,
+  body: BulkDetachRequest,
+): Promise<BulkDetachResponse> {
+  return apiFetch<BulkDetachResponse>(`/api/v1/groups/${groupId}/students/bulk-detach`, {
+    method: 'POST',
+    body: JSON.stringify(body),
   });
 }
 
