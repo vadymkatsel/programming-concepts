@@ -44,10 +44,16 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             if pool is not None:
                 await pool.close()
 
+    disable_docs = resolved_settings.app_env in {"production", "staging"}
+
     application = FastAPI(
         title="Programming Concepts API",
         version="0.1.0",
         lifespan=lifespan,
+        docs_url=None if disable_docs else "/docs",
+        redoc_url=None if disable_docs else "/redoc",
+        openapi_url=None if disable_docs else "/openapi.json",
+        swagger_ui_parameters=None if disable_docs else {"persistAuthorization": True},
     )
     application.state.settings = resolved_settings
     application.state.db_pool = None

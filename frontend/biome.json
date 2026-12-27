@@ -2,7 +2,7 @@
   "$schema": "https://biomejs.dev/schemas/2.6.12/schema.json",
   "files": {
     "ignoreUnknown": true,
-    "includes": ["src/**", "!dist", "!node_modules", "!public"]
+    "includes": ["src/**", "!dist", "!node_modules", "!public", "!src/shared/lib/api-types.ts"]
   },
   "formatter": {
     "enabled": true,
