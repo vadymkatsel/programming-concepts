@@ -169,7 +169,7 @@ export function BookTicketsModal({ session, open, onOpenChange }: BookTicketsMod
         <div className="flex flex-col gap-2">
           <div className="flex items-center justify-between gap-2">
             <span className="font-sans text-[11px] font-semibold uppercase tracking-[0.04em] text-text-dim">
-              Роботи потоку
+              Роботи курсу
             </span>
             {remaining > 0 && limitReached && (
               <span className="font-sans text-[11px] text-[var(--status-warn-fg)]">
@@ -206,7 +206,7 @@ export function BookTicketsModal({ session, open, onOpenChange }: BookTicketsMod
             !assignmentsQuery.isError &&
             sortedAssignments.length === 0 && (
               <div className="rounded-[8px] border border-border-glass bg-bg-surface px-4 py-6 text-center font-sans text-xs text-text-muted">
-                У цьому потоці ще немає активних робіт для запису.
+                Для цього курсу ще немає активних робіт для запису.
               </div>
             )}
 

@@ -32,6 +32,39 @@ const STATUS_OPTIONS: { value: DefenseSessionStatus; label: string; hint: string
   { value: 'closed', label: 'Закрита', hint: 'запис завершено' },
 ];
 
+const CUSTOM_PAIR_VALUE = '__custom__';
+
+const PAIR_OPTIONS = [
+  { value: CUSTOM_PAIR_VALUE, label: 'Власний час' },
+  ...KSE_PAIR_PRESETS.map((preset) => ({
+    value: String(preset.pair),
+    label: `${preset.pair} пара`,
+    hint: `${preset.start}–${preset.end}`,
+  })),
+];
+
+function calcRecommendedTickets(
+  startTime: string,
+  endTime: string,
+  avgMin: number,
+): { windowMin: number; recommended: number } | null {
+  if (!startTime || !endTime || !Number.isFinite(avgMin) || avgMin <= 0) return null;
+  const startParts = startTime.split(':');
+  const endParts = endTime.split(':');
+  if (startParts.length < 2 || endParts.length < 2) return null;
+  const sh = Number(startParts[0]);
+  const sm = Number(startParts[1]);
+  const eh = Number(endParts[0]);
+  const em = Number(endParts[1]);
+  if (![sh, sm, eh, em].every(Number.isFinite)) return null;
+  const windowMin = eh * 60 + em - (sh * 60 + sm);
+  if (windowMin <= 0) return null;
+  return {
+    windowMin,
+    recommended: Math.min(300, Math.max(1, Math.floor(windowMin / avgMin))),
+  };
+}
+
 function buildDefaultWindow(): { date: string; startTime: string; endTime: string } {
   const now = new Date();
   const todayStr = toLocalDateInput(now.toISOString());
@@ -71,11 +104,12 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
   const [startTime, setStartTime] = useState('');
   const [endTime, setEndTime] = useState('');
   const [avgDurationMin, setAvgDurationMin] = useState('10');
-  const [maxTickets, setMaxTickets] = useState('9');
+  const [maxTickets, setMaxTickets] = useState('8');
   const [maxTicketsPerStudent, setMaxTicketsPerStudent] = useState('2');
   const [status, setStatus] = useState<DefenseSessionStatus>('draft');
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const autoSelectedStreamRef = useRef<string | null>(null);
+  const maxTicketsManualRef = useRef(false);
 
   const streamsQuery = useDefenseStreams(open);
   const streams = streamsQuery.data ?? [];
@@ -116,20 +150,27 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
     }
     setErrorMsg(null);
     if (session) {
+      const editStart = toLocalTimeInput(session.starts_at);
+      const editEnd = toLocalTimeInput(session.ends_at);
+      const editCalc = calcRecommendedTickets(editStart, editEnd, session.avg_duration_min);
+      maxTicketsManualRef.current =
+        editCalc === null ? true : session.max_tickets !== editCalc.recommended;
       setStreamId(session.stream_id);
       setGroupIds(session.groups.map((g) => g.id));
       setTitle(session.title);
       setDescription(session.description);
       setLocationOrLink(session.location_or_link);
       setDate(toLocalDateInput(session.starts_at));
-      setStartTime(toLocalTimeInput(session.starts_at));
-      setEndTime(toLocalTimeInput(session.ends_at));
+      setStartTime(editStart);
+      setEndTime(editEnd);
       setAvgDurationMin(String(session.avg_duration_min));
       setMaxTickets(String(session.max_tickets));
       setMaxTicketsPerStudent(String(session.max_tickets_per_student));
       setStatus(session.status);
     } else {
       const defaults = buildDefaultWindow();
+      const initialCalc = calcRecommendedTickets(defaults.startTime, defaults.endTime, 10);
+      maxTicketsManualRef.current = false;
       setStreamId('');
       setGroupIds([]);
       setTitle('');
@@ -139,7 +180,7 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
       setStartTime(defaults.startTime);
       setEndTime(defaults.endTime);
       setAvgDurationMin('10');
-      setMaxTickets('9');
+      setMaxTickets(String(initialCalc?.recommended ?? 8));
       setMaxTicketsPerStudent('2');
       setStatus('draft');
     }
@@ -187,28 +228,63 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
     setGroupIds(availableGroups.map((g) => g.id));
   };
 
-  const activePair = useMemo(
-    () => KSE_PAIR_PRESETS.find((p) => p.start === startTime && p.end === endTime)?.pair ?? null,
-    [startTime, endTime],
-  );
+  const syncMaxTicketsIfAuto = (nextStart: string, nextEnd: string, nextAvgRaw: string) => {
+    if (maxTicketsManualRef.current) return;
+    const calc = calcRecommendedTickets(nextStart, nextEnd, Number.parseInt(nextAvgRaw, 10));
+    if (calc !== null) {
+      setMaxTickets(String(calc.recommended));
+    }
+  };
+
+  const handlePairChange = (value: string) => {
+    if (value === CUSTOM_PAIR_VALUE) return;
+    const preset = KSE_PAIR_PRESETS.find((p) => String(p.pair) === value);
+    if (!preset) return;
+    setStartTime(preset.start);
+    setEndTime(preset.end);
+    syncMaxTicketsIfAuto(preset.start, preset.end, avgDurationMin);
+  };
+
+  const handleStartTimeChange = (nextStart: string) => {
+    setStartTime(nextStart);
+    syncMaxTicketsIfAuto(nextStart, endTime, avgDurationMin);
+  };
+
+  const handleEndTimeChange = (nextEnd: string) => {
+    setEndTime(nextEnd);
+    syncMaxTicketsIfAuto(startTime, nextEnd, avgDurationMin);
+  };
+
+  const handleAvgDurationChange = (nextAvg: string) => {
+    setAvgDurationMin(nextAvg);
+    syncMaxTicketsIfAuto(startTime, endTime, nextAvg);
+  };
+
+  const handleMaxTicketsChange = (nextMax: string) => {
+    maxTicketsManualRef.current = true;
+    setMaxTickets(nextMax);
+  };
+
+  const selectedPairValue = useMemo(() => {
+    const matched = KSE_PAIR_PRESETS.find((p) => p.start === startTime && p.end === endTime);
+    return matched ? String(matched.pair) : CUSTOM_PAIR_VALUE;
+  }, [startTime, endTime]);
 
   const titlePlaceholder = useMemo(() => {
-    if (!date) return 'Авто: Захист · дата';
+    if (!date) return 'За замовчуванням: Захист · дата';
     const previewDate = new Date(`${date}T${startTime || '00:00'}`);
-    if (Number.isNaN(previewDate.getTime())) return 'Авто: Захист · дата';
-    return `Авто: ${buildDefaultSessionTitle(previewDate.toISOString())}`;
+    if (Number.isNaN(previewDate.getTime())) return 'За замовчуванням: Захист · дата';
+    return `За замовчуванням: ${buildDefaultSessionTitle(previewDate.toISOString())}`;
   }, [date, startTime]);
 
-  const windowHint = useMemo(() => {
-    if (!date || !startTime || !endTime) return null;
-    const startMs = new Date(`${date}T${startTime}`).getTime();
-    const endMs = new Date(`${date}T${endTime}`).getTime();
-    if (Number.isNaN(startMs) || Number.isNaN(endMs) || endMs <= startMs) return null;
-    const totalMin = Math.round((endMs - startMs) / 60_000);
-    const dur = Number.parseInt(avgDurationMin, 10);
-    const suggested = dur > 0 ? Math.min(300, Math.floor(totalMin / dur)) : null;
-    return { totalMin, suggested };
-  }, [date, startTime, endTime, avgDurationMin]);
+  const ticketCalc = useMemo(
+    () => calcRecommendedTickets(startTime, endTime, Number.parseInt(avgDurationMin, 10)),
+    [startTime, endTime, avgDurationMin],
+  );
+
+  const parsedMaxTicketsPreview = Number.parseInt(maxTickets, 10);
+  const showTicketMismatch =
+    ticketCalc !== null && parsedMaxTicketsPreview !== ticketCalc.recommended;
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -439,194 +515,179 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
           )}
         </div>
 
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="session-title-input"
-            className="font-sans text-xs font-medium text-text-muted"
-          >
-            Назва
-          </label>
-          <Input
-            id="session-title-input"
-            maxLength={160}
-            placeholder={titlePlaceholder}
-            value={title}
-            onChange={(e) => setTitle(e.target.value)}
-          />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="session-date-input"
+              className="font-sans text-xs font-medium text-text-muted"
+            >
+              Дата *
+            </label>
+            <Input
+              id="session-date-input"
+              type="date"
+              mono
+              required
+              value={date}
+              onChange={(e) => setDate(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <span className="font-sans text-xs font-medium text-text-muted">Пара</span>
+            <Select
+              value={selectedPairValue}
+              onValueChange={handlePairChange}
+              options={PAIR_OPTIONS}
+              ariaLabel="Пара"
+            />
+          </div>
         </div>
 
-        <div className="flex flex-col gap-2">
+        <div className="grid grid-cols-2 gap-3">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="session-start-time-input"
+              className="font-sans text-xs font-medium text-text-muted"
+            >
+              Початок *
+            </label>
+            <Input
+              id="session-start-time-input"
+              type="time"
+              mono
+              required
+              value={startTime}
+              onChange={(e) => handleStartTimeChange(e.target.value)}
+            />
+          </div>
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="session-end-time-input"
+              className="font-sans text-xs font-medium text-text-muted"
+            >
+              Завершення *
+            </label>
+            <Input
+              id="session-end-time-input"
+              type="time"
+              mono
+              required
+              value={endTime}
+              onChange={(e) => handleEndTimeChange(e.target.value)}
+            />
+          </div>
+        </div>
+
+        <div className="flex flex-col gap-1.5">
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="flex flex-col gap-1">
               <label
-                htmlFor="session-date-input"
+                htmlFor="session-duration-input"
                 className="font-sans text-xs font-medium text-text-muted"
               >
-                Дата *
+                Хв / роботу *
               </label>
               <Input
-                id="session-date-input"
-                type="date"
+                id="session-duration-input"
+                type="number"
                 mono
+                min={1}
+                max={120}
                 required
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
+                value={avgDurationMin}
+                onChange={(e) => handleAvgDurationChange(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1">
               <label
-                htmlFor="session-start-time-input"
+                htmlFor="session-max-tickets-input"
                 className="font-sans text-xs font-medium text-text-muted"
               >
-                Початок *
+                Місць *
               </label>
               <Input
-                id="session-start-time-input"
-                type="time"
+                id="session-max-tickets-input"
+                type="number"
                 mono
+                min={isEdit && session ? Math.max(1, session.occupied_tickets_count) : 1}
+                max={300}
                 required
-                value={startTime}
-                onChange={(e) => setStartTime(e.target.value)}
+                value={maxTickets}
+                onChange={(e) => handleMaxTicketsChange(e.target.value)}
               />
             </div>
             <div className="flex flex-col gap-1">
               <label
-                htmlFor="session-end-time-input"
+                htmlFor="session-per-student-input"
                 className="font-sans text-xs font-medium text-text-muted"
               >
-                Завершення *
+                Макс. / студента *
               </label>
               <Input
-                id="session-end-time-input"
-                type="time"
+                id="session-per-student-input"
+                type="number"
                 mono
+                min={1}
+                max={10}
                 required
-                value={endTime}
-                onChange={(e) => setEndTime(e.target.value)}
+                value={maxTicketsPerStudent}
+                onChange={(e) => setMaxTicketsPerStudent(e.target.value)}
               />
             </div>
           </div>
 
-          <div className="flex flex-col gap-1.5">
-            <div className="flex items-center justify-between gap-2">
-              <span className="font-sans text-[11px] font-medium text-text-dim">Пари KSE</span>
-              {activePair === null && (
-                <span className="font-mono text-[10px] text-text-dim">Свій час</span>
-              )}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {KSE_PAIR_PRESETS.map((preset) => {
-                const isActive = activePair === preset.pair;
-                return (
-                  <button
-                    key={preset.pair}
-                    type="button"
-                    aria-pressed={isActive}
-                    onClick={() => {
-                      setStartTime(preset.start);
-                      setEndTime(preset.end);
-                    }}
-                    className={cn(
-                      'inline-flex cursor-pointer items-center rounded-[6px] border px-2 py-1 font-mono text-[10.5px] font-medium tabular-nums transition-colors',
-                      isActive
-                        ? 'border-accent-border bg-accent-soft text-accent'
-                        : 'border-border-glass bg-bg-surface text-text-muted hover:border-border-glass-hover hover:text-text-main',
-                    )}
-                  >
-                    {preset.pair} · {preset.start}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="session-duration-input"
-              className="font-sans text-xs font-medium text-text-muted"
-            >
-              Час на роботу (хв) *
-            </label>
-            <Input
-              id="session-duration-input"
-              type="number"
-              mono
-              min={1}
-              max={120}
-              required
-              value={avgDurationMin}
-              onChange={(e) => setAvgDurationMin(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="session-max-tickets-input"
-              className="font-sans text-xs font-medium text-text-muted"
-            >
-              Кількість місць *
-            </label>
-            <Input
-              id="session-max-tickets-input"
-              type="number"
-              mono
-              min={isEdit && session ? Math.max(1, session.occupied_tickets_count) : 1}
-              max={300}
-              required
-              value={maxTickets}
-              onChange={(e) => setMaxTickets(e.target.value)}
-            />
-          </div>
-          <div className="flex flex-col gap-1">
-            <label
-              htmlFor="session-per-student-input"
-              className="font-sans text-xs font-medium text-text-muted"
-            >
-              Макс. робіт / студента *
-            </label>
-            <Input
-              id="session-per-student-input"
-              type="number"
-              mono
-              min={1}
-              max={10}
-              required
-              value={maxTicketsPerStudent}
-              onChange={(e) => setMaxTicketsPerStudent(e.target.value)}
-            />
-          </div>
-        </div>
-
-        {windowHint && (
-          <div className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-border-subtle bg-bg-surface px-3 py-1.5 font-mono text-[11px] text-text-dim tabular-nums">
-            <span>Вікно: {windowHint.totalMin} хв</span>
-            {windowHint.suggested !== null && windowHint.suggested > 0 && (
+          {showTicketMismatch && ticketCalc && (
+            <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-text-dim tabular-nums">
+              <span>
+                Вікно {ticketCalc.windowMin} хв · рекомендовано {ticketCalc.recommended} місць
+              </span>
               <button
                 type="button"
-                onClick={() => setMaxTickets(String(windowHint.suggested))}
-                className="cursor-pointer border-0 bg-transparent p-0 text-text-muted transition-colors hover:text-accent"
+                onClick={() => {
+                  maxTicketsManualRef.current = false;
+                  setMaxTickets(String(ticketCalc.recommended));
+                }}
+                className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] font-medium text-accent transition-opacity hover:opacity-80"
               >
-                Підставити ~{windowHint.suggested} місць
+                Вирівняти
               </button>
-            )}
-          </div>
-        )}
+            </div>
+          )}
+        </div>
 
-        <div className="flex flex-col gap-1">
-          <label
-            htmlFor="session-location-input"
-            className="font-sans text-xs font-medium text-text-muted"
-          >
-            Аудиторія або посилання
-          </label>
-          <Input
-            id="session-location-input"
-            maxLength={300}
-            placeholder="Zoom / Google Meet URL або ауд. 305"
-            value={locationOrLink}
-            onChange={(e) => setLocationOrLink(e.target.value)}
-          />
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="session-location-input"
+              className="font-sans text-xs font-medium text-text-muted"
+            >
+              Аудиторія / посилання
+            </label>
+            <Input
+              id="session-location-input"
+              maxLength={300}
+              placeholder="Zoom / Google Meet URL або ауд. 305"
+              value={locationOrLink}
+              onChange={(e) => setLocationOrLink(e.target.value)}
+            />
+          </div>
+
+          <div className="flex flex-col gap-1">
+            <label
+              htmlFor="session-title-input"
+              className="font-sans text-xs font-medium text-text-muted"
+            >
+              Назва
+            </label>
+            <Input
+              id="session-title-input"
+              maxLength={160}
+              placeholder={titlePlaceholder}
+              value={title}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </div>
         </div>
 
         <div className="flex flex-col gap-1">
@@ -634,7 +695,7 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
             htmlFor="session-desc-input"
             className="font-sans text-xs font-medium text-text-muted"
           >
-            Коментар / правила
+            Коментар
           </label>
           <textarea
             id="session-desc-input"

@@ -2,6 +2,7 @@ import { AlertTriangle, ArrowUpRight, BookOpen, Loader2, LogOut, Users } from 'l
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type AuthMe, LoginCard, type UserRole, useAuth } from '@/features/auth';
+import { StudentDefenseSummary } from '@/features/defenses';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -40,7 +41,6 @@ interface CoverTheme {
   blob1: string;
   blob2: string;
   blob3: string;
-  accent: string;
 }
 
 // Curated, restrained aurora palettes (work smoothly in both dark obsidian & warm light themes)
@@ -49,37 +49,31 @@ const CURATED_COVERS: readonly CoverTheme[] = [
     blob1: 'rgba(255, 101, 0, 0.34)',
     blob2: 'rgba(234, 179, 8, 0.24)',
     blob3: 'rgba(249, 115, 22, 0.16)',
-    accent: '#ff8a3d',
   },
   {
     blob1: 'rgba(16, 185, 129, 0.32)',
     blob2: 'rgba(56, 189, 248, 0.24)',
     blob3: 'rgba(20, 184, 166, 0.18)',
-    accent: '#34d399',
   },
   {
-    blob1: 'rgba(59, 130, 246, 0.3)',
-    blob2: 'rgba(99, 102, 241, 0.24)',
+    blob1: 'rgba(59, 130, 246, 0.28)',
+    blob2: 'rgba(148, 163, 184, 0.22)',
     blob3: 'rgba(14, 165, 233, 0.18)',
-    accent: '#60a5fa',
   },
   {
     blob1: 'rgba(244, 114, 182, 0.26)',
     blob2: 'rgba(251, 146, 60, 0.26)',
     blob3: 'rgba(234, 179, 8, 0.16)',
-    accent: '#fb923c',
   },
   {
     blob1: 'rgba(20, 184, 166, 0.3)',
     blob2: 'rgba(234, 179, 8, 0.22)',
     blob3: 'rgba(16, 185, 129, 0.16)',
-    accent: '#2dd4bf',
   },
   {
     blob1: 'rgba(148, 163, 184, 0.28)',
     blob2: 'rgba(255, 101, 0, 0.24)',
     blob3: 'rgba(100, 116, 139, 0.2)',
-    accent: '#f59e0b',
   },
 ];
 
@@ -182,6 +176,9 @@ export function ProfilePage() {
 
   const userHandle = user.email.split('@')[0] || 'user';
   const cover = getUserCover(user.email || user.id);
+  const teacherNamesList = (user.group?.teachers ?? [])
+    .map((teacher) => teacher.full_name.trim())
+    .filter(Boolean);
 
   return (
     <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(380px,460px)_minmax(0,1fr)]">
@@ -189,7 +186,7 @@ export function ProfilePage() {
       <GlassPanel
         padding="none"
         radius="lg"
-        className="flex flex-col overflow-hidden rounded-[14px] border-border-glass"
+        className="flex flex-col overflow-hidden rounded-[12px] border-border-glass"
       >
         {/* Unique deterministic smooth mesh-gradient cover per user */}
         <div
@@ -209,7 +206,7 @@ export function ProfilePage() {
 
         <div className="flex flex-1 flex-col gap-4 px-5 pb-5">
           <div className="relative z-10 flex items-end justify-between gap-3 -mt-10">
-            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[14px] border-4 border-bg-panel-solid bg-bg-panel-solid font-mono text-2xl font-bold tracking-tight text-text-main ring-1 ring-border-glass-hover">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center rounded-[12px] border-4 border-bg-panel-solid bg-bg-panel-solid font-mono text-2xl font-bold tracking-tight text-text-main ring-1 ring-border-glass-hover">
               {getInitials(user)}
             </div>
 
@@ -294,40 +291,36 @@ export function ProfilePage() {
             radius="lg"
             className="flex flex-1 flex-col gap-3 rounded-[12px]"
           >
-            <div className="flex min-w-0 flex-col gap-1">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex min-w-0 flex-wrap items-center gap-2">
-                  <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
-                    <Users size={13} strokeWidth={1.75} className="shrink-0" />
-                    <span className="truncate">Моя група · {user.group.name}</span>
-                  </span>
-                  {user.group.content_slug && (
-                    <Badge variant="default" className="shrink-0 px-1.5 py-0.5 text-[10px]">
-                      {user.group.content_slug.toUpperCase()}
-                    </Badge>
-                  )}
-                </div>
-                {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
-              </div>
-              {user.group.stream_name && (
-                <span className="truncate font-sans text-xs text-text-muted">
-                  {user.group.stream_name}
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
+                  <Users size={13} strokeWidth={1.75} className="shrink-0" />
+                  <span className="truncate">Моя група · {user.group.name}</span>
                 </span>
-              )}
+                {user.group.stream_name && (
+                  <Badge
+                    variant="default"
+                    className="max-w-full whitespace-normal break-words px-1.5 py-0.5 text-[10px]"
+                  >
+                    {user.group.stream_name}
+                  </Badge>
+                )}
+              </div>
+              {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
             </div>
 
-            {user.group.teachers.length > 0 ? (
+            {teacherNamesList.length > 0 ? (
               <p className="m-0 font-sans text-sm leading-relaxed text-text-muted">
-                {user.group.teachers.length === 1 ? 'Викладач' : 'Викладачі'}:{' '}
-                <span className="font-medium text-text-main">
-                  {user.group.teachers.map((teacher) => teacher.full_name).join(', ')}
-                </span>
+                {teacherNamesList.length === 1 ? 'Викладач' : 'Викладачі'}:{' '}
+                <span className="font-medium text-text-main">{teacherNamesList.join(', ')}</span>
               </p>
             ) : (
               <p className="m-0 font-sans text-xs text-text-muted">
                 Викладачів для цієї групи ще не призначено.
               </p>
             )}
+
+            <StudentDefenseSummary streamId={user.group.stream_id} />
 
             <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
               <Link
@@ -369,7 +362,7 @@ export function ProfilePage() {
               Режим слухача
             </span>
             <p className="m-0 font-sans text-sm leading-relaxed text-text-muted">
-              Тебе ще не прив&apos;язано до активної групи потоку. Усі матеріали курсів доступні
+              Тебе ще не прив&apos;язано до активної групи курсу. Усі матеріали курсів доступні
               вільно; якщо проходиш курс цього семестру — звернись до викладача.
             </p>
           </GlassPanel>
@@ -399,14 +392,14 @@ export function ProfilePage() {
                         <span className="truncate font-mono text-sm font-semibold text-text-main group-hover:text-accent">
                           {grp.name}
                         </span>
-                        {grp.content_slug && (
-                          <span className="shrink-0 rounded-[5px] border border-border-subtle bg-bg-panel-solid px-1.5 py-0.5 font-mono text-[10px] text-text-dim">
-                            {grp.content_slug.toUpperCase()}
+                        {grp.stream_name && (
+                          <span className="shrink-0 max-w-[140px] truncate rounded-[5px] border border-border-subtle bg-bg-panel-solid px-1.5 py-0.5 font-mono text-[10px] text-text-dim">
+                            {grp.stream_name}
                           </span>
                         )}
                       </div>
                       <span className="truncate font-sans text-xs text-text-muted">
-                        {grp.stream_name}
+                        Склад групи
                       </span>
                     </div>
                     <ArrowUpRight

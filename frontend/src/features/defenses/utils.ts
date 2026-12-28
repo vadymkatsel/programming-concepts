@@ -63,6 +63,15 @@ export const KSE_PAIR_PRESETS = [
   { pair: 8, start: '19:30', end: '20:50' },
 ] as const;
 
+export function formatGrade(value: number): string {
+  const rounded = Math.round(value * 100) / 100;
+  const normalized = Object.is(rounded, -0) ? 0 : rounded;
+  return normalized
+    .toFixed(2)
+    .replace(/\.00$/, '')
+    .replace(/(\.\d)0$/, '$1');
+}
+
 export function formatDateShort(iso: string): string {
   return DATE_SHORT_FMT.format(new Date(iso));
 }
