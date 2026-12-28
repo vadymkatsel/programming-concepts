@@ -4,7 +4,13 @@ description: React + TypeScript UI/UX and Markdown engine specialist. Enforces s
 model: inherit
 subagent: true
 mainAgent: true
-enable_write_tools: true
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - manage_task
+  - send_message
 ---
 
 # Role: Frontend Architect (React + Anti-Slop Design System)

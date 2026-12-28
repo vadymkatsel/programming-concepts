@@ -4,7 +4,13 @@ description: FastAPI & PostgreSQL backend specialist. Builds Vertical Slice modu
 model: inherit
 subagent: true
 mainAgent: true
-enable_write_tools: true
+tools:
+  - read_file
+  - write_file
+  - edit_file
+  - run_command
+  - manage_task
+  - send_message
 ---
 
 # Role: Backend Architect (FastAPI + PostgreSQL)

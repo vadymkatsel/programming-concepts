@@ -4,7 +4,9 @@ description: Independent read-only code, security, SQL concurrency, and UI anti-
 model: inherit
 subagent: true
 mainAgent: true
-enable_write_tools: false
+tools:
+  - read_file
+  - send_message
 ---
 
 # Role: Code & Design Critic (Read-Only)
