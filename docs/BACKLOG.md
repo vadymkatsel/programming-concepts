@@ -16,7 +16,7 @@
 
 ### Wave 2b — Pre-MVP Quick Wins (до релізу MVP)
 - [x] **[Агент] `CONTENT-01` Автододавання курсів (Quarto-style `content/courses.yaml`):** build-time генератор `manifest.generated.ts` замість ручного `manifest.ts`, автопідхоплення невписаних `.md` як прихованих чернеток, без хардкоду `'be' | 'ebd' | 'math'`.
-- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (перевикористовує `content/courses.yaml`, 0 запитів до API, фільтрація за видимими модулями).
+- [x] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time `search-index.json` (`.gitignore`, 912 записів, `154.1 KB` gzip) + лінивий `MiniSearch` (0 запитів до API, `extractField`, ре-ранкінг, групування по модулях до 2 підрозділів, `Ctrl+Л`, збереження `*args`/`**kwargs`).
 - [ ] **[Агент] `P1-06` Картка оцінок і прогресу робіт студента:** перелік `stream_assignments` із `my_status` та `my_grade` на `/defenses` (бекенд уже готовий — 0 міграцій і 0 нових ендпоінтів).
 - [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
 - [ ] **[Агент] `P1-01` *(Beta / Lite)* Просте керування видимістю та порядком модулів:** слайс `modules/courses/` (`GET /courses/{slug}/modules`, `PATCH /courses/{slug}/modules/reorder`), лише `is_visible` і порядок/swap у `course_modules` (без перейменування розділів/модулів і без GitHub API; див. `ARCHITECTURE.md` §7.4 п. 5).

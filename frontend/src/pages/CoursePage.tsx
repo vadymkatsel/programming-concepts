@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, EyeOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
@@ -19,7 +19,7 @@ export function CoursePage() {
   const { slug = '', '*': wildcardSlug = '' } = useParams();
   const location = useLocation();
   const { user, loading: authLoading } = useAuth();
-  const { projectOpen, setProjectOpen, tocOpen, setTocOpen } = useCourseDrawer();
+  const { projectOpen, tocOpen } = useCourseDrawer();
 
   const normalizedModuleSlug =
     wildcardSlug.replace(/^\/+|\/+$/g, '').replace(/\.(md|qmd)$/i, '') || 'index';
@@ -178,39 +178,15 @@ export function CoursePage() {
 
       {/* Island 2: Center Reader */}
       <div className={styles.readerIsland} data-panels={panelsState}>
-        {/* Editor Breadcrumb Bar (Micro-nuance #3: reopen buttons ONLY when panel is collapsed) */}
+        {/* Editor Breadcrumb Bar */}
         <div className={styles.editorBar} data-print-hide="true">
           <div className={styles.editorBarLeft}>
-            {!projectOpen && (
-              <button
-                type="button"
-                onClick={() => setProjectOpen(true)}
-                className={`${styles.reopenBtn} ${styles.reopenProject}`}
-                aria-label="Показати модулі курсу"
-              >
-                <ChevronRight size={13} strokeWidth={2} />
-                <span>Модулі</span>
-              </button>
-            )}
-
             <nav aria-label="Назва файлу модуля" className={styles.breadcrumb}>
               <span className={styles.breadcrumbCurrent}>
                 {breadcrumbSegments[breadcrumbSegments.length - 1]}.md
               </span>
             </nav>
           </div>
-
-          {!tocOpen && hasHeadings && (
-            <button
-              type="button"
-              onClick={() => setTocOpen(true)}
-              className={`${styles.reopenBtn} ${styles.reopenToc}`}
-              aria-label="Показати зміст сторінки"
-            >
-              <ChevronLeft size={13} strokeWidth={2} />
-              <span>Зміст</span>
-            </button>
-          )}
         </div>
 
         <article

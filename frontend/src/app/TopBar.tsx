@@ -2,6 +2,7 @@ import { LogIn, Menu, Moon, Search, Sun } from 'lucide-react';
 import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { type AuthMe, LoginModal, useAuth } from '@/features/auth';
+import { SearchModal } from '@/features/search';
 import { cn } from '@/shared/lib/cn';
 import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
@@ -38,12 +39,19 @@ function getProfileRoleHint(user: AuthMe): string {
   return 'Слухач';
 }
 
+function isMacPlatform(): boolean {
+  if (typeof navigator === 'undefined') return false;
+  return /mac|iphone|ipad|ipod/i.test(navigator.platform || navigator.userAgent);
+}
+
 export function TopBar() {
   const { theme, toggleTheme } = useTheme();
   const { openDrawer } = useCourseDrawer();
   const { session, user } = useAuth();
   const location = useLocation();
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const shortcutLabel = isMacPlatform() ? '⌘K' : 'Ctrl+K';
 
   const isHomeRoute = location.pathname === '/' || location.pathname === '';
   const isCourseRoute = location.pathname.startsWith('/courses/');
@@ -105,17 +113,28 @@ export function TopBar() {
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
-          disabled
-          aria-label="Пошук по курсах (буде доступний у P1)"
-          title="Повнотекстовий пошук буде доступний у P1"
-          className="hidden h-8.5 cursor-not-allowed items-center gap-2.5 rounded-[6px] border border-border-glass bg-bg-surface px-3 text-text-dim opacity-75 sm:inline-flex"
+          onClick={() => setSearchOpen(true)}
+          aria-label={`Пошук по курсах (${shortcutLabel})`}
+          title={`Пошук по курсах (${shortcutLabel})`}
+          className="hidden h-8.5 cursor-pointer items-center gap-2.5 rounded-[6px] border border-border-glass bg-bg-surface px-3 text-text-dim transition-colors hover:border-border-glass-hover hover:bg-bg-surface-hover hover:text-text-main sm:inline-flex"
         >
           <Search size={13} strokeWidth={1.75} />
           <span className="pr-3 font-sans text-xs text-text-muted">Шукати...</span>
           <kbd className="rounded-[4px] border border-border-glass bg-bg-panel-solid px-1.5 py-0.5 font-mono text-[10px] leading-none text-text-dim">
-            Ctrl+K
+            {shortcutLabel}
           </kbd>
         </button>
+
+        <Button
+          variant="secondary"
+          size="icon"
+          onClick={() => setSearchOpen(true)}
+          aria-label="Пошук по курсах"
+          title="Пошук по курсах"
+          className="h-8.5 w-8.5 sm:hidden"
+        >
+          <Search size={15} strokeWidth={1.75} />
+        </Button>
 
         <Button
           variant="secondary"
@@ -175,6 +194,7 @@ export function TopBar() {
         )}
       </div>
 
+      <SearchModal open={searchOpen} onOpenChange={setSearchOpen} />
       <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </header>
   );

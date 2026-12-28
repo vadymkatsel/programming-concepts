@@ -12,6 +12,7 @@ e2e/node_modules/
 e2e/logs/
 frontend/dist/
 frontend/.vite/
+frontend/public/search-index.json
 *.tsbuildinfo
 npm-debug.log*
 pnpm-debug.log*

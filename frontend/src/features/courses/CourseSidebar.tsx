@@ -1,5 +1,5 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { Check, ChevronDown, ChevronLeft, ChevronRight, PanelLeftOpen, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -192,7 +192,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
   }, [switcherOpen]);
 
   const renderPanelContent = (isMobileDrawer: boolean) => (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       {/* PyCharm Project Island Header with custom rounded Course Switcher & single collapse btn */}
       <div className="flex h-12 shrink-0 items-center justify-between gap-2 border-b border-border-glass px-3">
         <div ref={switcherRef} className="relative min-w-0 flex-1">
@@ -201,17 +201,18 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
             aria-label="Перемкнути курс"
             aria-haspopup="listbox"
             aria-expanded={switcherOpen}
+            title={`${course.code} — ${course.title}`}
             onClick={() => setSwitcherOpen((prev) => !prev)}
-            className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-border-glass bg-bg-surface px-2.5 font-mono text-[11.5px] font-semibold tracking-tight text-text-main outline-none transition-colors duration-150 hover:border-border-glass-hover hover:bg-bg-surface-hover focus-visible:border-accent"
+            className="flex h-8 w-full cursor-pointer items-center justify-between gap-2 rounded-[8px] border border-border-glass bg-bg-surface px-2.5 text-text-main outline-none transition-colors duration-150 hover:border-border-glass-hover hover:bg-bg-surface-hover focus-visible:border-accent"
           >
-            <span className="flex min-w-0 items-center gap-2">
+            <span className="flex min-w-0 items-center gap-1.5">
               <span
                 aria-hidden="true"
                 className="h-2 w-2 shrink-0 rounded-full"
                 style={{ backgroundColor: COURSE_DOT_COLOR[course.theme] }}
               />
-              <span className="truncate">
-                {course.code} — {course.title}
+              <span className="truncate font-sans text-[12.5px] font-semibold text-text-main">
+                {course.title}
               </span>
             </span>
             <ChevronDown
@@ -228,7 +229,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
             <div
               role="listbox"
               aria-label="Доступні курси"
-              className="absolute top-[calc(100%+6px)] left-0 z-50 w-full overflow-hidden rounded-[10px] border border-border-glass-hover bg-bg-panel-solid p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+              className="absolute top-[calc(100%+6px)] left-0 z-50 w-max min-w-full max-w-[320px] overflow-hidden rounded-[10px] border border-border-glass-hover bg-bg-panel-solid p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
             >
               {coursesManifest.map((item) => {
                 const isSelected = item.slug === course.slug;
@@ -244,7 +245,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
                       if (isMobileDrawer) closeDrawer();
                     }}
                     className={cn(
-                      'flex w-full cursor-pointer items-center justify-between gap-2 rounded-[7px] px-2.5 py-2 text-left font-mono text-[11.5px] transition-colors duration-150',
+                      'flex w-full cursor-pointer items-center justify-between gap-3 rounded-[7px] px-2.5 py-2 text-left transition-colors duration-150',
                       isSelected
                         ? 'bg-accent-soft font-semibold text-accent'
                         : 'text-text-main hover:bg-bg-surface-hover',
@@ -256,8 +257,16 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
                         className="h-2 w-2 shrink-0 rounded-full"
                         style={{ backgroundColor: COURSE_DOT_COLOR[item.theme] }}
                       />
-                      <span className="truncate">
-                        {item.code} — {item.title}
+                      <span
+                        className={cn(
+                          'shrink-0 font-mono text-[10.5px] font-bold',
+                          isSelected ? 'text-accent' : 'text-text-dim',
+                        )}
+                      >
+                        {item.code}
+                      </span>
+                      <span className="whitespace-nowrap font-sans text-[12.5px] font-semibold">
+                        {item.title}
                       </span>
                     </span>
                     {isSelected && <Check size={13} strokeWidth={2.2} className="shrink-0" />}
@@ -301,7 +310,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
       {/* Course Sections Tree */}
       <nav
         aria-label="Програма курсу"
-        className="flex flex-1 flex-col gap-1 overflow-y-auto px-2.5 py-2 pb-5"
+        className="flex flex-1 flex-col gap-1 overflow-y-auto rounded-b-[12px] px-2.5 py-2 pb-5"
       >
         {visibleSections.map((section, idx) => (
           <CourseSectionNode
@@ -318,11 +327,21 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
 
   return (
     <>
-      {/* Desktop Sticky Project Island (w-[255px]) */}
-      {projectOpen && (
-        <aside className="sticky top-[96px] hidden h-[calc(100vh-116px)] w-[255px] shrink-0 overflow-hidden rounded-[12px] border border-border-glass bg-bg-panel backdrop-blur-[14px] min-[861px]:flex min-[861px]:flex-col">
+      {/* Desktop Sticky Project Island (w-[255px]) or collapsed sticky reopen tab */}
+      {projectOpen ? (
+        <aside className="sticky top-[96px] z-20 hidden h-[calc(100vh-116px)] w-[255px] shrink-0 rounded-[12px] border border-border-glass bg-bg-panel backdrop-blur-[14px] min-[861px]:flex min-[861px]:flex-col">
           {renderPanelContent(false)}
         </aside>
+      ) : (
+        <button
+          type="button"
+          onClick={() => setProjectOpen(true)}
+          aria-label="Показати модулі курсу"
+          title="Показати модулі"
+          className="sticky top-[96px] hidden h-12 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-border-glass bg-bg-panel text-text-muted backdrop-blur-[14px] transition-colors hover:border-accent-border hover:bg-accent-soft hover:text-accent min-[861px]:flex"
+        >
+          <PanelLeftOpen size={16} strokeWidth={1.85} />
+        </button>
       )}
 
       {/* Mobile Slide-Over Drawer (<= 860px) */}

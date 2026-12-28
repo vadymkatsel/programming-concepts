@@ -1,5 +1,5 @@
+import { ChevronDown, ChevronRight, FileDown, PanelRightOpen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, ChevronRight, FileDown } from 'lucide-react';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 import type { TocHeading } from '@/shared/markdown';
 import styles from './CourseToc.module.css';
@@ -63,8 +63,7 @@ export function CourseToc({ headings }: CourseTocProps) {
       if (elements.length === 0) return;
 
       const nearBottom =
-        window.innerHeight + window.scrollY >=
-        document.documentElement.scrollHeight - 24;
+        window.innerHeight + window.scrollY >= document.documentElement.scrollHeight - 24;
       if (nearBottom) {
         setActiveId(elements[elements.length - 1].id);
         return;
@@ -124,8 +123,22 @@ export function CourseToc({ headings }: CourseTocProps) {
     }
   }, [activeId]);
 
-  if (!tocOpen || headings.length === 0) {
+  if (headings.length === 0) {
     return null;
+  }
+
+  if (!tocOpen) {
+    return (
+      <button
+        type="button"
+        onClick={() => setTocOpen(true)}
+        aria-label="Показати зміст сторінки"
+        title="Показати зміст"
+        className="sticky top-[96px] hidden h-12 w-9 shrink-0 cursor-pointer items-center justify-center rounded-[12px] border border-border-glass bg-bg-panel text-text-muted backdrop-blur-[14px] transition-colors hover:border-accent-border hover:bg-accent-soft hover:text-accent min-[1101px]:flex"
+      >
+        <PanelRightOpen size={16} strokeWidth={1.85} />
+      </button>
+    );
   }
 
   const handleHeadingClick = (id: string) => {
@@ -135,8 +148,7 @@ export function CourseToc({ headings }: CourseTocProps) {
     clickLockUntilRef.current = Date.now() + 650;
     setActiveId(id);
 
-    const targetY =
-      target.getBoundingClientRect().top + window.scrollY - SCROLL_OFFSET_PX;
+    const targetY = target.getBoundingClientRect().top + window.scrollY - SCROLL_OFFSET_PX;
     window.scrollTo({
       top: Math.max(0, targetY),
       behavior: 'smooth',
