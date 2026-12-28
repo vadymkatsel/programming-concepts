@@ -360,6 +360,29 @@ async def upsert_group_student(
             student_only=True,
         )
 
+        existing_group_id = (
+            existing_profile["group_id"]
+            if existing_profile is not None and existing_profile["group_id"] is not None
+            else (existing_preassigned["group_id"] if existing_preassigned is not None else None)
+        )
+        if existing_group_id is not None and existing_group_id != group_id:
+            if not body.confirm_reassign:
+                current_group = await groups_repo.get_group_brief(conn, existing_group_id)
+                raise conflict(
+                    "Student is already assigned to another group; "
+                    "confirm reassignment to move them.",
+                    details={
+                        "reason": "ALREADY_IN_GROUP",
+                        "current_group_id": str(existing_group_id),
+                        "current_group_name": (
+                            str(current_group["name"]) if current_group else ""
+                        ),
+                        "current_stream_code": (
+                            str(current_group["stream_code"]) if current_group else ""
+                        ),
+                    },
+                )
+
         profile_id: UUID | None = None
         resulting_name = body.full_name
         status: GroupStudentStatus = "preassigned"

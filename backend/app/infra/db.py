@@ -28,11 +28,20 @@ def create_db_pool(settings: Settings) -> AsyncConnectionPool[Any] | None:
         min_size=settings.db_pool_min_size,
         max_size=settings.db_pool_max_size,
         open=False,
+        # Validate liveness before lending a pooled connection so stale Supavisor/NAT
+        # sockets are discarded transparently instead of failing the user's request.
+        check=AsyncConnectionPool.check_connection,
+        max_idle=60,
+        max_lifetime=300,
         kwargs={
             # Required for Supabase PgBouncer Transaction Mode (port 6543):
             # disables server-side prepared statements across pooled connections.
             "prepare_threshold": None,
             "row_factory": dict_row,
+            "keepalives": 1,
+            "keepalives_idle": 30,
+            "keepalives_interval": 10,
+            "keepalives_count": 5,
         },
     )
 

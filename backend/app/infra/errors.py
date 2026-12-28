@@ -185,3 +185,31 @@ async def validation_error_handler(
         details={"errors": exc.errors()},
     )
     return JSONResponse(status_code=error.status_code, content=error.to_payload())
+
+
+async def unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    """Return a standardized 500 JSON envelope with safe CORS headers on unhandled errors."""
+    logger.exception(
+        "Unhandled error on %s %s",
+        request.method,
+        request.url.path,
+        exc_info=exc,
+    )
+    error = AppError(
+        code=ErrorCode.INTERNAL_SERVER_ERROR,
+        message="Internal server error.",
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+    )
+    headers: dict[str, str] = {}
+    origin = request.headers.get("origin")
+    settings = getattr(request.app.state, "settings", None)
+    allowed_origins: list[str] = getattr(settings, "cors_origins_list", [])
+    if origin and origin in allowed_origins:
+        headers["Access-Control-Allow-Origin"] = origin
+        headers["Access-Control-Allow-Credentials"] = "true"
+        headers["Vary"] = "Origin"
+    return JSONResponse(
+        status_code=error.status_code,
+        content=error.to_payload(),
+        headers=headers,
+    )

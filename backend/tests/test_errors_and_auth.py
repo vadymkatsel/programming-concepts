@@ -171,3 +171,53 @@ def test_require_roles_enforces_rbac() -> None:
         allowed = client.get("/api/v1/_test/teacher-only")
         assert allowed.status_code == 200
         assert allowed.json() == {"role": "teacher"}
+
+
+def test_create_db_pool_hardening_options() -> None:
+    """Pool enables liveness checks, short idle rotation, and TCP keepalives."""
+    from psycopg_pool import AsyncConnectionPool
+
+    from app.infra.db import create_db_pool
+
+    settings = Settings(
+        _env_file=None,
+        app_env="test",
+        database_url="postgresql://user:pass@localhost:6543/db",
+    )
+    pool = create_db_pool(settings)
+    assert pool is not None
+    assert pool._check is AsyncConnectionPool.check_connection
+    assert pool.max_idle == 60
+    assert pool.max_lifetime == 300
+    assert pool.kwargs["prepare_threshold"] is None
+    assert pool.kwargs["keepalives"] == 1
+    assert pool.kwargs["keepalives_idle"] == 30
+    assert pool.kwargs["keepalives_interval"] == 10
+    assert pool.kwargs["keepalives_count"] == 5
+
+
+def test_unhandled_500_returns_error_envelope_with_cors_for_allowed_origin() -> None:
+    """Unhandled exceptions emit standardized 500 JSON with CORS only for allowed origins."""
+    app = create_app(settings=_make_settings())
+
+    @app.get("/api/v1/_test/boom")
+    async def boom() -> dict[str, str]:
+        raise RuntimeError("sensitive db traceback details")
+
+    with TestClient(app, raise_server_exceptions=False) as client:
+        allowed_res = client.get(
+            "/api/v1/_test/boom",
+            headers={"Origin": "http://localhost:5173"},
+        )
+        assert allowed_res.status_code == 500
+        assert allowed_res.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
+        assert "sensitive db traceback" not in allowed_res.text
+        assert allowed_res.headers.get("access-control-allow-origin") == "http://localhost:5173"
+        assert allowed_res.headers.get("access-control-allow-credentials") == "true"
+
+        evil_res = client.get(
+            "/api/v1/_test/boom",
+            headers={"Origin": "https://evil.example"},
+        )
+        assert evil_res.status_code == 500
+        assert "access-control-allow-origin" not in evil_res.headers

@@ -278,6 +278,7 @@ class GroupStudentUpsertRequest(BaseModel):
 
     email: str = Field(min_length=3, max_length=254)
     full_name: str = Field(default="", max_length=200)
+    confirm_reassign: bool = False
 
     @field_validator("email")
     @classmethod

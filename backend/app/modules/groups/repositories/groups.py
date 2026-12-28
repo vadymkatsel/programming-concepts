@@ -22,6 +22,22 @@ async def get_group_stream_id(
     return row["stream_id"] if row is not None else None
 
 
+async def get_group_brief(
+    conn: AsyncConnection[dict[str, Any]],
+    group_id: UUID,
+) -> dict[str, Any] | None:
+    """Return id, name, and stream_code for a group (used in reassignment conflicts)."""
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "SELECT g.id, g.name, s.code AS stream_code "
+            "FROM public.groups AS g "
+            "JOIN public.streams AS s ON s.id = g.stream_id "
+            "WHERE g.id = %s",
+            (group_id,),
+        )
+        return await cur.fetchone()
+
+
 async def _load_teachers_for_groups(
     conn: AsyncConnection[dict[str, Any]],
     group_ids: list[UUID],

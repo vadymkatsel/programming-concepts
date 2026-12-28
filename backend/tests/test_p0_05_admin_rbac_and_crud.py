@@ -832,3 +832,64 @@ def test_superadmin_user_roles_self_demote_and_allowed_emails_crud() -> None:
     with TestClient(app) as client:
         missing = client.delete("/api/v1/allowed-emails?email=nope@gmail.com")
     assert missing.status_code == 404
+
+
+def test_upsert_group_student_requires_confirm_reassign() -> None:
+    """Reassigning a student already in another group returns 409 until confirm_reassign=true."""
+    app = create_app(settings=_make_settings())
+    admin = _make_user("superadmin")
+    src_group_id = uuid4()
+    dst_group_id = uuid4()
+    profile_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: admin
+
+    profile_row = {
+        "id": profile_id,
+        "email": "move.me@kse.org.ua",
+        "full_name": "Move Me",
+        "role": "student",
+        "group_id": src_group_id,
+    }
+
+    # 1. Without confirm_reassign -> 409 ALREADY_IN_GROUP with current group metadata
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            {"stream_id": uuid4()},  # get_group_stream_id(dst)
+            profile_row,  # get_profile_by_email
+            None,  # get_preassigned_student_by_email
+            {"id": src_group_id, "name": "BE-1", "stream_code": "BE-2026F"},  # get_group_brief
+        ]
+    )
+    with TestClient(app) as client:
+        res_block = client.post(
+            f"/api/v1/groups/{dst_group_id}/students",
+            json={"email": "move.me@kse.org.ua", "full_name": "Move Me"},
+        )
+    assert res_block.status_code == 409
+    details = res_block.json()["error"]["details"]
+    assert details["reason"] == "ALREADY_IN_GROUP"
+    assert details["current_group_name"] == "BE-1"
+    assert details["current_stream_code"] == "BE-2026F"
+
+    # 2. With confirm_reassign=True -> 200 and moves profile to dst_group_id
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            {"stream_id": uuid4()},  # get_group_stream_id(dst)
+            profile_row,  # get_profile_by_email
+            None,  # get_preassigned_student_by_email
+            {"full_name": "Move Me"},  # assign_profile_to_group
+            None,  # upsert_preassigned_student
+        ]
+    )
+    with TestClient(app) as client:
+        res_ok = client.post(
+            f"/api/v1/groups/{dst_group_id}/students",
+            json={
+                "email": "move.me@kse.org.ua",
+                "full_name": "Move Me",
+                "confirm_reassign": True,
+            },
+        )
+    assert res_ok.status_code == 200
+    assert res_ok.json()["group_id"] == str(dst_group_id)
+    assert res_ok.json()["status"] == "registered"
