@@ -121,6 +121,7 @@ def test_auth_me_student_with_group_and_teachers() -> None:
                 "id": group_id,
                 "name": "BE-1",
                 "stream_id": stream_id,
+                "stream_name": "Бізнес-економіка",
                 "content_slug": "be",
                 "is_archived": False,
             },
@@ -156,6 +157,7 @@ def test_auth_me_student_with_group_and_teachers() -> None:
             "id": str(group_id),
             "name": "BE-1",
             "stream_id": str(stream_id),
+            "stream_name": "Бізнес-економіка",
             "content_slug": "be",
             "is_archived": False,
             "teachers": [
@@ -181,6 +183,7 @@ def test_auth_me_archived_student_graduate() -> None:
                 "id": group_id,
                 "name": "BE-1",
                 "stream_id": stream_id,
+                "stream_name": "Бізнес-економіка",
                 "content_slug": "be",
                 "is_archived": True,
             },
@@ -208,6 +211,7 @@ def test_auth_me_archived_student_graduate() -> None:
     assert body["has_group"] is True
     assert body["has_active_group"] is False
     assert body["group"]["is_archived"] is True
+    assert body["group"]["stream_name"] == "Бізнес-економіка"
 
 
 def test_auth_me_teacher_with_teacher_groups() -> None:
@@ -227,12 +231,14 @@ def test_auth_me_teacher_with_teacher_groups() -> None:
                     "id": group_be1_id,
                     "name": "BE-1",
                     "stream_id": stream_be_id,
+                    "stream_name": "Бізнес-економіка",
                     "content_slug": "be",
                 },
                 {
                     "id": group_math1_id,
                     "name": "Math-1",
                     "stream_id": stream_math_id,
+                    "stream_name": "Математичний аналіз",
                     "content_slug": "math",
                 },
             ],
@@ -272,6 +278,7 @@ def test_auth_me_teacher_with_teacher_groups() -> None:
                 "id": str(group_be1_id),
                 "name": "BE-1",
                 "stream_id": str(stream_be_id),
+                "stream_name": "Бізнес-економіка",
                 "content_slug": "be",
                 "is_archived": False,
                 "teachers": [
@@ -283,6 +290,7 @@ def test_auth_me_teacher_with_teacher_groups() -> None:
                 "id": str(group_math1_id),
                 "name": "Math-1",
                 "stream_id": str(stream_math_id),
+                "stream_name": "Математичний аналіз",
                 "content_slug": "math",
                 "is_archived": False,
                 "teachers": [

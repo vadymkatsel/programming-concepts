@@ -20,6 +20,7 @@ class GroupSummary(BaseModel):
     id: UUID
     name: str
     stream_id: UUID
+    stream_name: str
     content_slug: str | None
     is_archived: bool
     teachers: list[TeacherSummary]

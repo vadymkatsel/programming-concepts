@@ -1074,6 +1074,8 @@ export interface components {
              * Format: uuid
              */
             stream_id: string;
+            /** Stream Name */
+            stream_name: string;
             /** Content Slug */
             content_slug: string | null;
             /** Is Archived */

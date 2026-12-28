@@ -294,19 +294,26 @@ export function ProfilePage() {
             radius="lg"
             className="flex flex-1 flex-col gap-3 rounded-[12px]"
           >
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex min-w-0 flex-wrap items-center gap-2">
-                <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
-                  <Users size={13} strokeWidth={1.75} className="shrink-0" />
-                  <span className="truncate">Моя група · {user.group.name}</span>
-                </span>
-                {user.group.content_slug && (
-                  <Badge variant="default" className="shrink-0 px-1.5 py-0.5 text-[10px]">
-                    {user.group.content_slug.toUpperCase()}
-                  </Badge>
-                )}
+            <div className="flex min-w-0 flex-col gap-1">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 flex-wrap items-center gap-2">
+                  <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
+                    <Users size={13} strokeWidth={1.75} className="shrink-0" />
+                    <span className="truncate">Моя група · {user.group.name}</span>
+                  </span>
+                  {user.group.content_slug && (
+                    <Badge variant="default" className="shrink-0 px-1.5 py-0.5 text-[10px]">
+                      {user.group.content_slug.toUpperCase()}
+                    </Badge>
+                  )}
+                </div>
+                {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
               </div>
-              {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
+              {user.group.stream_name && (
+                <span className="truncate font-sans text-xs text-text-muted">
+                  {user.group.stream_name}
+                </span>
+              )}
             </div>
 
             {user.group.teachers.length > 0 ? (
@@ -398,7 +405,9 @@ export function ProfilePage() {
                           </span>
                         )}
                       </div>
-                      <span className="font-sans text-[11px] text-text-dim">Склад групи</span>
+                      <span className="truncate font-sans text-xs text-text-muted">
+                        {grp.stream_name}
+                      </span>
                     </div>
                     <ArrowUpRight
                       size={15}
