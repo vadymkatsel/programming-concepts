@@ -1,38 +1,43 @@
-import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ChevronLeft, ChevronRight, EyeOff } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
+import { useAuth } from '@/features/auth';
+import styles from '@/features/courses/CourseReader.module.css';
 import { CourseSidebar } from '@/features/courses/CourseSidebar';
 import { CourseToc } from '@/features/courses/CourseToc';
-import styles from '@/features/courses/CourseReader.module.css';
 import {
+  findCourseModule,
   flattenCourseModules,
   getCourseBySlug,
   getModuleLoader,
 } from '@/shared/courses/manifest';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
-import {
-  MarkdownRenderer,
-  type ParsedQuartoDocument,
-  preprocessQuarto,
-} from '@/shared/markdown';
+import { MarkdownRenderer, type ParsedQuartoDocument, preprocessQuarto } from '@/shared/markdown';
 
 export function CoursePage() {
   const { slug = '', '*': wildcardSlug = '' } = useParams();
   const location = useLocation();
+  const { user, loading: authLoading } = useAuth();
   const { projectOpen, setProjectOpen, tocOpen, setTocOpen } = useCourseDrawer();
 
   const normalizedModuleSlug =
     wildcardSlug.replace(/^\/+|\/+$/g, '').replace(/\.(md|qmd)$/i, '') || 'index';
 
   const course = getCourseBySlug(slug);
-  const flatModules = useMemo(
-    () => (course ? flattenCourseModules(course) : []),
-    [course],
+  const moduleMeta = useMemo(
+    () => (course ? findCourseModule(course, normalizedModuleSlug) : undefined),
+    [course, normalizedModuleSlug],
   );
+  const canPreviewHidden = user?.role === 'teacher' || user?.role === 'superadmin';
+  const isHiddenModule = Boolean(moduleMeta && !moduleMeta.visible);
+  const isWaitingForAuth = isHiddenModule && authLoading;
+  const isBlockedHidden = isHiddenModule && !authLoading && !canPreviewHidden;
+
+  const flatModules = useMemo(() => (course ? flattenCourseModules(course) : []), [course]);
 
   const currentIndex = flatModules.findIndex((m) => m.slug === normalizedModuleSlug);
-  const currentModule = currentIndex >= 0 ? flatModules[currentIndex] : undefined;
+  const currentModule = currentIndex >= 0 ? flatModules[currentIndex] : moduleMeta;
   const prevModule = currentIndex > 0 ? flatModules[currentIndex - 1] : undefined;
   const nextModule =
     currentIndex >= 0 && currentIndex < flatModules.length - 1
@@ -40,12 +45,26 @@ export function CoursePage() {
       : undefined;
 
   const [doc, setDoc] = useState<ParsedQuartoDocument | null>(null);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'error'>('loading');
+  const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'hidden' | 'error'>(
+    'loading',
+  );
 
   useEffect(() => {
-    if (!course) {
+    if (!course || !moduleMeta) {
       setDoc(null);
       setStatus('not-found');
+      return;
+    }
+
+    if (isWaitingForAuth) {
+      setDoc(null);
+      setStatus('loading');
+      return;
+    }
+
+    if (isBlockedHidden) {
+      setDoc(null);
+      setStatus('hidden');
       return;
     }
 
@@ -75,10 +94,10 @@ export function CoursePage() {
     return () => {
       cancelled = true;
     };
-  }, [course, normalizedModuleSlug]);
+  }, [course, moduleMeta, isWaitingForAuth, isBlockedHidden, normalizedModuleSlug]);
 
   useEffect(() => {
-    if (status !== 'ready' || !course) return;
+    if (status !== 'ready' || !course || isHiddenModule) return;
     try {
       const title = doc?.title ?? currentModule?.title ?? course.title;
       localStorage.setItem(
@@ -93,7 +112,7 @@ export function CoursePage() {
     } catch {
       // Ignore storage errors
     }
-  }, [status, course, doc?.title, currentModule?.title, normalizedModuleSlug]);
+  }, [status, course, isHiddenModule, doc?.title, currentModule?.title, normalizedModuleSlug]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -107,6 +126,23 @@ export function CoursePage() {
     }
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [status, slug, normalizedModuleSlug, location.hash]);
+
+  const activeSectionTitle = useMemo(() => {
+    if (!course) return undefined;
+    const findSection = (sections: typeof course.sections): string | undefined => {
+      for (const sec of sections) {
+        if (sec.items.some((i) => i.slug === normalizedModuleSlug)) {
+          return sec.title || undefined;
+        }
+        if (sec.subsections) {
+          const nested = findSection(sec.subsections);
+          if (nested) return nested;
+        }
+      }
+      return undefined;
+    };
+    return findSection(course.sections);
+  }, [course, normalizedModuleSlug]);
 
   if (!course) {
     return (
@@ -132,25 +168,8 @@ export function CoursePage() {
   const breadcrumbSegments = normalizedModuleSlug.split('/');
   const hasHeadings = status === 'ready' && Boolean(doc && doc.headings.length > 0);
   const displayTitle = doc?.title ?? currentModule?.title ?? course.title;
-  const activeSectionTitle = useMemo(() => {
-    const findSection = (sections: typeof course.sections): string | undefined => {
-      for (const sec of sections) {
-        if (sec.items.some((i) => i.slug === normalizedModuleSlug)) {
-          return sec.title || undefined;
-        }
-        if (sec.subsections) {
-          const nested = findSection(sec.subsections);
-          if (nested) return nested;
-        }
-      }
-      return undefined;
-    };
-    return findSection(course.sections);
-  }, [course, normalizedModuleSlug]);
-  const visiblePanels =
-    (projectOpen ? 1 : 0) + (tocOpen && hasHeadings ? 1 : 0);
-  const panelsState =
-    visiblePanels === 2 ? 'both' : visiblePanels === 1 ? 'one' : 'none';
+  const visiblePanels = (projectOpen ? 1 : 0) + (tocOpen && hasHeadings ? 1 : 0);
+  const panelsState = visiblePanels === 2 ? 'both' : visiblePanels === 1 ? 'one' : 'none';
 
   return (
     <div className={styles.shell}>
@@ -198,7 +217,23 @@ export function CoursePage() {
           key={`${course.slug}/${normalizedModuleSlug}`}
           className={`${styles.article} pc-page-enter`}
         >
-          {status === 'not-found' ? (
+          {status === 'hidden' || isBlockedHidden ? (
+            <div className={styles.stateBox}>
+              <p className={styles.stateCode}>[ПРИХОВАНО]</p>
+              <p className={styles.stateText}>Модуль тимчасово приховано викладачем.</p>
+              <Link to={`/courses/${course.slug}`} className={styles.stateLink}>
+                <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
+                <span>До огляду курсу</span>
+              </Link>
+            </div>
+          ) : isWaitingForAuth ? (
+            <div role="status" aria-busy="true" aria-label="Завантаження модуля">
+              <div className={styles.skeletonBar} style={{ width: '42%' }} />
+              <div className={styles.skeletonBar} style={{ width: '96%' }} />
+              <div className={styles.skeletonBar} style={{ width: '88%' }} />
+              <div className={styles.skeletonBar} style={{ width: '74%' }} />
+            </div>
+          ) : status === 'not-found' ? (
             <div className={styles.stateBox}>
               <p className={styles.stateCode}>[404 // MODULE NOT FOUND]</p>
               <p className={styles.stateText}>
@@ -222,12 +257,24 @@ export function CoursePage() {
             </div>
           ) : (
             <>
+              {isHiddenModule && canPreviewHidden && (
+                <div
+                  role="status"
+                  className="mb-4 flex items-center gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-1.5 font-mono text-[11.5px] text-[var(--status-warn-fg)]"
+                >
+                  <EyeOff size={13} strokeWidth={1.75} className="shrink-0" aria-hidden />
+                  <span>Чернетка — цей модуль зараз приховано від студентів</span>
+                </div>
+              )}
+
               <header className={styles.header}>
                 <div className={styles.metaRow}>
                   <span className={styles.courseBadge}>{course.code}</span>
                   {activeSectionTitle && (
                     <>
-                      <span className={styles.separator} aria-hidden="true">/</span>
+                      <span className={styles.separator} aria-hidden="true">
+                        /
+                      </span>
                       <span className={styles.sectionLabel}>{activeSectionTitle}</span>
                     </>
                   )}
@@ -237,7 +284,7 @@ export function CoursePage() {
               </header>
 
               {status === 'loading' || !doc ? (
-                <div aria-busy="true" aria-label="Loading module">
+                <div role="status" aria-busy="true" aria-label="Завантаження модуля">
                   <div className={styles.skeletonBar} style={{ width: '42%' }} />
                   <div className={styles.skeletonBar} style={{ width: '96%' }} />
                   <div className={styles.skeletonBar} style={{ width: '88%' }} />

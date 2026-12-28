@@ -1,28 +1,23 @@
-import { Link } from 'react-router-dom';
 import { ArrowUpRight } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import {
-  coursesManifest,
   type CourseMeta,
-  type CourseSection,
+  type CourseTheme,
+  countVisibleModules,
+  coursesManifest,
 } from '@/shared/courses/manifest';
 import { cn } from '@/shared/lib/cn';
 import styles from './Home.module.css';
 
-function countModules(sections: CourseSection[]): number {
-  return sections.reduce((acc, section) => {
-    const nested = section.subsections ? countModules(section.subsections) : 0;
-    return acc + section.items.length + nested;
-  }, 0);
-}
-
-const CARD_THEME_CLASS: Record<CourseMeta['slug'], string> = {
-  be: styles.cardBe,
-  ebd: styles.cardEbd,
-  math: styles.cardMath,
+const CARD_THEME_CLASS: Record<CourseTheme, string> = {
+  amber: styles.cardBe,
+  emerald: styles.cardEbd,
+  indigo: styles.cardMath,
+  default: styles.cardDefault,
 };
 
 function CourseCardItem({ course }: { course: CourseMeta }) {
-  const moduleCount = countModules(course.sections);
+  const moduleCount = countVisibleModules(course);
 
   return (
     <Link
@@ -32,7 +27,7 @@ function CourseCardItem({ course }: { course: CourseMeta }) {
       <div
         className={cn(
           styles.courseCard,
-          CARD_THEME_CLASS[course.slug],
+          CARD_THEME_CLASS[course.theme],
           'flex h-full min-h-[215px] flex-col justify-between gap-4 p-6 group-focus-visible:ring-2 group-focus-visible:ring-accent',
         )}
       >
@@ -81,10 +76,7 @@ function CourseCardItem({ course }: { course: CourseMeta }) {
 
 export function CourseCards() {
   return (
-    <section
-      aria-label="Доступні курси"
-      className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3"
-    >
+    <section aria-label="Доступні курси" className="grid shrink-0 grid-cols-1 gap-5 md:grid-cols-3">
       {coursesManifest.map((course) => (
         <CourseCardItem key={course.slug} course={course} />
       ))}

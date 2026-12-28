@@ -1,11 +1,13 @@
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
 import * as Collapsible from '@radix-ui/react-collapsible';
 import { Check, ChevronDown, ChevronLeft, ChevronRight, X } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import {
-  coursesManifest,
   type CourseMeta,
   type CourseSection,
+  type CourseTheme,
+  coursesManifest,
+  getVisibleSections,
 } from '@/shared/courses/manifest';
 import { cn } from '@/shared/lib/cn';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
@@ -16,10 +18,11 @@ interface CourseSidebarProps {
   activeModule: string;
 }
 
-const COURSE_DOT_COLOR: Record<CourseMeta['slug'], string> = {
-  be: '#eab308',
-  ebd: '#10b981',
-  math: '#6366f1',
+const COURSE_DOT_COLOR: Record<CourseTheme, string> = {
+  amber: '#eab308',
+  emerald: '#10b981',
+  indigo: '#6366f1',
+  default: 'var(--accent-color)',
 };
 
 function sectionContainsModule(section: CourseSection, activeModule: string): boolean {
@@ -165,7 +168,8 @@ function CourseSectionNode({
 export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
   const navigate = useNavigate();
   const { isOpen, closeDrawer, projectOpen, setProjectOpen } = useCourseDrawer();
-  const totalModules = countModules(course.sections);
+  const visibleSections = getVisibleSections(course.sections);
+  const totalModules = countModules(visibleSections);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
@@ -204,7 +208,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
               <span
                 aria-hidden="true"
                 className="h-2 w-2 shrink-0 rounded-full"
-                style={{ backgroundColor: COURSE_DOT_COLOR[course.slug] }}
+                style={{ backgroundColor: COURSE_DOT_COLOR[course.theme] }}
               />
               <span className="truncate">
                 {course.code} — {course.title}
@@ -250,7 +254,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
                       <span
                         aria-hidden="true"
                         className="h-2 w-2 shrink-0 rounded-full"
-                        style={{ backgroundColor: COURSE_DOT_COLOR[item.slug] }}
+                        style={{ backgroundColor: COURSE_DOT_COLOR[item.theme] }}
                       />
                       <span className="truncate">
                         {item.code} — {item.title}
@@ -295,8 +299,11 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
       </div>
 
       {/* Course Sections Tree */}
-      <nav aria-label="Програма курсу" className="flex flex-1 flex-col gap-1 overflow-y-auto px-2.5 py-2 pb-5">
-        {course.sections.map((section, idx) => (
+      <nav
+        aria-label="Програма курсу"
+        className="flex flex-1 flex-col gap-1 overflow-y-auto px-2.5 py-2 pb-5"
+      >
+        {visibleSections.map((section, idx) => (
           <CourseSectionNode
             key={`${course.slug}-${section.title || 'root'}-${idx}`}
             courseSlug={course.slug}

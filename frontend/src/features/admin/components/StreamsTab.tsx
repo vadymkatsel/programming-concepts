@@ -10,6 +10,7 @@ import {
   Upload,
 } from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { coursesManifest } from '@/shared/courses/manifest';
 import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
 import { Badge, Button, Input, Modal, Select } from '@/shared/ui';
@@ -43,9 +44,11 @@ const TERM_LABELS: Record<TermSeason, string> = {
 
 const CONTENT_SLUG_OPTIONS = [
   { value: '__none__', label: 'Без привʼязки' },
-  { value: 'be', label: 'BE', hint: 'content/be' },
-  { value: 'ebd', label: 'EBD', hint: 'content/ebd' },
-  { value: 'math', label: 'Math', hint: 'content/math' },
+  ...coursesManifest.map((c) => ({
+    value: c.slug,
+    label: c.code,
+    hint: `content/${c.slug}`,
+  })),
 ];
 
 const WORK_TYPE_PRESETS = ['Assignment', 'Проєкт'] as const;
@@ -157,7 +160,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
     setStreamName('');
     setTermYear(String(new Date().getFullYear()));
     setTermSeason('fall');
-    setStreamSlug('be');
+    setStreamSlug(coursesManifest[0]?.slug ?? '__none__');
     setStreamModalOpen(true);
   };
 

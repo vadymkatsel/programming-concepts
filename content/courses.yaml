@@ -1,0 +1,214 @@
+# Single source of truth for course catalog and sidebar structure.
+# Module titles (and optional subtitles) are read automatically from each .md file's YAML frontmatter.
+# Any .md file under content/courses/<slug>/ NOT listed here is auto-discovered as a hidden draft (visible: false).
+# Optional object item form: { slug: "path/to/module", title: "Override Title", visible: false }
+
+courses:
+  - slug: be
+    code: BE
+    title: "Бізнес Економіка"
+    description: "Прикладний аналіз бізнес-даних та робота з ключовими показниками"
+    pathLabel: "/courses/be-course/"
+    status: active
+    statusLabel: "Активний"
+    theme: amber
+    sections:
+      - title: "Огляд"
+        items:
+          - index
+          - ide-setup-ps
+
+      - title: "Основи Python: змінні, операції та розгалуження"
+        items:
+          - ide-variables-operations/variables-math-ps
+          - ide-variables-operations/booleans-conditions-ps
+
+      - title: "Цикли: while та for"
+        items:
+          - loops/while-loops-ps
+          - loops/for-loops-ps
+
+      - title: "Списки"
+        items:
+          - lists/lists-basics-ps
+          - lists/lists-operations-ps
+
+      - title: "Рядки"
+        items:
+          - strings/strings-ps
+
+      - title: "Інструменти спільної розробки"
+        items:
+          - colab/google-colab-ps
+
+      - title: "Функції"
+        items:
+          - functions/functions-ps
+
+      - title: "Словники та List Comprehensions"
+        items:
+          - dictionaries-lc/dictionaries-ps
+          - dictionaries-lc/list-comprehensions-ps
+
+      - title: "Обробка помилок та робота з файлами"
+        items:
+          - errors-files/error-handling-ps
+          - errors-files/files-json-csv-ps
+
+      - title: "Бібліотеки та API"
+        items:
+          - api-libraries/libraries-ps
+          - api-libraries/api-requests-ps
+
+      - title: "Miscellaneous"
+        items:
+          - miscellaneous/midterm-prep
+          - miscellaneous/ultimate-cheat-sheet
+          - miscellaneous/pandas-handbook
+
+      - title: "Legacy"
+        items: []
+        subsections:
+          - title: "Змінні, типи даних. Математичні операції в Python"
+            items:
+              - legacy/variables-data-types-operations-practice
+
+          - title: "Логічні розгалудження"
+            items:
+              - legacy/conditionals-practice
+              - legacy/ATM-simulator-task
+
+          - title: "Списки та словники"
+            items:
+              - legacy/lists-practice
+              - legacy/dictionaries-tuples-sets-practice
+              - legacy/comprehensions-practice
+
+          - title: "Рядки"
+            items:
+              - legacy/strings-practice
+
+          - title: "Функції"
+            items:
+              - legacy/functions-practice
+
+          - title: "Робота з файлами"
+            items:
+              - legacy/files-practice
+
+          - title: "Бібліотеки, JSON"
+            items:
+              - legacy/libraries-json-practice
+
+          - title: "Підсумкове повторення"
+            items:
+              - legacy/midterm-revision
+
+  - slug: ebd
+    code: EBD
+    title: "Економіка та Великі дані"
+    description: "Робота з великими даними та сучасне економічне моделювання"
+    pathLabel: "/courses/ebd-course/"
+    status: done
+    statusLabel: "Завершений"
+    theme: emerald
+    sections:
+      - title: "Огляд"
+        items:
+          - index
+
+      - title: "Середовище розробки. Основи Python"
+        items:
+          - ide-variables-operations/ide-setup-ps
+          - ide-variables-operations/variables-math-ps
+
+      - title: "Логічні розгалудження та цикли"
+        items:
+          - booleans-conditions-loops/booleans-conditions-ps
+          - booleans-conditions-loops/loops-ps
+
+      - title: "Списки"
+        items:
+          - lists/lists-ps
+
+      - title: "Рядки"
+        items:
+          - strings/strings-ps
+
+      - title: "Основи роботи з Git"
+        items:
+          - git/git-ps
+
+      - title: "Функції"
+        items:
+          - functions/functions-basics-ps
+          - functions/functions-scope-lambda-ps
+
+      - title: "Словники та List Comprehensions"
+        items:
+          - dictionaries-lc/list-comprehensions-ps
+          - dictionaries-lc/dictionaries-ps
+
+      - title: "Обробка помилок та файли"
+        items:
+          - errors-files/error-handling-ps
+          - errors-files/files-basics-ps
+
+      - title: "API та Бібліотеки"
+        items:
+          - api-libraries/api-pandas-matplotlib-ps
+
+      - title: "Miscellaneous"
+        items:
+          - miscellaneous/midterm-prep
+          - miscellaneous/pre-final-recap
+
+  - slug: math
+    code: MATH
+    title: "Математика"
+    description: "Математичні алгоритми, логіка та основи програмування"
+    pathLabel: "/courses/math-course/"
+    status: done
+    statusLabel: "Завершений"
+    theme: indigo
+    sections:
+      - title: "Огляд"
+        items:
+          - index
+
+      - title: "Змінні, типи даних. Математичні операції в Python"
+        items:
+          - variables-data-types-operations-practice
+
+      - title: "Списки"
+        items:
+          - lists-practice
+
+      - title: "Функції"
+        items:
+          - functions-practice
+
+      - title: "Основи Git"
+        items:
+          - git-practice
+
+      - title: "Словники. List Comprehension"
+        items:
+          - dictionaries-lc-practice
+
+      - title: "Базова робота з файлами. Обробка помилок"
+        items:
+          - file-basics-error-handling-practice
+
+      - title: "Обробка даних з JSON та CSV"
+        items:
+          - json-csv-basics
+
+      - title: "Вступ до ООП"
+        items:
+          - intro-to-oop/intro-to-oop-practice
+
+      - title: "Базова робота з бібліотеками"
+        items:
+          - libraries/pandas-matplotlib-practice
+          - libraries/numpy-practice

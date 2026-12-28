@@ -4,7 +4,9 @@
   background: var(--bg-panel);
   backdrop-filter: blur(14px);
   -webkit-backdrop-filter: blur(14px);
-  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.22), 0 0 14px var(--card-glow, transparent);
+  box-shadow:
+    0 10px 30px rgba(0, 0, 0, 0.22),
+    0 0 14px var(--card-glow, transparent);
   transition:
     transform 260ms ease,
     box-shadow 260ms ease,
@@ -14,7 +16,7 @@
 
 .courseCard::before,
 .courseCard::after {
-  content: '';
+  content: "";
   position: absolute;
   border-radius: 50%;
   pointer-events: none;
@@ -26,7 +28,9 @@
 
 .courseCard:hover {
   transform: translateY(-4px);
-  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.42), 0 0 24px var(--card-glow-hover, transparent);
+  box-shadow:
+    0 14px 36px rgba(0, 0, 0, 0.42),
+    0 0 24px var(--card-glow-hover, transparent);
 }
 
 .courseCard:hover::before,
@@ -148,6 +152,44 @@
 
 .cardMath:hover::after {
   transform: translate(14px, 14px) scale(1.25);
+}
+
+/* Default / future courses — subtle brand accent glow */
+.cardDefault {
+  --card-glow: var(--accent-glow);
+  --card-glow-hover: var(--accent-border);
+  border: 1px solid var(--border-glass);
+  border-radius: 12px;
+}
+
+.cardDefault:hover {
+  border-color: var(--accent-border);
+}
+
+.cardDefault::before {
+  top: -20%;
+  right: -12%;
+  width: 155px;
+  height: 155px;
+  background: var(--accent-color);
+  filter: blur(52px);
+}
+
+.cardDefault::after {
+  bottom: -26%;
+  left: -10%;
+  width: 160px;
+  height: 100px;
+  background: var(--accent-color);
+  filter: blur(48px);
+}
+
+.cardDefault:hover::before {
+  transform: translate(-12px, 12px) scale(1.18);
+}
+
+.cardDefault:hover::after {
+  transform: translate(12px, -12px) scale(1.14);
 }
 
 :global(.light) .courseCard {

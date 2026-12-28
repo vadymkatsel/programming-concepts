@@ -6,7 +6,7 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 2b — Pre-MVP Quick Wins** (`CONTENT-01`, `P1-04`, `P1-06`, `P1-01`).
+- **Етап:** **Wave 2b — Pre-MVP Quick Wins** (`CONTENT-01`, `P1-04`, `P1-06`, `P1-05`, `P1-01 Beta`).
 - **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
@@ -15,21 +15,22 @@
 ## Активна черга
 
 ### Wave 2b — Pre-MVP Quick Wins (до релізу MVP)
-- [ ] **[Агент] `CONTENT-01` Автододавання курсів (build-time маніфест):** автогенерація реєстру курсів і модулів із `content/courses/<slug>/` замість ручного `manifest.ts` (фундамент для пошуку `P1-04`).
-- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (0 запитів до API, фільтрація за видимими модулями).
+- [x] **[Агент] `CONTENT-01` Автододавання курсів (Quarto-style `content/courses.yaml`):** build-time генератор `manifest.generated.ts` замість ручного `manifest.ts`, автопідхоплення невписаних `.md` як прихованих чернеток, без хардкоду `'be' | 'ebd' | 'math'`.
+- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (перевикористовує `content/courses.yaml`, 0 запитів до API, фільтрація за видимими модулями).
 - [ ] **[Агент] `P1-06` Картка оцінок і прогресу робіт студента:** перелік `stream_assignments` із `my_status` та `my_grade` на `/defenses` (бекенд уже готовий — 0 міграцій і 0 нових ендпоінтів).
-- [ ] **[Агент] `P1-01` Керування модулями курсу:** слайс `modules/courses/` (`GET /courses/{slug}/modules`, `PATCH /courses/{slug}/modules/reorder`), порядок і вкл/викл модулів (`course_modules`) із панелі викладача.
+- [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
+- [ ] **[Агент] `P1-01` *(Beta / Lite)* Просте керування видимістю та порядком модулів:** слайс `modules/courses/` (`GET /courses/{slug}/modules`, `PATCH /courses/{slug}/modules/reorder`), лише `is_visible` і порядок/swap у `course_modules` (без перейменування розділів/модулів і без GitHub API; див. `ARCHITECTURE.md` §7.4 п. 5).
 
-### Wave 3 — P1 (Moodle, PDF, Spotlight-онбординг)
+### Wave 3 — P1 (Moodle, Spotlight-онбординг)
 - [ ] **[Агент] `P1-02` Moodle у таблиці захисту:** поле non-persistent Moodle-токена (в пам'яті React), підтягування сабмітів студентів і виставлення оцінки в 1 клік через `app/infra/moodle.py`.
 - [ ] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** перенести логіку автоматизованого оцінювання в адмін-панель (`modules/grading/`) + opt-in дисклеймер для зашифрованого збереження токена.
-- [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
 - [ ] **[Агент] `P1-07` Інтерактивний spotlight-онбординг (студент + викладач):** затемнення фону, анімована підсвітка реальних кнопок і секцій на `/defenses` та `/admin` із покроковими підказками окремо для студента й викладача.
 
 ### P2 / Ідеї на потім
 - [ ] `P2-01` Прогрес студента та аналітика по вивчених модулях і задачах.
-- [ ] `P2-02` Опційна інтерактивна клітинка перевірки задач усередині практик.
+- [ ] `P2-02` **Інтерактивні автотестовані вправи (Pyodide, $0/міс):** згорнута клітинка перевірки прямо всередині практик — відкриті `stdin/stdout`-тести ганяються в браузері через `pyodide.worker.ts` (самоперевірка та прогрес, без серверного judge).
 - [ ] `P2-03` **Pre-assign викладачів до першого входу:** окрема таблиця `preassigned_roles` + підтримка в тригері `handle_new_user`, щоб викладачів можна було призначати (і коректно розпізнавати в CSV-імпорті) ще до їхнього першого Google OAuth логіну. *Поточне обмеження:* викладач 1 раз логіниться через Google → `superadmin` призначає роль і групи у `/admin`.
+- [ ] `P2-04` **Eolymp-like модуль задач і оцінюваних асайментів (Server Sandbox Judge):** окремий розділ/слайс `modules/judge/` із задачами (`coding_problems`, `problem_test_cases`, `problem_submissions`) та гібридним flow: «Запустити» на відкритих прикладах у браузері (Pyodide, 0 навантаження), «Надіслати (Submit)» → серверний ізольований sandbox (Piston / Judge0 в Docker, поза Vercel) із прихованими `stdin/stdout`-тестами, вердиктами (`AC / WA / TLE / RE`) та прив'язкою до асайментів курсу.
 - [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
 - [ ] `ARCH-02` Feature flags потоку (`streams.features JSONB`, напр. `{defenses: true, pyodide: false}`) для вмикання/вимикання сервісів під конкретний курс.
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
