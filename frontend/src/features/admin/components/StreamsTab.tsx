@@ -1,7 +1,18 @@
-import { Archive, ArchiveRestore, Pencil, Plus, Trash2, Upload } from 'lucide-react';
+import {
+  AlertCircle,
+  Archive,
+  ArchiveRestore,
+  Eye,
+  EyeOff,
+  Pencil,
+  Plus,
+  Trash2,
+  Upload,
+} from 'lucide-react';
 import { type FormEvent, useEffect, useState } from 'react';
+import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, ConfirmModal, Input, Modal, Select } from '@/shared/ui';
+import { Badge, Button, Input, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
   useCreateStream,
@@ -112,6 +123,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   const [sortOrder, setSortOrder] = useState('0');
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [deleteConflictMsg, setDeleteConflictMsg] = useState<string | null>(null);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
 
   const streamsQuery = useStreams(includeArchived);
@@ -287,8 +299,15 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
     }
   };
 
+  useEffect(() => {
+    if (confirmTarget !== null) {
+      setDeleteConflictMsg(null);
+    }
+  }, [confirmTarget]);
+
   const handleConfirmDelete = async () => {
     if (!confirmTarget) return;
+    setDeleteConflictMsg(null);
     try {
       if (confirmTarget.kind === 'stream') {
         await deleteStreamMut.mutateAsync(confirmTarget.item.id);
@@ -298,10 +317,38 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         await deleteAssignmentMut.mutateAsync(confirmTarget.item.id);
         onNotify('success', `Роботу «${confirmTarget.item.title}» видалено.`);
       }
+      setConfirmTarget(null);
+    } catch (err) {
+      const msg = formatAdminError(err);
+      if (err instanceof ApiError && err.status === 409) {
+        setDeleteConflictMsg(msg);
+        return;
+      }
+      onNotify('error', msg);
+      setConfirmTarget(null);
+    }
+  };
+
+  const handleFallbackFromDelete = async () => {
+    if (!confirmTarget) return;
+    try {
+      if (confirmTarget.kind === 'stream') {
+        await updateStreamMut.mutateAsync({
+          id: confirmTarget.item.id,
+          body: { is_archived: true },
+        });
+        onNotify('success', `Потік «${confirmTarget.item.code}» архівовано.`);
+      } else {
+        await updateAssignmentMut.mutateAsync({
+          id: confirmTarget.item.id,
+          body: { is_active: false },
+        });
+        onNotify('success', `Роботу «${confirmTarget.item.title}» приховано.`);
+      }
+      setDeleteConflictMsg(null);
+      setConfirmTarget(null);
     } catch (err) {
       onNotify('error', formatAdminError(err));
-    } finally {
-      setConfirmTarget(null);
     }
   };
 
@@ -605,6 +652,21 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                           >
                             <Pencil size={13} strokeWidth={1.75} />
                           </Button>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-7 w-7"
+                            title={a.is_active ? 'Приховати роботу' : 'Показати роботу'}
+                            aria-label={a.is_active ? 'Приховати роботу' : 'Показати роботу'}
+                            disabled={updateAssignmentMut.isPending}
+                            onClick={() => void handleToggleAssignmentActive(a)}
+                          >
+                            {a.is_active ? (
+                              <EyeOff size={13} strokeWidth={1.75} />
+                            ) : (
+                              <Eye size={13} strokeWidth={1.75} />
+                            )}
+                          </Button>
                           {isSuperadmin && (
                             <Button
                               variant="ghost"
@@ -798,24 +860,91 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         </form>
       </Modal>
 
-      {/* Delete Confirmation Modal */}
-      <ConfirmModal
+      {/* Delete Confirmation Modal (with inline hide/archive action) */}
+      <Modal
         open={confirmTarget !== null}
         onOpenChange={(open) => {
-          if (!open) setConfirmTarget(null);
+          if (
+            !open &&
+            !deleteStreamMut.isPending &&
+            !deleteAssignmentMut.isPending &&
+            !updateStreamMut.isPending &&
+            !updateAssignmentMut.isPending
+          ) {
+            setDeleteConflictMsg(null);
+            setConfirmTarget(null);
+          }
         }}
         title={confirmTarget?.kind === 'stream' ? 'Видалити потік?' : 'Видалити роботу?'}
         description={
           confirmTarget?.kind === 'stream'
-            ? `Потік «${confirmTarget.item.code}» буде видалено назавжди. Це можливо лише якщо в ньому немає груп.`
+            ? `Потік «${confirmTarget.item.code}» буде видалено назавжди. Це можливо лише якщо в ньому немає груп або сесій захисту.`
             : confirmTarget
-              ? `Роботу «${confirmTarget.item.title}» буде видалено. Якщо на неї вже є захисти — замість видалення краще приховати.`
+              ? `Роботу «${confirmTarget.item.title}» буде видалено. Якщо на неї вже є захисти — замість видалення її можна приховати.`
               : ''
         }
-        confirmLabel="Видалити"
-        pending={deleteStreamMut.isPending || deleteAssignmentMut.isPending}
-        onConfirm={handleConfirmDelete}
-      />
+        className="max-w-[460px]"
+      >
+        <div className="flex flex-col gap-3">
+          {deleteConflictMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2.5 font-sans text-xs leading-relaxed text-[var(--status-warn-fg)]"
+            >
+              <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <span>{deleteConflictMsg}</span>
+            </div>
+          )}
+
+          <div className="flex flex-wrap justify-end gap-2 pt-1">
+            <Button
+              variant="secondary"
+              disabled={
+                deleteStreamMut.isPending ||
+                deleteAssignmentMut.isPending ||
+                updateStreamMut.isPending ||
+                updateAssignmentMut.isPending
+              }
+              onClick={() => {
+                setDeleteConflictMsg(null);
+                setConfirmTarget(null);
+              }}
+            >
+              Скасувати
+            </Button>
+            {confirmTarget?.kind === 'assignment' && confirmTarget.item.is_active && (
+              <Button
+                variant={deleteConflictMsg ? 'primary' : 'secondary'}
+                disabled={updateAssignmentMut.isPending}
+                onClick={() => void handleFallbackFromDelete()}
+              >
+                <EyeOff size={13} strokeWidth={1.75} />
+                <span>Приховати роботу</span>
+              </Button>
+            )}
+            {confirmTarget?.kind === 'stream' && !confirmTarget.item.is_archived && (
+              <Button
+                variant={deleteConflictMsg ? 'primary' : 'secondary'}
+                disabled={updateStreamMut.isPending}
+                onClick={() => void handleFallbackFromDelete()}
+              >
+                <Archive size={13} strokeWidth={1.75} />
+                <span>Архівувати потік</span>
+              </Button>
+            )}
+            {!deleteConflictMsg && (
+              <Button
+                variant="outline"
+                disabled={deleteStreamMut.isPending || deleteAssignmentMut.isPending}
+                onClick={() => void handleConfirmDelete()}
+                className="border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)] hover:opacity-90"
+              >
+                Видалити
+              </Button>
+            )}
+          </div>
+        </div>
+      </Modal>
 
       {/* Stream CSV Import Modal */}
       <CsvImportModal

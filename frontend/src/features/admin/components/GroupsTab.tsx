@@ -1,5 +1,6 @@
 import { Pencil, Plus, Search, Trash2, Upload, UserMinus, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
+import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
 import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { Badge, Button, ConfirmModal, Input, Modal, Select } from '@/shared/ui';
@@ -26,13 +27,20 @@ type ConfirmTarget =
 
 export interface GroupsTabProps {
   isSuperadmin: boolean;
+  initialGroupId?: string | null;
   onNotify: (type: 'success' | 'error', message: string) => void;
 }
 
-export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
+export function GroupsTab({ isSuperadmin, initialGroupId = null, onNotify }: GroupsTabProps) {
   const [streamFilter, setStreamFilter] = useState('__all__');
   const [includeInactive, setIncludeInactive] = useState(false);
-  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(initialGroupId ?? null);
+
+  useEffect(() => {
+    if (!initialGroupId) return;
+    setStreamFilter('__all__');
+    setSelectedGroupId(initialGroupId);
+  }, [initialGroupId]);
 
   const [groupModalOpen, setGroupModalOpen] = useState(false);
   const [editingGroup, setEditingGroup] = useState<GroupDetail | null>(null);
@@ -47,6 +55,12 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
   const [suggestionsOpen, setSuggestionsOpen] = useState(false);
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
+  const [reassignConfirm, setReassignConfirm] = useState<{
+    email: string;
+    fullName: string;
+    currentGroupName: string;
+    currentStreamCode: string;
+  } | null>(null);
   const [csvModalOpen, setCsvModalOpen] = useState(false);
   const [selectedEmails, setSelectedEmails] = useState<Set<string>>(() => new Set());
   const [rosterSearch, setRosterSearch] = useState('');
@@ -220,10 +234,12 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
   const handleAddStudent = async (e: FormEvent) => {
     e.preventDefault();
     if (!activeGroup) return;
+    const email = studentEmail.trim();
+    const fullName = studentName.trim();
     try {
       const added = await upsertStudentMut.mutateAsync({
-        email: studentEmail.trim(),
-        full_name: studentName.trim(),
+        email,
+        full_name: fullName,
       });
       setStudentEmail('');
       setStudentName('');
@@ -235,6 +251,43 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
           : `Email ${added.email} додано до списку очікування «${activeGroup.name}».`,
       );
     } catch (err) {
+      if (
+        err instanceof ApiError &&
+        err.status === 409 &&
+        err.details?.reason === 'ALREADY_IN_GROUP'
+      ) {
+        setSuggestionsOpen(false);
+        setReassignConfirm({
+          email,
+          fullName,
+          currentGroupName: String(err.details.current_group_name ?? ''),
+          currentStreamCode: String(err.details.current_stream_code ?? ''),
+        });
+        return;
+      }
+      onNotify('error', formatAdminError(err));
+    }
+  };
+
+  const handleConfirmReassign = async () => {
+    if (!activeGroup || !reassignConfirm) return;
+    try {
+      const added = await upsertStudentMut.mutateAsync({
+        email: reassignConfirm.email,
+        full_name: reassignConfirm.fullName,
+        confirm_reassign: true,
+      });
+      setStudentEmail('');
+      setStudentName('');
+      setReassignConfirm(null);
+      onNotify(
+        'success',
+        added.status === 'registered'
+          ? `Студента ${added.email} переведено до «${activeGroup.name}».`
+          : `Email ${added.email} переведено до списку очікування «${activeGroup.name}».`,
+      );
+    } catch (err) {
+      setReassignConfirm(null);
       onNotify('error', formatAdminError(err));
     }
   };
@@ -596,7 +649,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 )}
             </div>
             <div className="flex min-w-0 flex-1 flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <label htmlFor="roster-student-name">ПІБ (необовʼязково)</label>
+              <label htmlFor="roster-student-name">ПІБ</label>
               <Input
                 id="roster-student-name"
                 placeholder="Олена Коваленко"
@@ -857,6 +910,24 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
         confirmLabel={confirmTarget?.kind === 'group' ? 'Видалити' : 'Відкріпити'}
         pending={deleteGroupMut.isPending || detachStudentMut.isPending || bulkDetachMut.isPending}
         onConfirm={handleConfirmAction}
+      />
+
+      {/* Confirm Student Reassignment Modal */}
+      <ConfirmModal
+        open={reassignConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setReassignConfirm(null);
+        }}
+        title="Перевести студента до іншої групи?"
+        description={
+          reassignConfirm && activeGroup
+            ? `Студент ${reassignConfirm.email} уже прикріплений до групи «${reassignConfirm.currentGroupName || 'іншої групи'}»${reassignConfirm.currentStreamCode ? ` (${reassignConfirm.currentStreamCode})` : ''}. Перевести його до «${activeGroup.name}» (${activeGroup.stream_code})?`
+            : ''
+        }
+        confirmLabel="Перевести"
+        variant="primary"
+        pending={upsertStudentMut.isPending}
+        onConfirm={handleConfirmReassign}
       />
 
       {/* Group CSV Import Modal */}

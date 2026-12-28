@@ -1051,6 +1051,11 @@ export interface components {
              * @default
              */
             full_name?: string;
+            /**
+             * Confirm Reassign
+             * @default false
+             */
+            confirm_reassign?: boolean;
         };
         /**
          * GroupSummary

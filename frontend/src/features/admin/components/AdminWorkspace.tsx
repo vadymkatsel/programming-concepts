@@ -1,6 +1,7 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { Badge, GlassPanel } from '@/shared/ui';
@@ -13,20 +14,42 @@ export interface AdminWorkspaceProps {
   user: AuthMe;
 }
 
+type AdminTab = 'streams' | 'groups' | 'users' | 'whitelist';
+
 interface Notice {
   type: 'success' | 'error';
   message: string;
 }
 
+function parseAdminTab(raw: string | null, isSuperadmin: boolean): AdminTab {
+  if (raw === 'groups' || raw === 'users' || raw === 'streams') return raw;
+  if (raw === 'whitelist' && isSuperadmin) return 'whitelist';
+  return 'streams';
+}
+
 export function AdminWorkspace({ user }: AdminWorkspaceProps) {
   const isSuperadmin = user.role === 'superadmin';
+  const [searchParams, setSearchParams] = useSearchParams();
   const [notice, setNotice] = useState<Notice | null>(null);
+
+  const activeTab = parseAdminTab(searchParams.get('tab'), isSuperadmin);
+  const groupParam = searchParams.get('group');
 
   useEffect(() => {
     if (notice?.type !== 'success') return;
     const timer = window.setTimeout(() => setNotice(null), 4000);
     return () => window.clearTimeout(timer);
   }, [notice]);
+
+  const handleTabChange = (nextTab: string) => {
+    const resolved = parseAdminTab(nextTab, isSuperadmin);
+    const nextParams = new URLSearchParams(searchParams);
+    nextParams.set('tab', resolved);
+    if (resolved !== 'groups') {
+      nextParams.delete('group');
+    }
+    setSearchParams(nextParams, { replace: true });
+  };
 
   const handleNotify = (type: 'success' | 'error', message: string) => {
     setNotice({ type, message });
@@ -58,7 +81,11 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
       </div>
 
       {/* Tabs Root */}
-      <Tabs.Root defaultValue="streams" className="flex min-h-0 min-w-0 flex-1 flex-col">
+      <Tabs.Root
+        value={activeTab}
+        onValueChange={handleTabChange}
+        className="flex min-h-0 min-w-0 flex-1 flex-col"
+      >
         <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border-subtle px-4 py-2.5 sm:px-6">
           <Tabs.List className="flex items-center gap-1.5" aria-label="Розділи адмінки">
             <Tabs.Trigger value="streams" className={tabTriggerClass}>
@@ -113,7 +140,11 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
           </Tabs.Content>
 
           <Tabs.Content value="groups" className="pc-page-enter outline-none">
-            <GroupsTab isSuperadmin={isSuperadmin} onNotify={handleNotify} />
+            <GroupsTab
+              isSuperadmin={isSuperadmin}
+              initialGroupId={groupParam}
+              onNotify={handleNotify}
+            />
           </Tabs.Content>
 
           <Tabs.Content value="users" className="pc-page-enter outline-none">

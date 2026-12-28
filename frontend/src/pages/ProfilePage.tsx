@@ -1,7 +1,7 @@
-import { AlertTriangle, ArrowUpRight, BookOpen, Compass, Loader2, LogOut, Users } from 'lucide-react';
+import { AlertTriangle, ArrowUpRight, BookOpen, Loader2, LogOut, Users } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { type AuthMe, LoginCard, type UserRole, useAuth, useOnboarding } from '@/features/auth';
+import { type AuthMe, LoginCard, type UserRole, useAuth } from '@/features/auth';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -124,7 +124,6 @@ function getInitials(user: AuthMe): string {
 
 export function ProfilePage() {
   const { session, user, loading, error, isFallbackProfile, signOut } = useAuth();
-  const { openOnboarding } = useOnboarding();
   const [signingOut, setSigningOut] = useState(false);
 
   const handleSignOut = async () => {
@@ -177,13 +176,9 @@ export function ProfilePage() {
             ? 'Закрито'
             : 'Відкрито';
 
-  const primaryGroupText = isStaff
-    ? String(user.teacher_groups.length)
-    : (user.group?.name ?? '—');
+  const primaryGroupText = isStaff ? String(user.teacher_groups.length) : (user.group?.name ?? '—');
 
-  const courseText = isStaff
-    ? 'Усі'
-    : (user.group?.content_slug?.toUpperCase() ?? 'Вільний');
+  const courseText = isStaff ? 'Усі' : (user.group?.content_slug?.toUpperCase() ?? 'Вільний');
 
   const userHandle = user.email.split('@')[0] || 'user';
   const cover = getUserCover(user.email || user.id);
@@ -209,9 +204,7 @@ export function ProfilePage() {
             ].join(', '),
           }}
         >
-          <span className="font-mono text-[11px] text-text-muted/80">
-            ~/users/{userHandle}
-          </span>
+          <span className="font-mono text-[11px] text-text-muted/80">~/users/{userHandle}</span>
         </div>
 
         <div className="flex flex-1 flex-col gap-4 px-5 pb-5">
@@ -249,7 +242,7 @@ export function ProfilePage() {
           </div>
 
           <div className="mt-auto grid grid-cols-3 gap-2 border-t border-border-subtle pt-3.5">
-            <div className="flex flex-col gap-0.5">
+            <div className="flex min-w-0 flex-col gap-0.5">
               <span className="font-mono text-[10px] tracking-wider text-text-dim uppercase">
                 {isStaff ? 'Групи' : 'Група'}
               </span>
@@ -258,7 +251,7 @@ export function ProfilePage() {
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 border-l border-border-subtle pl-2.5">
+            <div className="flex min-w-0 flex-col gap-0.5 border-l border-border-subtle pl-2.5">
               <span className="font-mono text-[10px] tracking-wider text-text-dim uppercase">
                 Курс
               </span>
@@ -267,7 +260,7 @@ export function ProfilePage() {
               </span>
             </div>
 
-            <div className="flex flex-col gap-0.5 border-l border-border-subtle pl-2.5">
+            <div className="flex min-w-0 flex-col gap-0.5 border-l border-border-subtle pl-2.5">
               <span className="font-mono text-[10px] tracking-wider text-text-dim uppercase">
                 {thirdStatLabel}
               </span>
@@ -296,39 +289,66 @@ export function ProfilePage() {
       <div className="flex min-w-0 flex-col gap-5">
         {/* Top block: Group/Teachers OR Listener notice OR Staff groups */}
         {user.role === 'student' && user.group && (
-          <GlassPanel padding="md" radius="lg" className="flex flex-1 flex-col gap-3 rounded-[12px]">
+          <GlassPanel
+            padding="md"
+            radius="lg"
+            className="flex flex-1 flex-col gap-3 rounded-[12px]"
+          >
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
-                <Users size={13} strokeWidth={1.75} className="shrink-0" />
-                <span className="truncate">Викладачі групи {user.group.name}</span>
-              </span>
-              <div className="flex items-center gap-2">
-                {user.has_active_group && (
-                  <Button variant="ghost" size="sm" onClick={openOnboarding}>
-                    <Compass size={13} strokeWidth={1.75} />
-                    <span>Гайд</span>
-                  </Button>
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
+                  <Users size={13} strokeWidth={1.75} className="shrink-0" />
+                  <span className="truncate">Моя група · {user.group.name}</span>
+                </span>
+                {user.group.content_slug && (
+                  <Badge variant="default" className="shrink-0 px-1.5 py-0.5 text-[10px]">
+                    {user.group.content_slug.toUpperCase()}
+                  </Badge>
                 )}
-                {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
               </div>
+              {user.group.is_archived && <Badge variant="success">Завершено</Badge>}
             </div>
 
             {user.group.teachers.length > 0 ? (
-              <ul className="m-0 flex max-h-[120px] list-none flex-col gap-2 overflow-y-auto p-0 pr-1">
-                {user.group.teachers.map((teacher) => (
-                  <li
-                    key={teacher.id}
-                    className="flex items-center justify-between gap-2 rounded-[8px] border border-border-subtle bg-bg-surface px-3 py-2 font-sans text-sm text-text-main"
-                  >
-                    <span className="truncate">{teacher.full_name}</span>
-                  </li>
-                ))}
-              </ul>
+              <p className="m-0 font-sans text-sm leading-relaxed text-text-muted">
+                {user.group.teachers.length === 1 ? 'Викладач' : 'Викладачі'}:{' '}
+                <span className="font-medium text-text-main">
+                  {user.group.teachers.map((teacher) => teacher.full_name).join(', ')}
+                </span>
+              </p>
             ) : (
               <p className="m-0 font-sans text-xs text-text-muted">
                 Викладачів для цієї групи ще не призначено.
               </p>
             )}
+
+            <div className="mt-auto flex flex-wrap items-center gap-2 pt-2">
+              <Link
+                to="/defenses"
+                className="group inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-border-glass bg-bg-surface px-3 font-sans text-xs font-medium text-text-main no-underline transition-colors hover:border-accent-border hover:bg-bg-surface-hover hover:text-accent"
+              >
+                <span>Захисти</span>
+                <ArrowUpRight
+                  size={13}
+                  strokeWidth={1.75}
+                  className="shrink-0 text-text-dim transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
+                />
+              </Link>
+
+              {user.group.content_slug && (
+                <Link
+                  to={`/courses/${user.group.content_slug}`}
+                  className="group inline-flex h-8 items-center gap-1.5 rounded-[8px] border border-border-glass bg-bg-surface px-3 font-sans text-xs font-medium text-text-main no-underline transition-colors hover:border-accent-border hover:bg-bg-surface-hover hover:text-accent"
+                >
+                  <span>Матеріали курсу</span>
+                  <ArrowUpRight
+                    size={13}
+                    strokeWidth={1.75}
+                    className="shrink-0 text-text-dim transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
+                  />
+                </Link>
+              )}
+            </div>
           </GlassPanel>
         )}
 
@@ -349,26 +369,42 @@ export function ProfilePage() {
         )}
 
         {isStaff && (
-          <GlassPanel padding="md" radius="lg" className="flex flex-1 flex-col gap-3 rounded-[12px]">
+          <GlassPanel
+            padding="md"
+            radius="lg"
+            className="flex flex-1 flex-col gap-3 rounded-[12px]"
+          >
             <span className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
               <Users size={13} strokeWidth={1.75} />
               <span>Призначені групи</span>
             </span>
 
             {user.teacher_groups.length > 0 ? (
-              <div className="flex max-h-[112px] flex-wrap gap-2 overflow-y-auto pr-1">
+              <div className="grid max-h-[240px] grid-cols-1 gap-2.5 overflow-y-auto pr-1 sm:grid-cols-2">
                 {user.teacher_groups.map((grp) => (
                   <Link
                     key={grp.id}
-                    to={grp.content_slug ? `/courses/${grp.content_slug}` : '/defenses'}
-                    className="inline-flex items-center gap-1.5 rounded-[8px] border border-border-glass bg-bg-surface px-3 py-1.5 font-mono text-xs font-semibold text-text-main no-underline transition-colors hover:border-accent-border hover:text-accent"
+                    to={`/admin?tab=groups&group=${grp.id}`}
+                    className="group flex min-w-0 items-center justify-between gap-2.5 rounded-[10px] border border-border-glass bg-bg-surface px-3.5 py-2.5 text-inherit no-underline transition-colors hover:border-accent-border hover:bg-bg-surface-hover"
                   >
-                    <span>{grp.name}</span>
-                    {grp.content_slug && (
-                      <span className="text-[10px] text-text-dim">
-                        · {grp.content_slug.toUpperCase()}
-                      </span>
-                    )}
+                    <div className="flex min-w-0 flex-col gap-0.5">
+                      <div className="flex min-w-0 items-center gap-2">
+                        <span className="truncate font-mono text-sm font-semibold text-text-main group-hover:text-accent">
+                          {grp.name}
+                        </span>
+                        {grp.content_slug && (
+                          <span className="shrink-0 rounded-[5px] border border-border-subtle bg-bg-panel-solid px-1.5 py-0.5 font-mono text-[10px] text-text-dim">
+                            {grp.content_slug.toUpperCase()}
+                          </span>
+                        )}
+                      </div>
+                      <span className="font-sans text-[11px] text-text-dim">Склад групи</span>
+                    </div>
+                    <ArrowUpRight
+                      size={15}
+                      strokeWidth={1.75}
+                      className="shrink-0 text-text-dim transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent"
+                    />
                   </Link>
                 ))}
               </div>
@@ -382,7 +418,11 @@ export function ProfilePage() {
         )}
 
         {/* Bottom block: Continue reading last module (useful for every role!) */}
-        <GlassPanel padding="md" radius="lg" className="flex flex-1 flex-col justify-between gap-3 rounded-[12px]">
+        <GlassPanel
+          padding="md"
+          radius="lg"
+          className="flex flex-1 flex-col justify-between gap-3 rounded-[12px]"
+        >
           <span className="flex items-center gap-2 font-mono text-[11px] font-semibold tracking-wider text-text-dim uppercase">
             <BookOpen size={13} strokeWidth={1.75} />
             <span>Останній модуль</span>
