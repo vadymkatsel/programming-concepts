@@ -9,3 +9,6 @@ CREATE INDEX IF NOT EXISTS idx_allowed_emails_norm
 
 CREATE INDEX IF NOT EXISTS idx_preassigned_group
     ON public.preassigned_students (group_id);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_groups_stream_lower_name
+    ON public.groups (stream_id, lower(trim(name)));

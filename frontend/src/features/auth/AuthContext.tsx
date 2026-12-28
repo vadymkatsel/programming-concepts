@@ -10,6 +10,7 @@ import {
   type ReactNode,
 } from 'react';
 import { ApiError, apiFetch } from '@/shared/lib/api';
+import { ALLOWED_DOMAIN, ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { isSupabaseConfigured, supabase } from '@/shared/lib/supabase';
 import type { AuthMe } from './types';
 
@@ -60,24 +61,32 @@ function buildFallbackProfile(session: Session): AuthMe {
   };
 }
 
-export function mapAuthErrorMessage(rawMessage: string): string {
-  const normalized = rawMessage.toLowerCase();
+export function mapAuthErrorMessage(
+  err: { code?: string; message?: string } | string,
+): string {
+  const code = (typeof err === 'string' ? '' : (err.code ?? '')).toLowerCase();
+  const normalized = (typeof err === 'string' ? err : (err.message ?? '')).toLowerCase();
 
-  if (normalized.includes('invalid login credentials')) {
+  if (code === 'invalid_credentials' || normalized.includes('invalid login credentials')) {
     return 'Невірна електронна пошта або пароль.';
   }
-  if (normalized.includes('email not confirmed')) {
+  if (code === 'email_not_confirmed' || normalized.includes('email not confirmed')) {
     return 'Електронну пошту ще не підтверджено.';
   }
   if (
-    normalized.includes('kse.org.ua') ||
-    normalized.includes('domain') ||
-    normalized.includes('not allowed') ||
+    code === 'forbidden_domain' ||
+    code === '42501' ||
+    code === 'insufficient_privilege' ||
+    normalized.includes('42501') ||
     normalized.includes('database error saving new user')
   ) {
-    return 'Вхід дозволено лише для університетських акаунтів @kse.org.ua.';
+    return `Вхід дозволено лише для університетських акаунтів ${ALLOWED_DOMAIN_AT}.`;
   }
-  if (normalized.includes('rate limit') || normalized.includes('too many requests')) {
+  if (
+    code === 'over_request_rate_limit' ||
+    normalized.includes('rate limit') ||
+    normalized.includes('too many requests')
+  ) {
     return 'Забагато спроб входу. Спробуйте знову за хвилину.';
   }
   if (normalized.includes('network') || normalized.includes('fetch')) {
@@ -134,7 +143,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         setIsFallbackProfile(false);
         setError(
           err.message ||
-            'Доступ дозволено лише для університетських акаунтів @kse.org.ua.',
+            `Доступ дозволено лише для університетських акаунтів ${ALLOWED_DOMAIN_AT}.`,
         );
         return;
       }
@@ -205,13 +214,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const { error: oauthError } = await supabase.auth.signInWithOAuth({
       provider: 'google',
       options: {
-        queryParams: { hd: 'kse.org.ua' },
+        queryParams: { hd: ALLOWED_DOMAIN },
         redirectTo,
       },
     });
 
     if (oauthError) {
-      return { error: mapAuthErrorMessage(oauthError.message) };
+      return { error: mapAuthErrorMessage(oauthError) };
     }
 
     return { error: null };
@@ -236,7 +245,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
 
       if (signInError) {
-        return { error: mapAuthErrorMessage(signInError.message) };
+        return { error: mapAuthErrorMessage(signInError) };
       }
 
       return { error: null };

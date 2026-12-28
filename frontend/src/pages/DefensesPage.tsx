@@ -10,9 +10,10 @@ import {
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { LoginCard, useAuth, useOnboarding } from '@/features/auth';
+import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
-export function DefensesPlaceholderPage() {
+export function DefensesPage() {
   const { session, user, loading } = useAuth();
   const { openOnboarding } = useOnboarding();
 
@@ -93,7 +94,7 @@ export function DefensesPlaceholderPage() {
         {/* Crisp centered LoginCard */}
         <LoginCard
           title="Запис на захисти"
-          description="Увійди через корпоративну пошту @kse.org.ua, щоб бачити відкриті сесії своєї групи та займати місце в черзі."
+          description={`Увійди через корпоративну пошту ${ALLOWED_DOMAIN_AT}, щоб бачити відкриті сесії своєї групи та займати місце в черзі.`}
           className="relative z-10 shadow-[0_18px_48px_rgba(0,0,0,0.35)]"
         />
       </GlassPanel>

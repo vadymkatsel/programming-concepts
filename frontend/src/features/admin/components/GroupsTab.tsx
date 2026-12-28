@@ -1,6 +1,7 @@
 import { Pencil, Plus, Search, Trash2, Upload, UserMinus, X } from 'lucide-react';
 import { type FormEvent, useEffect, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { Badge, Button, ConfirmModal, Input, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
@@ -545,7 +546,7 @@ export function GroupsTab({ isSuperadmin, onNotify }: GroupsTabProps) {
                 type="email"
                 required
                 autoComplete="off"
-                placeholder="student@kse.org.ua"
+                placeholder={`student${ALLOWED_DOMAIN_AT}`}
                 value={studentEmail}
                 onFocus={() => setSuggestionsOpen(true)}
                 onBlur={() => {

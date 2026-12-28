@@ -1,5 +1,6 @@
 import { Plus, Trash2 } from 'lucide-react';
 import { type FormEvent, useState } from 'react';
+import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { Button, ConfirmModal, Input } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import { useAllowedEmails, useCreateAllowedEmail, useDeleteAllowedEmail } from '../hooks';
@@ -60,7 +61,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
         </h2>
         <p className="m-0 font-sans text-xs text-text-muted">
           Дозволяє вхід запрошеним викладачам поза доменом{' '}
-          <code className="font-mono">@kse.org.ua</code>.
+          <code className="font-mono">{ALLOWED_DOMAIN_AT}</code>.
         </p>
       </div>
 
@@ -129,7 +130,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
             ) : items.length === 0 ? (
               <tr>
                 <td colSpan={4} className="px-3 py-6 text-center font-sans text-xs text-text-dim">
-                  Whitelist порожній — доступ лише для @kse.org.ua.
+                  Whitelist порожній — доступ лише для {ALLOWED_DOMAIN_AT}.
                 </td>
               </tr>
             ) : (
@@ -170,7 +171,7 @@ export function AllowedEmailsTab({ onNotify }: AllowedEmailsTabProps) {
         title="Видалити з whitelist?"
         description={
           pendingDelete
-            ? `Email «${pendingDelete}» більше не зможе увійти на платформу (якщо не @kse.org.ua).`
+            ? `Email «${pendingDelete}» більше не зможе увійти на платформу (якщо не ${ALLOWED_DOMAIN_AT}).`
             : ''
         }
         confirmLabel="Видалити"

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { type AuthMe, LoginModal, useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
+import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 import { Badge, BrandLogo, Button } from '@/shared/ui';
 import { useTheme } from './ThemeContext';
@@ -165,7 +166,7 @@ export function TopBar() {
             size="md"
             onClick={() => setLoginModalOpen(true)}
             aria-label="Увійти до кабінету"
-            title="Увійти через @kse.org.ua"
+            title={`Увійти через ${ALLOWED_DOMAIN_AT}`}
             className="h-8.5 gap-1.5 px-2.5 font-mono text-[11px] font-semibold"
           >
             <LogIn size={14} strokeWidth={1.85} />

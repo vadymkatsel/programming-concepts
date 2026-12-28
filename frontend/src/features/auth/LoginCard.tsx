@@ -3,6 +3,7 @@ import { AlertCircle, ArrowRight, ChevronDown, KeyRound, Loader2 } from 'lucide-
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/shared/lib/cn';
+import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
 import { Button } from '@/shared/ui';
 import { useAuth } from './AuthContext';
 
@@ -44,7 +45,7 @@ function GoogleMark() {
 
 export function LoginCard({
   title = 'Вхід до кабінету',
-  description = 'Використовуй корпоративну пошту @kse.org.ua для доступу до захистів, оцінок та прогресу.',
+  description = `Використовуй корпоративну пошту ${ALLOWED_DOMAIN_AT} для доступу до захистів, оцінок та прогресу.`,
   showCoursesLink = true,
   className,
 }: LoginCardProps) {
@@ -88,21 +89,35 @@ export function LoginCard({
   useEffect(() => {
     const searchParams = new URLSearchParams(window.location.search);
     const hashParams = new URLSearchParams(window.location.hash.replace(/^#/, ''));
+    const errorCode = (
+      searchParams.get('error_code') ||
+      hashParams.get('error_code') ||
+      searchParams.get('error') ||
+      hashParams.get('error') ||
+      ''
+    ).toLowerCase();
     const oauthError =
       searchParams.get('error_description') ||
       hashParams.get('error_description') ||
       searchParams.get('error') ||
       hashParams.get('error');
 
-    if (!oauthError) return;
+    if (!oauthError && !errorCode) return;
 
-    const decoded = oauthError.replace(/\+/g, ' ');
-    if (decoded.toLowerCase().includes('access_denied')) {
+    const decoded = (oauthError ?? '').replace(/\+/g, ' ');
+    const normalized = decoded.toLowerCase();
+    if (errorCode === 'access_denied' || normalized.includes('access_denied')) {
       setFormError('Вхід через Google було скасовано.');
-    } else if (decoded.includes('kse.org.ua') || decoded.toLowerCase().includes('database error')) {
-      setFormError('Доступ дозволено лише для корпоративної пошти @kse.org.ua.');
+    } else if (
+      errorCode === 'forbidden_domain' ||
+      errorCode === '42501' ||
+      errorCode === 'unexpected_failure' ||
+      normalized.includes('42501') ||
+      normalized.includes('database error saving new user')
+    ) {
+      setFormError(`Доступ дозволено лише для корпоративної пошти ${ALLOWED_DOMAIN_AT}.`);
     } else {
-      setFormError(`Не вдалося увійти через Google: ${decoded}`);
+      setFormError(`Не вдалося увійти через Google: ${decoded || errorCode}`);
     }
   }, []);
 
@@ -192,7 +207,7 @@ export function LoginCard({
         ) : (
           <GoogleMark />
         )}
-        <span className="truncate">Увійти через Google (@kse.org.ua)</span>
+        <span className="truncate">Увійти через Google ({ALLOWED_DOMAIN_AT})</span>
       </Button>
 
       <Collapsible.Root
@@ -237,7 +252,7 @@ export function LoginCard({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 disabled={!isConfigured || isBusy}
-                placeholder="name@kse.org.ua"
+                placeholder={`name${ALLOWED_DOMAIN_AT}`}
                 className="h-9 w-full min-w-0 rounded-[6px] border border-border-glass bg-bg-surface px-3 font-mono text-xs text-text-main placeholder:text-text-dim transition-colors duration-150 focus:border-accent-border focus:outline-none disabled:opacity-50"
               />
             </div>

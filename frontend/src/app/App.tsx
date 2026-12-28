@@ -4,9 +4,9 @@ import { AuthProvider } from '@/features/auth';
 import { AdminPage } from '@/pages/AdminPage';
 import { AuthorsPage } from '@/pages/AuthorsPage';
 import { CoursePage } from '@/pages/CoursePage';
-import { DefensesPlaceholderPage } from '@/pages/DefensesPlaceholderPage';
+import { DefensesPage } from '@/pages/DefensesPage';
 import { HomePage } from '@/pages/HomePage';
-import { ProfilePlaceholderPage } from '@/pages/ProfilePlaceholderPage';
+import { ProfilePage } from '@/pages/ProfilePage';
 import { AppShell } from './AppShell';
 import { ThemeProvider } from './ThemeContext';
 
@@ -31,8 +31,8 @@ export function App() {
                 <Route path="/" element={<HomePage />} />
                 <Route path="/courses/:slug" element={<CoursePage />} />
                 <Route path="/courses/:slug/*" element={<CoursePage />} />
-                <Route path="/defenses" element={<DefensesPlaceholderPage />} />
-                <Route path="/profile" element={<ProfilePlaceholderPage />} />
+                <Route path="/defenses" element={<DefensesPage />} />
+                <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="/admin/*" element={<AdminPage />} />
                 <Route path="/authors" element={<AuthorsPage />} />

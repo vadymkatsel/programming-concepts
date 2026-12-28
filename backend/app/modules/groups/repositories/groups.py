@@ -205,7 +205,7 @@ async def create_group_if_missing(
         await cur.execute(
             "INSERT INTO public.groups (stream_id, name, is_active) "
             "VALUES (%s, %s, TRUE) "
-            "ON CONFLICT (stream_id, name) DO NOTHING "
+            "ON CONFLICT DO NOTHING "
             "RETURNING id",
             (stream_id, name),
         )

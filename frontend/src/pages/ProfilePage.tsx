@@ -122,7 +122,7 @@ function getInitials(user: AuthMe): string {
   return (user.email[0] ?? 'U').toUpperCase();
 }
 
-export function ProfilePlaceholderPage() {
+export function ProfilePage() {
   const { session, user, loading, error, isFallbackProfile, signOut } = useAuth();
   const { openOnboarding } = useOnboarding();
   const [signingOut, setSigningOut] = useState(false);

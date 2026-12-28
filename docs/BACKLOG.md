@@ -32,6 +32,8 @@
 - [ ] `P2-02` Опційна інтерактивна клітинка перевірки задач усередині практик.
 - [ ] `P2-03` **Pre-assign викладачів до першого входу:** окрема таблиця `preassigned_roles` + підтримка в тригері `handle_new_user`, щоб викладачів можна було призначати (і коректно розпізнавати в CSV-імпорті) ще до їхнього першого Google OAuth логіну. *Поточне обмеження:* викладач 1 раз логіниться через Google → `superadmin` призначає роль і групи у `/admin`.
 - [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
+- [ ] `ARCH-02` Feature flags потоку (`streams.features JSONB`, напр. `{defenses: true, pyodide: false}`) для вмикання/вимикання сервісів під конкретний курс.
+- [ ] `CONTENT-01` Автододавання курсів: build-time генерація реєстру курсів і модулів із `content/courses/<slug>/` замість тимчасового ручного `manifest.ts` (можна поєднати зі скриптом індексу пошуку `P1-04`).
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
 - [ ] `OPT-02` **«Про ресурс» та «Музей версій» (v1 → v4):** перейменування розділу `/authors` у «Про ресурс» із галереєю скриншотів та історією еволюції всіх 4 версій сайту (потрібен доступ до гілки `main` / історії старого Quarto-репо для рендеру v1–v3).
 
@@ -45,6 +47,7 @@
 - [x] **`P0-05` Адмінка ролей, потоків і груп:** слайси `modules/groups/` + `modules/users/`, `infra/permissions.py`, `403` security-лог, `/admin` UI (Radix + TanStack Query).
 - [x] **`P0-06a` Moodle CSV-імпорт + Bulk-Detach:** `groups/repositories/{streams,assignments,groups,roster}.py`, `dry_run=true`, `group_mapping`, `GROUP_MISMATCH`, `CsvImportModal`, пошук у складі групи, 75/75 `pytest`.
 - [x] **`P0-06b` Референс-гайд по захистах + UI-поліровка:** `OnboardingModal` (ручний запуск), grid-free ambient-градієнти + `--reader-glow`, GPU-мікроанімації (`opacity`/`transform`, `prefers-reduced-motion`, фікс Tailwind v4 `translate`/`scale`), нова сторінка `AuthorsPage`.
+- [x] **`TECH-01` & індекси перед Wave 2:** `VITE_ALLOWED_DOMAIN` (`shared/lib/config.ts`, `.env.example`, GitHub Actions), перевірка помилок домену за кодом (`FORBIDDEN_DOMAIN` / `42501`) замість `includes('kse.org.ua')`, `002_indexes.sql`, (`idx_groups_stream_lower_name`, `ON CONFLICT DO NOTHING`), перейменовано `ProfilePage.tsx` та `DefensesPage.tsx`.
 
 </details>
 
