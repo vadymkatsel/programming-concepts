@@ -2,11 +2,14 @@
 .env
 .env.local
 .env.*.local
+.env.e2e
 *.pem
 *.key
 
 # Node / Frontend
 node_modules/
+e2e/node_modules/
+e2e/logs/
 frontend/dist/
 frontend/.vite/
 *.tsbuildinfo

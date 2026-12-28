@@ -6,26 +6,25 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 2** — сервіс «Запис на захист» (`P0-07` / `P0-08`).
-- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, естетична поліровка й нова `AuthorsPage`).
+- **Етап:** **Wave 2b — Pre-MVP Quick Wins** (`CONTENT-01`, `P1-04`, `P1-06`, `P1-01`).
+- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
 ## Активна черга
 
-### Wave 2 — Сервіс «Запис на захист» (`P0-07`, `P0-08`)
-- [ ] **[Агент] `P0-07` Панель викладача (`/defenses`):** створення/редагування сесій захисту (лише автор `teacher` + `superadmin` із фільтром «Мої сесії» за замовчуванням), таблиця черги (`#`, `~час`, студент, група, робота, статус `active / completed / failed`, оцінка/нотатка, авто-`completed` при виставленні оцінки), плюс ручні дії викладача: `+ Додати в чергу`, `Перенести в іншу сесію` (вкл. `draft` на пріоритетний `#1`), `Змінити # / Своп` та `Прибрати з черги`.
-- [ ] **[Агент] `P0-08` Запис студента (`/defenses`):** приватна «лотерея» (`available_tickets_count` + `my_bookings`), атомарний `FOR UPDATE` запис 1–2 тікетів (`open` і `now < ends_at`), самостійний вихід без зсувів (`open` і `now < starts_at`), Google Calendar URL + `.ics`. *Обов'язковий тест-гейт:* `pytest` тест конкурентності саме по **реальному PostgreSQL** (не SQLite!) в явній транзакції, сумісній із Supabase Transaction Pooler (`:6543`).
+### Wave 2b — Pre-MVP Quick Wins (до релізу MVP)
+- [ ] **[Агент] `CONTENT-01` Автододавання курсів (build-time маніфест):** автогенерація реєстру курсів і модулів із `content/courses/<slug>/` замість ручного `manifest.ts` (фундамент для пошуку `P1-04`).
+- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (0 запитів до API, фільтрація за видимими модулями).
+- [ ] **[Агент] `P1-06` Картка оцінок і прогресу робіт студента:** перелік `stream_assignments` із `my_status` та `my_grade` на `/defenses` (бекенд уже готовий — 0 міграцій і 0 нових ендпоінтів).
+- [ ] **[Агент] `P1-01` Керування модулями курсу:** слайс `modules/courses/` (`GET /courses/{slug}/modules`, `PATCH /courses/{slug}/modules/reorder`), порядок і вкл/викл модулів (`course_modules`) із панелі викладача.
 
-### Wave 3 — P1 (Moodle у таблиці, Грейдинг, Модулі, Пошук, PDF)
-- [ ] **[Агент] `P1-01` Керування модулями курсу:** порядок і вкл/викл модулів (`course_modules`) із панелі викладача.
+### Wave 3 — P1 (Moodle, PDF, Spotlight-онбординг)
 - [ ] **[Агент] `P1-02` Moodle у таблиці захисту:** поле non-persistent Moodle-токена (в пам'яті React), підтягування сабмітів студентів і виставлення оцінки в 1 клік через `app/infra/moodle.py`.
 - [ ] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** перенести логіку автоматизованого оцінювання в адмін-панель (`modules/grading/`) + opt-in дисклеймер для зашифрованого збереження токена.
-- [ ] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time індекс `search-index.json` на GitHub Pages + клієнтський `MiniSearch` (0 запитів до API, фільтрація за видимими модулями).
 - [ ] **[Агент] `P1-05` PDF-експорт:** build-time генерація `.pdf` у GitHub Actions через **Pandoc + Typst** (препроцесор `{pyodide-python}` → звичайні `python`-блоки + Quarto callouts/формули), пряме скачування статики з GitHub Pages (0 запитів до API).
-- [ ] **[Агент] `P1-06` Картка оцінок студента:** перелік асайментів поруч із захистами на `/defenses` (статус захисту + оцінка).
-- [ ] **[Агент] `P1-07` Інтерактивний spotlight-онбординг (студент + викладач):** затемнення фону, анімована підсвітка реальних кнопок і секцій на `/defenses` та `/admin` із покроковими підказками окремо для студента й викладача (після готовності Wave 2).
+- [ ] **[Агент] `P1-07` Інтерактивний spotlight-онбординг (студент + викладач):** затемнення фону, анімована підсвітка реальних кнопок і секцій на `/defenses` та `/admin` із покроковими підказками окремо для студента й викладача.
 
 ### P2 / Ідеї на потім
 - [ ] `P2-01` Прогрес студента та аналітика по вивчених модулях і задачах.
@@ -33,11 +32,20 @@
 - [ ] `P2-03` **Pre-assign викладачів до першого входу:** окрема таблиця `preassigned_roles` + підтримка в тригері `handle_new_user`, щоб викладачів можна було призначати (і коректно розпізнавати в CSV-імпорті) ще до їхнього першого Google OAuth логіну. *Поточне обмеження:* викладач 1 раз логіниться через Google → `superadmin` призначає роль і групи у `/admin`.
 - [ ] `OPS-01` Політика очищення БД (Data Retention): автоочищення або кнопка в адмінці для старих `preassigned_students` архівних потоків, `cancelled` тікетів (> 90 днів), покинутих `draft` сесій та неактивних слухачів без групи (> 1 року).
 - [ ] `ARCH-02` Feature flags потоку (`streams.features JSONB`, напр. `{defenses: true, pyodide: false}`) для вмикання/вимикання сервісів під конкретний курс.
-- [ ] `CONTENT-01` Автододавання курсів: build-time генерація реєстру курсів і модулів із `content/courses/<slug>/` замість тимчасового ручного `manifest.ts` (можна поєднати зі скриптом індексу пошуку `P1-04`).
 - [ ] `OPT-01` Сезонний декор (гірлянда/сніг із перемикачем, як на старому сайті).
 - [ ] `OPT-02` **«Про ресурс» та «Музей версій» (v1 → v4):** перейменування розділу `/authors` у «Про ресурс» із галереєю скриншотів та історією еволюції всіх 4 версій сайту (потрібен доступ до гілки `main` / історії старого Quarto-репо для рендеру v1–v3).
 
 ---
+
+<details>
+<summary><strong>Завершено — Wave 2 (Запис на захист P0-07 / P0-08, UX-поліровка, QA-01)</strong></summary>
+
+- [x] **`P0-07` Панель викладача (`/defenses`):** бекенд `modules/defenses/` (`services/{sessions,bookings}.py`, `repositories/{sessions,bookings}.py`, `DbConn` / `DbConnDep`, TOCTOU-захищені транзакції, 3-кроковий swap, deadlock-free transfer, `backend-tests.yml` з `postgres:16`); фронтенд `TeacherDefensesWorkspace`, `SessionFormModal` (необов'язкова назва + пресети пар KSE 1–8), `Активні`/`Архів` із фільтром дат, `TeacherQueueTable` з інлайн-статусом/оцінкою/нотаткою та `Manual`/`Transfer`/`Reorder` модалками.
+- [x] **`P0-08` Запис студента (`/defenses`):** приватна «лотерея» (`available_tickets_count` + `my_bookings`), атомарний `FOR UPDATE` запис, самостійний вихід без зсувів до `starts_at`, `BookTicketsModal`, `StudentTicketCard` (пілюля `#N`, `~HH:MM орієнтовно`, Google Calendar + `.ics`), оновлений `ProfilePage` (картки груп + deep-link `/admin?tab=groups&group=<id>`).
+- [x] **Адмін UX та надійність БД:** `confirm_reassign` (`409 ALREADY_IN_GROUP` + `ConfirmModal`), `StreamsTab` кнопка `Приховати роботу`/`Показати` та inline quick-action на `409`, харденінг `AsyncConnectionPool` (`check_connection`, `max_idle=60`, `max_lifetime=300`, TCP keepalives) і CORS-safe `unhandled_error_handler` (`88 passed, 1 skipped`).
+- [x] **`QA-01` E2E-аудит (Playwright, 3 ізольовані контексти):** `e2e/qa01-audit.mjs` (`.env.e2e` у `.gitignore`) — 5/5 `PASS` у потоці `AUDIT` (`G1`) із повним `finally`-прибиранням (RBAC, CSV BOM + ідемпотентність + `bulk-detach`, `Promise.all` + приватність, «Мадам Умна», часові вікна скасування).
+
+</details>
 
 <details>
 <summary><strong>Завершено — Wave 1 (Інфраструктура, Auth, Адмінка, CSV-імпорт, UI-поліровка)</strong></summary>
