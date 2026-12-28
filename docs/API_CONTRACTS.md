@@ -131,29 +131,41 @@
   ]
 }
 ```
-- **Для `teacher` / `superadmin`:** усі сесії викладача (включно з `draft`/`closed`) із лічильниками зайнятих тікетів.
+- **Для `teacher` / `superadmin`:** сесії захисту (включно з `draft`/`closed`) із лічильниками зайнятих тікетів. `teacher` бачить лише власні сесії (`teacher_id == user.id`); `superadmin` може фільтрувати за `?mine=true|false&teacher_id=&stream_id=&status=` (у UI за замовчуванням `mine=true`).
 
 ### `POST /defenses/sessions`, `PATCH /defenses/sessions/{session_id}`, `DELETE /defenses/sessions/{session_id}`
-CRUD сесій захисту (`teacher` для своїх груп | `superadmin`). При `status: "closed"` підтримує `auto_complete_active: true` (переводить усі `active`-тікети в `completed`).
+CRUD сесій захисту (лише автор `teacher_id == user.id` для своїх груп | `superadmin`). Закриття (`status: "closed"`) зупиняє запис студентів і **не** змінює статуси тікетів (`active`-записи залишаються видимими для ручного перенесення або оцінювання).
 
 ### `POST /defenses/sessions/{session_id}/bookings`
-Атомарний запис студента (`FOR UPDATE`): видає по 1 окремому тікету (`queue_position`) на кожен обраний `assignment_id` (у межах `max_tickets_per_student`).
+Атомарний запис студента (`FOR UPDATE`): видає по 1 окремому тікету (`queue_position`) на кожен обраний `assignment_id` (у межах `max_tickets_per_student`). Дозволено, доки `status == 'open'` і `now < ends_at`.
 - **Auth:** `student`.
 - **Request:** `{ "assignment_ids": ["uuid-a2", "uuid-a3"] }`
 - **Response `201`:** `{ "tickets": [ ... ] }`
 
 ### `DELETE /defenses/bookings/{booking_id}`
 Вихід студента з черги по конкретному тікету (`status = 'cancelled'`, номери інших не зсуваються).
-- **Auth:** `student` (власник тікета).
+- **Auth:** `student` (власник тікета, лише доки `status == 'open'` і `now < starts_at`) або автор сесії (`teacher`) / `superadmin` (у будь-який час).
 - **Response `204`:** No Content.
 
 ### `GET /defenses/sessions/{session_id}/table`
-Дані для **єдиної таблиці проведення захисту** викладача (`teacher` | `superadmin`):
-- Без `X-Moodle-Token`: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка).
+Дані для **єдиної таблиці проведення захисту** викладача (автор сесії `teacher` | `superadmin`):
+- Без `X-Moodle-Token`: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка, нотатка).
 - Із `X-Moodle-Token` (P1, через `app/infra/moodle.py`): `moodle_enriched: true`, підтягуються сабміти студентів із Moodle (текст, лінки, файли або відсутність сабміту).
 
+### `POST /defenses/sessions/{session_id}/bookings/manual`
+Ручне додавання студента в чергу викладачем (автор сесії `teacher` | `superadmin`, може обходити `max_tickets_per_student`; опційний `queue_position` або авто-наступний вільний слот у межах `FOR UPDATE`).
+- **Request:** `{ "student_id": "uuid", "assignment_id": "uuid", "queue_position": 5 | null }`
+
+### `POST /defenses/bookings/{booking_id}/transfer`
+Атомарне перенесення тікета в іншу сесію (`draft` або `open`) того самого викладача (або будь-яку для `superadmin`): у єдиній транзакції поточний тікет → `cancelled`, у цільовій сесії (`FOR UPDATE`) видається перший вільний слот (`#1`, `#2`... або заданий `queue_position`).
+- **Request:** `{ "target_session_id": "uuid", "queue_position": null }`
+
+### `POST /defenses/sessions/{session_id}/bookings/reorder`
+Атомарна зміна позиції тікета на інший вільний слот або swap двох тікетів місцями в межах сесії (`FOR UPDATE`, автор сесії `teacher` | `superadmin`).
+- **Request:** `{ "booking_id": "uuid", "target_position": 4 }` *(якщо `target_position` зайнятий іншим активним тікетом — виконується транзакційний swap).*
+
 ### `PATCH /defenses/bookings/{booking_id}`
-Оновлення рядка в таблиці викладача (`teacher` | `superadmin`): зміна `status` (`active | completed | failed`), `grade`, `teacher_note` та опційний `push_to_moodle: true` (1 клік — пуш оцінки в Moodle API + переведення в `completed`).
+Оновлення рядка в таблиці викладача (автор сесії `teacher` | `superadmin`): зміна `status` (`active | completed | failed | cancelled`), `grade`, `teacher_note` та опційний `push_to_moodle: true` (1 клік — пуш оцінки в Moodle API + переведення в `completed`). Якщо передано `grade` для `active`-тікета без явного `status` — автоматично переходить у `completed` (`graded_at = now()`).
 
 ---
 

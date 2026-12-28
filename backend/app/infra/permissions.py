@@ -31,6 +31,8 @@ class Permission(StrEnum):
     CSV_CREATE_GROUPS = "groups:csv_create"
     USERS_READ = "users:read"
     STUDENTS_MANAGE = "students:manage"
+    DEFENSES_MANAGE = "defenses:manage"
+    DEFENSES_BOOK = "defenses:book"
     USER_ROLES_MANAGE = "user_roles:manage"
     ALLOWED_EMAILS_MANAGE = "allowed_emails:manage"
 
@@ -54,9 +56,10 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.CSV_CREATE_GROUPS,
             Permission.USERS_READ,
             Permission.STUDENTS_MANAGE,
+            Permission.DEFENSES_MANAGE,
         }
     ),
-    "student": frozenset(),
+    "student": frozenset({Permission.DEFENSES_BOOK}),
 }
 
 # Switch any entry between AccessScope.STREAM and AccessScope.GROUP (or ALL) in one line.
@@ -66,6 +69,7 @@ TEACHER_SCOPE_POLICY: dict[str, AccessScope] = {
     "groups_read": AccessScope.STREAM,
     "students_read": AccessScope.STREAM,
     "students_manage": AccessScope.STREAM,
+    "defense_groups": AccessScope.GROUP,
 }
 
 

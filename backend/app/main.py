@@ -15,6 +15,7 @@ from app.infra.config import Settings, get_settings
 from app.infra.db import create_db_pool
 from app.infra.errors import AppError, app_error_handler, validation_error_handler
 from app.modules.auth import router as auth_router
+from app.modules.defenses import router as defenses_router
 from app.modules.groups import router as groups_router
 from app.modules.users import router as users_router
 
@@ -72,6 +73,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     application.add_exception_handler(RequestValidationError, validation_error_handler)
 
     application.include_router(auth_router, prefix="/api/v1")
+    application.include_router(defenses_router, prefix="/api/v1")
     application.include_router(groups_router, prefix="/api/v1")
     application.include_router(users_router, prefix="/api/v1")
 

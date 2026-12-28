@@ -24,6 +24,178 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/defenses/sessions": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Sessions
+         * @description List role-adaptive defense sessions (private lottery for students).
+         */
+        get: operations["list_sessions_api_v1_defenses_sessions_get"];
+        put?: never;
+        /**
+         * Create Session
+         * @description Create a new defense session linked to one or more groups.
+         */
+        post: operations["create_session_api_v1_defenses_sessions_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Delete Session
+         * @description Delete an empty defense session (no non-cancelled bookings).
+         */
+        delete: operations["delete_session_api_v1_defenses_sessions__session_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Session
+         * @description Update a defense session (closing stops new bookings without altering ticket statuses).
+         */
+        patch: operations["update_session_api_v1_defenses_sessions__session_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Book Tickets
+         * @description Atomically book 1..N tickets (1 work = 1 ticket) into an open defense session.
+         */
+        post: operations["book_tickets_api_v1_defenses_sessions__session_id__bookings_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/bookings/{booking_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Cancel Booking
+         * @description Cancel a booking without shifting other queue positions.
+         */
+        delete: operations["cancel_booking_api_v1_defenses_bookings__booking_id__delete"];
+        options?: never;
+        head?: never;
+        /**
+         * Update Booking
+         * @description Update booking status, grade (auto-completes active rows), or teacher note.
+         */
+        patch: operations["update_booking_api_v1_defenses_bookings__booking_id__patch"];
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/table": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Session Table
+         * @description Fetch the teacher defense queue table for a session.
+         */
+        get: operations["get_session_table_api_v1_defenses_sessions__session_id__table_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/bookings/manual": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create Manual Booking
+         * @description Manually add a student booking (bypasses per-student limit, enforces max_tickets).
+         */
+        post: operations["create_manual_booking_api_v1_defenses_sessions__session_id__bookings_manual_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/bookings/{booking_id}/transfer": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Transfer Booking
+         * @description Atomically transfer an active booking to a draft or open session in the same stream.
+         */
+        post: operations["transfer_booking_api_v1_defenses_bookings__booking_id__transfer_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/bookings/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Reorder Booking
+         * @description Atomically move an active booking to a free slot or swap with another active booking.
+         */
+        post: operations["reorder_booking_api_v1_defenses_sessions__session_id__bookings_reorder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams": {
         parameters: {
             query?: never;
@@ -439,6 +611,44 @@ export interface components {
             group_mapping?: string | null;
         };
         /**
+         * BookingReorderRequest
+         * @description Request contract for POST /api/v1/defenses/sessions/{session_id}/bookings/reorder.
+         */
+        BookingReorderRequest: {
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            /** Target Position */
+            target_position: number;
+        };
+        /**
+         * BookingTransferRequest
+         * @description Request contract for POST /api/v1/defenses/bookings/{booking_id}/transfer.
+         */
+        BookingTransferRequest: {
+            /**
+             * Target Session Id
+             * Format: uuid
+             */
+            target_session_id: string;
+            /** Queue Position */
+            queue_position?: number | null;
+        };
+        /**
+         * BookingUpdateRequest
+         * @description Request contract for PATCH /api/v1/defenses/bookings/{booking_id}.
+         */
+        BookingUpdateRequest: {
+            /** Status */
+            status?: ("active" | "completed" | "failed" | "cancelled") | null;
+            /** Grade */
+            grade?: number | null;
+            /** Teacher Note */
+            teacher_note?: string | null;
+        };
+        /**
          * BulkDetachRequest
          * @description Request contract for POST /api/v1/groups/{group_id}/students/bulk-detach.
          */
@@ -544,6 +754,193 @@ export interface components {
             action: "create" | "update" | "unchanged";
             /** Note */
             note: string | null;
+        };
+        /**
+         * DefenseAssignmentRef
+         * @description Minimal assignment metadata attached to a defense ticket.
+         */
+        DefenseAssignmentRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Work Type */
+            work_type: string;
+            /** Title */
+            title: string;
+            /** Max Grade */
+            max_grade: number;
+        };
+        /**
+         * DefenseGroupRef
+         * @description Minimal group reference linked to a defense session or booking.
+         */
+        DefenseGroupRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Name */
+            name: string;
+            /** Stream Code */
+            stream_code: string;
+        };
+        /**
+         * DefenseSessionCreateRequest
+         * @description Request contract for POST /api/v1/defenses/sessions.
+         */
+        DefenseSessionCreateRequest: {
+            /**
+             * Stream Id
+             * Format: uuid
+             */
+            stream_id: string;
+            /** Group Ids */
+            group_ids: string[];
+            /** Title */
+            title: string;
+            /**
+             * Description
+             * @default
+             */
+            description?: string;
+            /**
+             * Location Or Link
+             * @default
+             */
+            location_or_link?: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Avg Duration Min */
+            avg_duration_min: number;
+            /** Max Tickets */
+            max_tickets: number;
+            /**
+             * Max Tickets Per Student
+             * @default 2
+             */
+            max_tickets_per_student?: number;
+            /**
+             * Status
+             * @default draft
+             * @enum {string}
+             */
+            status?: "draft" | "open" | "closed";
+            /** Teacher Id */
+            teacher_id?: string | null;
+        };
+        /**
+         * DefenseSessionListResponse
+         * @description Response contract for GET /api/v1/defenses/sessions.
+         */
+        DefenseSessionListResponse: {
+            /** Sessions */
+            sessions: components["schemas"]["DefenseSessionResponse"][];
+        };
+        /**
+         * DefenseSessionResponse
+         * @description Role-adaptive defense session card/row (student sees no foreign bookings).
+         */
+        DefenseSessionResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Stream Id
+             * Format: uuid
+             */
+            stream_id: string;
+            /** Stream Code */
+            stream_code: string;
+            /** Stream Name */
+            stream_name: string;
+            /** Title */
+            title: string;
+            /** Description */
+            description: string;
+            teacher: components["schemas"]["DefenseTeacherRef"];
+            /** Location Or Link */
+            location_or_link: string;
+            /**
+             * Starts At
+             * Format: date-time
+             */
+            starts_at: string;
+            /**
+             * Ends At
+             * Format: date-time
+             */
+            ends_at: string;
+            /** Avg Duration Min */
+            avg_duration_min: number;
+            /** Max Tickets */
+            max_tickets: number;
+            /** Occupied Tickets Count */
+            occupied_tickets_count: number;
+            /** Available Tickets Count */
+            available_tickets_count: number;
+            /** Max Tickets Per Student */
+            max_tickets_per_student: number;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "draft" | "open" | "closed";
+            /** Groups */
+            groups: components["schemas"]["DefenseGroupRef"][];
+            /** My Bookings */
+            my_bookings: components["schemas"]["StudentBookingResponse"][];
+        };
+        /**
+         * DefenseSessionUpdateRequest
+         * @description Request contract for PATCH /api/v1/defenses/sessions/{session_id}.
+         */
+        DefenseSessionUpdateRequest: {
+            /** Group Ids */
+            group_ids?: string[] | null;
+            /** Title */
+            title?: string | null;
+            /** Description */
+            description?: string | null;
+            /** Location Or Link */
+            location_or_link?: string | null;
+            /** Starts At */
+            starts_at?: string | null;
+            /** Ends At */
+            ends_at?: string | null;
+            /** Avg Duration Min */
+            avg_duration_min?: number | null;
+            /** Max Tickets */
+            max_tickets?: number | null;
+            /** Max Tickets Per Student */
+            max_tickets_per_student?: number | null;
+            /** Status */
+            status?: ("draft" | "open" | "closed") | null;
+        };
+        /**
+         * DefenseTeacherRef
+         * @description Minimal teacher reference attached to a defense session.
+         */
+        DefenseTeacherRef: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /** Full Name */
+            full_name: string;
         };
         /**
          * GroupCreateRequest
@@ -715,6 +1112,29 @@ export interface components {
             db: "connected" | "not_configured" | "error";
         };
         /**
+         * ManualBookingCreateRequest
+         * @description Request contract for POST /api/v1/defenses/sessions/{session_id}/bookings/manual.
+         */
+        ManualBookingCreateRequest: {
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /**
+             * Assignment Id
+             * Format: uuid
+             */
+            assignment_id: string;
+            /** Queue Position */
+            queue_position?: number | null;
+            /**
+             * Teacher Note
+             * @default
+             */
+            teacher_note?: string;
+        };
+        /**
          * StreamAssignmentCreateRequest
          * @description Request contract for POST /api/v1/streams/{stream_id}/assignments.
          */
@@ -876,6 +1296,53 @@ export interface components {
             is_archived?: boolean | null;
         };
         /**
+         * StudentBookingCreateRequest
+         * @description Request contract for POST /api/v1/defenses/sessions/{session_id}/bookings.
+         */
+        StudentBookingCreateRequest: {
+            /** Assignment Ids */
+            assignment_ids: string[];
+        };
+        /**
+         * StudentBookingCreateResponse
+         * @description Response contract for booking creation endpoints.
+         */
+        StudentBookingCreateResponse: {
+            /** Tickets */
+            tickets: components["schemas"]["StudentBookingResponse"][];
+        };
+        /**
+         * StudentBookingResponse
+         * @description Student-visible view of their own ticket inside a session.
+         */
+        StudentBookingResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Queue Position */
+            queue_position: number;
+            /**
+             * Estimated Start At
+             * Format: date-time
+             */
+            estimated_start_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed" | "failed" | "cancelled";
+            /** Grade */
+            grade: number | null;
+            assignment: components["schemas"]["DefenseAssignmentRef"];
+        };
+        /**
          * TeacherRef
          * @description Minimal teacher reference attached to a group.
          */
@@ -891,6 +1358,17 @@ export interface components {
             email: string;
         };
         /**
+         * TeacherSessionTableResponse
+         * @description Response contract for GET /api/v1/defenses/sessions/{session_id}/table.
+         */
+        TeacherSessionTableResponse: {
+            session: components["schemas"]["DefenseSessionResponse"];
+            /** Moodle Enriched */
+            moodle_enriched: boolean;
+            /** Rows */
+            rows: components["schemas"]["TeacherTableRowResponse"][];
+        };
+        /**
          * TeacherSummary
          * @description Minimal teacher profile attached to a group summary.
          */
@@ -902,6 +1380,64 @@ export interface components {
             id: string;
             /** Full Name */
             full_name: string;
+        };
+        /**
+         * TeacherTableRowResponse
+         * @description Single row inside the teacher defense queue table.
+         */
+        TeacherTableRowResponse: {
+            /**
+             * Id
+             * Format: uuid
+             */
+            id: string;
+            /**
+             * Session Id
+             * Format: uuid
+             */
+            session_id: string;
+            /** Queue Position */
+            queue_position: number;
+            /**
+             * Estimated Start At
+             * Format: date-time
+             */
+            estimated_start_at: string;
+            /**
+             * Status
+             * @enum {string}
+             */
+            status: "active" | "completed" | "failed" | "cancelled";
+            /**
+             * Student Id
+             * Format: uuid
+             */
+            student_id: string;
+            /** Student Name */
+            student_name: string;
+            /** Student Email */
+            student_email: string;
+            /** Group Id */
+            group_id: string | null;
+            /** Group Name */
+            group_name: string | null;
+            assignment: components["schemas"]["DefenseAssignmentRef"];
+            /** Grade */
+            grade: number | null;
+            /** Graded At */
+            graded_at: string | null;
+            /** Teacher Note */
+            teacher_note: string;
+            /**
+             * Created At
+             * Format: date-time
+             */
+            created_at: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
         };
         /**
          * UserAdminResponse
@@ -998,6 +1534,372 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+        };
+    };
+    list_sessions_api_v1_defenses_sessions_get: {
+        parameters: {
+            query?: {
+                mine?: boolean | null;
+                teacher_id?: string | null;
+                stream_id?: string | null;
+                status?: ("draft" | "open" | "closed") | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenseSessionListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_session_api_v1_defenses_sessions_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefenseSessionCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenseSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_session_api_v1_defenses_sessions__session_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_session_api_v1_defenses_sessions__session_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DefenseSessionUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DefenseSessionResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    book_tickets_api_v1_defenses_sessions__session_id__bookings_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["StudentBookingCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["StudentBookingCreateResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    cancel_booking_api_v1_defenses_bookings__booking_id__delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    update_booking_api_v1_defenses_bookings__booking_id__patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingUpdateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherTableRowResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_session_table_api_v1_defenses_sessions__session_id__table_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherSessionTableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    create_manual_booking_api_v1_defenses_sessions__session_id__bookings_manual_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ManualBookingCreateRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherTableRowResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    transfer_booking_api_v1_defenses_bookings__booking_id__transfer_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingTransferRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherTableRowResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_booking_api_v1_defenses_sessions__session_id__bookings_reorder_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BookingReorderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["TeacherSessionTableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };

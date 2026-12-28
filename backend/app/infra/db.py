@@ -1,15 +1,17 @@
 """Async PostgreSQL connection pool (psycopg3) for Supabase PgBouncer Transaction Mode."""
 
 from collections.abc import AsyncIterator
-from typing import Any
+from typing import Annotated, Any
 
-from fastapi import Request, status
+from fastapi import Depends, Request, status
 from psycopg import AsyncConnection
 from psycopg.rows import dict_row
 from psycopg_pool import AsyncConnectionPool
 
 from app.infra.config import Settings
 from app.infra.errors import AppError, ErrorCode
+
+DbConn = AsyncConnection[dict[str, Any]]
 
 
 def create_db_pool(settings: Settings) -> AsyncConnectionPool[Any] | None:
@@ -35,7 +37,7 @@ def create_db_pool(settings: Settings) -> AsyncConnectionPool[Any] | None:
     )
 
 
-async def get_db_conn(request: Request) -> AsyncIterator[AsyncConnection[dict[str, Any]]]:
+async def get_db_conn(request: Request) -> AsyncIterator[DbConn]:
     """FastAPI dependency yielding an async psycopg connection from the app pool."""
     pool: AsyncConnectionPool[Any] | None = getattr(request.app.state, "db_pool", None)
     if pool is None:
@@ -47,3 +49,6 @@ async def get_db_conn(request: Request) -> AsyncIterator[AsyncConnection[dict[st
 
     async with pool.connection() as conn:
         yield conn
+
+
+DbConnDep = Annotated[DbConn, Depends(get_db_conn)]
