@@ -234,7 +234,11 @@ export function CoursePage() {
       />
 
       {/* Island 2: Center Reader */}
-      <div className={styles.readerIsland} data-panels={panelsState}>
+      <div
+        className={styles.readerIsland}
+        data-panels={panelsState}
+        data-course-theme={course.theme}
+      >
         {/* Editor Breadcrumb Bar */}
         <div className={styles.editorBar} data-print-hide="true">
           <div className={styles.editorBarLeft}>

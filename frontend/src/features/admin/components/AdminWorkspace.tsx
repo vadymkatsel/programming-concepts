@@ -97,16 +97,10 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
               <Users size={13} strokeWidth={1.75} />
               <span>Групи та склад</span>
             </Tabs.Trigger>
+            <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border-glass" />
             <Tabs.Trigger value="users" className={tabTriggerClass}>
               <UserCog size={13} strokeWidth={1.75} />
               <span>{isSuperadmin ? 'Користувачі' : 'Студенти'}</span>
-            </Tabs.Trigger>
-            <Tabs.Trigger value="modules" className={tabTriggerClass}>
-              <BookOpen size={13} strokeWidth={1.75} />
-              <span>Модулі</span>
-              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wide text-accent/85">
-                Beta
-              </span>
             </Tabs.Trigger>
             {isSuperadmin && (
               <Tabs.Trigger value="whitelist" className={tabTriggerClass}>
@@ -114,6 +108,14 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
                 <span>Whitelist</span>
               </Tabs.Trigger>
             )}
+            <span aria-hidden="true" className="mx-1 h-4 w-px shrink-0 bg-border-glass" />
+            <Tabs.Trigger value="modules" className={tabTriggerClass}>
+              <BookOpen size={13} strokeWidth={1.75} />
+              <span>Модулі</span>
+              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wide text-accent/85">
+                Beta
+              </span>
+            </Tabs.Trigger>
           </Tabs.List>
         </div>
 

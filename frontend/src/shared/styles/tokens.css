@@ -43,6 +43,9 @@
   --glow-secondary: rgba(255, 154, 71, 0.04);
   --glow-neutral: rgba(255, 255, 255, 0.022);
   --reader-glow: rgba(255, 101, 0, 0.045);
+  --reader-glow-amber: rgba(234, 179, 8, 0.048);
+  --reader-glow-emerald: rgba(16, 185, 129, 0.04);
+  --reader-glow-indigo: rgba(99, 102, 241, 0.048);
 
   /* Semantic Statuses (restrained low-alpha) */
   --status-success-bg: rgba(16, 185, 129, 0.12);
@@ -110,6 +113,9 @@
   --glow-secondary: rgba(180, 120, 70, 0.036);
   --glow-neutral: rgba(255, 255, 255, 0.36);
   --reader-glow: rgba(217, 85, 0, 0.03);
+  --reader-glow-amber: rgba(217, 119, 6, 0.036);
+  --reader-glow-emerald: rgba(5, 150, 105, 0.028);
+  --reader-glow-indigo: rgba(79, 70, 229, 0.032);
 
   /* Semantic Statuses */
   --status-success-bg: rgba(16, 185, 129, 0.1);

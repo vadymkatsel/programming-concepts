@@ -18,6 +18,18 @@
   overflow: hidden;
 }
 
+.readerIsland[data-course-theme='amber'] {
+  --reader-glow: var(--reader-glow-amber);
+}
+
+.readerIsland[data-course-theme='emerald'] {
+  --reader-glow: var(--reader-glow-emerald);
+}
+
+.readerIsland[data-course-theme='indigo'] {
+  --reader-glow: var(--reader-glow-indigo);
+}
+
 .editorBar {
   display: flex;
   align-items: center;
