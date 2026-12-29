@@ -34,8 +34,22 @@ function buildQuery(params: Record<string, string | boolean | undefined | null>)
   return qs ? `?${qs}` : '';
 }
 
+const BACKEND_MESSAGE_UK: Record<string, string> = {
+  'Cannot create an open or draft defense session in the past.':
+    'Не можна створити відкриту або чернеткову сесію в минулому. Для минулої дати обери статус «Закрита».',
+  'Cannot open a defense session that has already ended.':
+    'Не можна відкрити сесію, час якої вже минув — перенеси дату в майбутнє або закрий сесію.',
+  'Cannot schedule a draft defense session in the past.':
+    'Не можна перенести чернетку в минуле — обери майбутню дату або закрий сесію.',
+};
+
 export function formatDefenseError(err: unknown): string {
   if (err instanceof ApiError) {
+    const mappedMessage = err.message ? BACKEND_MESSAGE_UK[err.message] : undefined;
+    if (mappedMessage) {
+      return mappedMessage;
+    }
+
     switch (err.code) {
       case 'SESSION_NOT_OPEN':
         return 'Сесія зараз недоступна для цієї дії (закрита, чернетка або час вікна минув).';

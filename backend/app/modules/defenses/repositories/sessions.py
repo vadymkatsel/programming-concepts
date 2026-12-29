@@ -60,7 +60,7 @@ async def list_sessions_for_student(
     if group_id is not None:
         conditions.append(
             sql.SQL(
-                "(ds.status = 'open' AND s.is_archived = FALSE AND EXISTS ("
+                "(ds.status = 'open' AND ds.ends_at > now() AND s.is_archived = FALSE AND EXISTS ("
                 "  SELECT 1 FROM public.defense_session_groups AS dsg_own "
                 "  WHERE dsg_own.session_id = ds.id AND dsg_own.group_id = %s"
                 "))"

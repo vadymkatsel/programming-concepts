@@ -13,8 +13,6 @@
   border: 1px solid var(--border-glass);
   background-color: var(--bg-panel);
   background-image: radial-gradient(ellipse 80% 240px at 50% 0%, var(--reader-glow), transparent 72%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
   overflow: hidden;
 }
 

@@ -1,6 +1,6 @@
 """Business logic and atomic transaction boundaries for defense sessions."""
 
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID
 
@@ -168,6 +168,9 @@ async def create_session(
     user: CurrentUser,
     body: DefenseSessionCreateRequest,
 ) -> DefenseSessionResponse:
+    if body.status in ("draft", "open") and body.ends_at <= datetime.now(UTC):
+        raise bad_request("Cannot create an open or draft defense session in the past.")
+
     stream = await sessions_repo.get_stream_info(conn, body.stream_id)
     if stream is None:
         raise not_found("Stream not found.", details={"stream_id": str(body.stream_id)})
@@ -229,6 +232,18 @@ async def update_session(
         next_ends = body.ends_at if body.ends_at is not None else locked["ends_at"]
         if next_ends <= next_starts:
             raise bad_request("ends_at must be strictly after starts_at.")
+
+        next_status = body.status if body.status is not None else locked["status"]
+        now = datetime.now(UTC)
+        if next_status == "open" and next_ends <= now:
+            raise bad_request("Cannot open a defense session that has already ended.")
+        is_time_changed = next_starts != locked["starts_at"] or next_ends != locked["ends_at"]
+        if (
+            next_status == "draft"
+            and next_ends <= now
+            and (locked["status"] != "draft" or is_time_changed)
+        ):
+            raise bad_request("Cannot schedule a draft defense session in the past.")
 
         next_max_tickets = (
             body.max_tickets if body.max_tickets is not None else int(locked["max_tickets"])

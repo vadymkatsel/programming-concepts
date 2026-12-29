@@ -6,6 +6,7 @@ export interface SelectOption {
   value: string;
   label: string;
   hint?: string;
+  disabled?: boolean;
 }
 
 export interface SelectProps {
@@ -58,7 +59,8 @@ export function Select({
               <SelectPrimitive.Item
                 key={opt.value}
                 value={opt.value}
-                className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors data-[highlighted]:bg-bg-surface-hover data-[state=checked]:text-accent"
+                disabled={opt.disabled}
+                className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-bg-surface-hover data-[state=checked]:text-accent"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <SelectPrimitive.ItemText>

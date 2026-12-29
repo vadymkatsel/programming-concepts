@@ -337,7 +337,16 @@ export function TeacherQueueTable({
   }, [session.id]);
 
   const statusMeta = SESSION_STATUS_META[liveSession.status];
-  const expired = liveSession.status === 'open' && isSessionExpired(liveSession);
+  const sessionPast = isSessionExpired(liveSession);
+  const expired = liveSession.status === 'open' && sessionPast;
+  const sessionStatusOptions = useMemo(
+    () =>
+      SESSION_STATUS_OPTIONS.map((opt) => ({
+        ...opt,
+        disabled: sessionPast && opt.value !== 'closed' && opt.value !== liveSession.status,
+      })),
+    [sessionPast, liveSession.status],
+  );
   const location = liveSession.location_or_link.trim();
   const locationIsUrl = isHttpUrl(location);
 
@@ -499,7 +508,7 @@ export function TeacherQueueTable({
                 size="sm"
                 value={liveSession.status}
                 disabled={updateSessionMut.isPending}
-                options={SESSION_STATUS_OPTIONS}
+                options={sessionStatusOptions}
                 ariaLabel="Швидка зміна статусу сесії"
                 onValueChange={(next) =>
                   void handleSessionStatusChange(next as DefenseSessionStatus)

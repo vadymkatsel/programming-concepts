@@ -286,6 +286,38 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
   const showTicketMismatch =
     ticketCalc !== null && parsedMaxTicketsPreview !== ticketCalc.recommended;
 
+  const todayStr = toLocalDateInput(new Date().toISOString());
+
+  const isSelectedWindowPast = (() => {
+    if (!date || !endTime) return false;
+    const end = new Date(`${date}T${endTime}`);
+    return !Number.isNaN(end.getTime()) && end.getTime() <= Date.now();
+  })();
+
+  const isWindowChangedFromSession = (() => {
+    if (!isEdit || !session || !date || !startTime || !endTime) return false;
+    const start = new Date(`${date}T${startTime}`);
+    const end = new Date(`${date}T${endTime}`);
+    if (Number.isNaN(start.getTime()) || Number.isNaN(end.getTime())) return false;
+    return (
+      start.getTime() !== new Date(session.starts_at).getTime() ||
+      end.getTime() !== new Date(session.ends_at).getTime()
+    );
+  })();
+
+  const statusOptions = STATUS_OPTIONS.map((opt) => {
+    if (!isSelectedWindowPast || opt.value === 'closed') {
+      return opt;
+    }
+    if (opt.value === 'open') {
+      return { ...opt, disabled: true };
+    }
+    return {
+      ...opt,
+      disabled: !isEdit || session?.status !== 'draft' || isWindowChangedFromSession,
+    };
+  });
+
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
@@ -312,6 +344,31 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
     if (endDate.getTime() <= startDate.getTime()) {
       setErrorMsg('Час завершення має бути пізнішим за час початку.');
       return;
+    }
+
+    const isPast = endDate.getTime() <= Date.now();
+    if (!isEdit && status !== 'closed' && isPast) {
+      setErrorMsg(
+        'Час завершення нової відкритої або чернеткової сесії має бути в майбутньому. Для минулої дати оберіть статус «Закрита».',
+      );
+      return;
+    }
+    if (isEdit && status === 'open' && isPast) {
+      setErrorMsg(
+        'Не можна зберегти минулу сесію як відкриту — перенесіть дату в майбутнє або змініть статус на «Закрита».',
+      );
+      return;
+    }
+    if (isEdit && session && status === 'draft' && isPast) {
+      const timeChanged =
+        startDate.getTime() !== new Date(session.starts_at).getTime() ||
+        endDate.getTime() !== new Date(session.ends_at).getTime();
+      if (session.status !== 'draft' || timeChanged) {
+        setErrorMsg(
+          'Не можна перенести чернетку в минуле — оберіть майбутню дату або закрийте сесію.',
+        );
+        return;
+      }
     }
 
     const startsAtIso = combineLocalDateAndTime(date, startTime);
@@ -425,7 +482,7 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
             <Select
               value={status}
               onValueChange={(val) => setStatus(val as DefenseSessionStatus)}
-              options={STATUS_OPTIONS}
+              options={statusOptions}
               ariaLabel="Статус сесії"
             />
           </div>
@@ -528,6 +585,7 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
               type="date"
               mono
               required
+              min={!isEdit && status !== 'closed' ? todayStr : undefined}
               value={date}
               onChange={(e) => setDate(e.target.value)}
             />

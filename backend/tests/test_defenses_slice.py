@@ -872,3 +872,213 @@ def test_superadmin_sessions_mine_filter() -> None:
     query_all, params_all = conn_all.executed[0]
     assert "ds.teacher_id = %s" not in query_all
     assert params_all == ()
+
+
+def test_student_sessions_query_filters_expired_open_sessions() -> None:
+    """Student open-sessions SQL branch excludes expired sessions while keeping own bookings."""
+    app = create_app(settings=_make_settings())
+    student_id = uuid4()
+    group_id = uuid4()
+    student = _make_user("student", user_id=student_id, group_id=group_id)
+    app.dependency_overrides[get_current_user] = lambda: student
+
+    conn = _FakeAsyncConnection([[]])
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.get("/api/v1/defenses/sessions")
+
+    assert res.status_code == 200
+    query, params = conn.executed[0]
+    assert "ds.status = 'open' AND ds.ends_at > now()" in query
+    assert "db_own.student_id = %s" in query
+    assert params == (student_id, group_id)
+
+
+def test_create_session_past_window_rules() -> None:
+    """Creating draft/open in the past fails with 400; closed in the past is allowed."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    stream_id = uuid4()
+    group_id = uuid4()
+    session_id = uuid4()
+    now = datetime.now(UTC)
+    past_start = now - timedelta(hours=4)
+    past_end = now - timedelta(hours=2)
+
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    for status in ("draft", "open"):
+        app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+        with TestClient(app) as client:
+            res = client.post(
+                "/api/v1/defenses/sessions",
+                json={
+                    "stream_id": str(stream_id),
+                    "group_ids": [str(group_id)],
+                    "title": "Минула сесія",
+                    "starts_at": past_start.isoformat(),
+                    "ends_at": past_end.isoformat(),
+                    "avg_duration_min": 10,
+                    "max_tickets": 8,
+                    "status": status,
+                },
+            )
+        assert res.status_code == 400
+        assert res.json()["error"]["message"] == (
+            "Cannot create an open or draft defense session in the past."
+        )
+
+    # Retroactive closed session in the past -> 201 Created
+    created_row = _session_row(
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        status="closed",
+        starts_at=past_start,
+        ends_at=past_end,
+    )
+    conn_closed = _FakeAsyncConnection(
+        [
+            {"id": stream_id, "is_archived": False},  # get_stream_info
+            [{"id": group_id}],  # fetch_groups_in_stream
+            [{"group_id": group_id}],  # get_accessible_group_ids("defense_groups")
+            {"id": session_id},  # INSERT defense_sessions
+            None,  # INSERT defense_session_groups
+            created_row,  # get_session_by_id
+            [{"session_id": session_id, "id": group_id, "name": "BE-1", "stream_code": "BE-2026F"}],
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn_closed
+    with TestClient(app) as client:
+        res_closed = client.post(
+            "/api/v1/defenses/sessions",
+            json={
+                "stream_id": str(stream_id),
+                "group_ids": [str(group_id)],
+                "title": "Ретроспективний захист",
+                "starts_at": past_start.isoformat(),
+                "ends_at": past_end.isoformat(),
+                "avg_duration_min": 10,
+                "max_tickets": 8,
+                "status": "closed",
+            },
+        )
+    assert res_closed.status_code == 201
+    assert res_closed.json()["status"] == "closed"
+
+
+def test_update_session_past_window_rules() -> None:
+    """Cannot reopen/reschedule past sessions as open/draft, but closing and editing notes work."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    stream_id = uuid4()
+    session_id = uuid4()
+    now = datetime.now(UTC)
+    past_start = now - timedelta(hours=4)
+    past_end = now - timedelta(hours=2)
+
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    def _locked(
+        status: str,
+        starts_at: datetime = past_start,
+        ends_at: datetime = past_end,
+    ) -> dict[str, Any]:
+        return {
+            "id": session_id,
+            "teacher_id": teacher_id,
+            "stream_id": stream_id,
+            "title": "Захист",
+            "description": "",
+            "location_or_link": "",
+            "starts_at": starts_at,
+            "ends_at": ends_at,
+            "avg_duration_min": 10,
+            "max_tickets": 8,
+            "max_tickets_per_student": 2,
+            "status": status,
+        }
+
+    # 1. Reopening an already-ended closed session -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([_locked("closed")])
+    with TestClient(app) as client:
+        res_reopen = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"status": "open"},
+        )
+    assert res_reopen.status_code == 400
+    assert res_reopen.json()["error"]["message"] == (
+        "Cannot open a defense session that has already ended."
+    )
+
+    # 2. Moving a future open session's ends_at into the past -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [_locked("open", starts_at=now + timedelta(hours=1), ends_at=now + timedelta(hours=3))]
+    )
+    with TestClient(app) as client:
+        res_move_past = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"starts_at": past_start.isoformat(), "ends_at": past_end.isoformat()},
+        )
+    assert res_move_past.status_code == 400
+    assert res_move_past.json()["error"]["message"] == (
+        "Cannot open a defense session that has already ended."
+    )
+
+    # 3. Switching a closed past session back to draft -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([_locked("closed")])
+    with TestClient(app) as client:
+        res_draft = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"status": "draft"},
+        )
+    assert res_draft.status_code == 400
+    assert res_draft.json()["error"]["message"] == (
+        "Cannot schedule a draft defense session in the past."
+    )
+
+    # 4. Closing an expired open session -> 200 OK
+    closed_row = _session_row(
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        status="closed",
+        starts_at=past_start,
+        ends_at=past_end,
+    )
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            _locked("open"),  # lock_session_for_update
+            {"id": session_id},  # UPDATE defense_sessions
+            closed_row,  # get_session_by_id
+            [],  # _load_groups_for_sessions
+        ]
+    )
+    with TestClient(app) as client:
+        res_close = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"status": "closed"},
+        )
+    assert res_close.status_code == 200
+    assert res_close.json()["status"] == "closed"
+
+    # 5. Updating description/title on a closed past session -> 200 OK
+    updated_row = {**closed_row, "title": "Оновлена назва", "description": "Нотатка"}
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            _locked("closed"),  # lock_session_for_update
+            {"id": session_id},  # UPDATE defense_sessions
+            updated_row,  # get_session_by_id
+            [],  # _load_groups_for_sessions
+        ]
+    )
+    with TestClient(app) as client:
+        res_note = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"title": "Оновлена назва", "description": "Нотатка"},
+        )
+    assert res_note.status_code == 200
+    assert res_note.json()["title"] == "Оновлена назва"
+    assert res_note.json()["description"] == "Нотатка"

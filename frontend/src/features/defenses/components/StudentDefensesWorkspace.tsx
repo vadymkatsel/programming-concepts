@@ -83,7 +83,7 @@ export function StudentDefensesWorkspace() {
 
   const openSessions = useMemo<DefenseSession[]>(() => {
     return sessions
-      .filter((s) => s.status === 'open')
+      .filter((s) => s.status === 'open' && !isSessionExpired(s))
       .sort((a, b) => new Date(a.starts_at).getTime() - new Date(b.starts_at).getTime());
   }, [sessions]);
 

@@ -3,13 +3,13 @@ import { cva, type VariantProps } from 'class-variance-authority';
 import { cn } from '@/shared/lib/cn';
 
 const glassPanelVariants = cva(
-  'bg-bg-panel border border-border-glass backdrop-blur-md transition-colors duration-200',
+  'bg-bg-panel border border-border-glass transition-colors duration-200',
   {
     variants: {
       variant: {
         default: '',
         interactive: 'hover:border-border-glass-hover',
-        subtle: 'bg-bg-surface backdrop-blur-sm',
+        subtle: 'bg-bg-surface',
       },
       padding: {
         none: 'p-0',
