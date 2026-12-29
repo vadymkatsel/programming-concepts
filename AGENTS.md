@@ -30,15 +30,30 @@ All commits MUST follow Conventional Commits:
 `<type>(<scope>): <message>`
 
 - **Allowed `<type>`:** `feat`, `fix`, `style`, `refactor`, `docs`, `test`, `chore`, `ci`.
-- **Typical `<scope>`:** `backend`, `frontend`, `db`, `defenses`, `courses`, `auth`, `admin`, `pb-bridge`, `docs`, `agents`.
+- **Technical `<scope>` (excluded from student `Update log`):** `backend`, `frontend`, `db`, `defenses`, `courses`, `auth`, `admin`, `pb-bridge`, `docs`, `agents`.
+- **Student-Facing Course `<scope>` (filtered into Home `Update log` via `^(feat|fix|docs)\((ebd-course|be-course|math-course)\):`):**
+  - `be-course`, `ebd-course`, `math-course` — use with `feat` (new module, practical session, major section), `fix` (meaningful bug/content fix in tasks), or `docs` (notable material update).
+  - Never use `feat` for minor edits. Route tiny cosmetic tweaks (typos, dashes, spacing) through `style(...)`, `refactor(...)`, or `chore(...)` so they do not clutter the student `Update log`.
 - **Strict Commit Permission Rule:** NEVER execute `git commit`, `git tag`, or `git push` unless the user explicitly instructs you to commit in the current turn.
 
 ---
 
-## 3. Custom Agents Registry (`.agents/agents/`)
+## 3. Custom Agents & Skills Registry (`.agents/`)
 
 Use ONLY the registered specialist profiles below (do NOT invent ad-hoc agent personas or write temporary scratch/briefing files inside the repo):
 
+### Platform Engineering Agents
 1. **`backend-architect`** ([`.agents/agents/backend-architect.md`](./.agents/agents/backend-architect.md)) — FastAPI Vertical Slices, async `psycopg3` SQL transactions, RBAC/Auth guards, Moodle API proxy & PB-Bridge.
 2. **`frontend-architect`** ([`.agents/agents/frontend-architect.md`](./.agents/agents/frontend-architect.md)) — React + Vite + TS Feature-Based architecture, strict Anti-Slop Design System (Tailwind CSS v4 `@theme` + Radix UI + CVA + CSS Modules), Quarto Markdown/Pyodide renderer, TanStack Query.
 3. **`code-critic`** ([`.agents/agents/code-critic.md`](./.agents/agents/code-critic.md)) — Read-only security, SQL concurrency, slice-boundary, and UI anti-slop reviewer. Spawn as an independent subagent (`invoke_subagent`) to review completed `P0-XX` tasks against DoD.
+
+### Course Content Agents & Skills
+Authoring guidelines live in `.agents/content/` (`global_context.md`, `pedagogical_flow.md`, `markdown_standards.md`, `practice_template.md`) so they load on demand only when authoring course materials:
+4. **`curriculum-orchestrator`** ([`.agents/agents/curriculum-orchestrator.md`](./.agents/agents/curriculum-orchestrator.md)) — Multi-practice dependency DAG orchestrator, wave execution, cross-module coherence, and atomic `content/courses.yaml` registration.
+5. **`educational-designer`** ([`.agents/agents/educational-designer.md`](./.agents/agents/educational-designer.md)) — Ukrainian-first pedagogical content generator for `standard-coding` and `tooling-setup` `.md` modules.
+6. **`educational-critic`** ([`.agents/agents/educational-critic.md`](./.agents/agents/educational-critic.md)) — Read-only pedagogical, AST backtick, minimal YAML, `{pyodide}`, and TOC/search structure auditor.
+7. **Skills:** [`/generate-practice`](./.agents/skills/generate-practice/SKILL.md) (single `.md` module lifecycle) and [`/batch-generate-practice`](./.agents/skills/batch-generate-practice/SKILL.md) (multi-practice DAG wave orchestration).
+
+**Mandatory Subagent Invocation & Proportional Build Policy:**
+- **Never simulate critics inline:** When executing `/generate-practice`, `/batch-generate-practice`, or code/content audits, always spawn `educational-critic` / `code-critic` as an independent read-only subagent via `invoke_subagent`. Simulating a critic inside the main turn is strictly forbidden.
+- **Proportional build verification for course content:** Do NOT run full `npm run build` after trivial wording, typo, or spacing edits inside an existing `.md` file. Run `npm run gen:courses && npm run build` (from `frontend/`) when adding/removing modules, editing `content/courses.yaml`, changing YAML frontmatter, or finishing a batch.
