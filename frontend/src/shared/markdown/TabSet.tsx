@@ -1,5 +1,6 @@
 import * as Tabs from '@radix-ui/react-tabs';
 import { Children, isValidElement, type ReactNode } from 'react';
+import { useIsPrinting } from './printMode';
 
 export interface TabItemData {
   id: string;
@@ -12,6 +13,7 @@ export interface TabSetProps {
 }
 
 export function TabSet({ children }: TabSetProps) {
+  const isPrinting = useIsPrinting();
   const tabs: TabItemData[] = [];
 
   Children.forEach(children, (child, index) => {
@@ -33,6 +35,19 @@ export function TabSet({ children }: TabSetProps) {
 
   if (tabs.length === 0) {
     return <div className="course-tabset">{children}</div>;
+  }
+
+  if (isPrinting) {
+    return (
+      <div className="course-tabset course-tabset--print">
+        {tabs.map((tab) => (
+          <section key={tab.id} className="course-tabset__print-item">
+            <div className="course-tabset__print-label">{tab.label}</div>
+            <div className="course-tabset__panel">{tab.content}</div>
+          </section>
+        ))}
+      </div>
+    );
   }
 
   return (

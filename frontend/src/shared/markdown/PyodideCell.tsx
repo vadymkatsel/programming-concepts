@@ -5,6 +5,8 @@ import { tags as t } from '@lezer/highlight';
 import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror';
 import { Loader2, Play, RotateCcw, Square } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { CodeBlock } from './CodeBlock';
+import { useIsPrinting } from './printMode';
 import { useIsDarkTheme } from './useIsDarkTheme';
 
 const EXECUTION_TIMEOUT_MS = 15_000;
@@ -249,6 +251,7 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
   const [status, setStatus] = useState<CellStatus>('idle');
   const [result, setResult] = useState<RunResult | null>(null);
   const isDark = useIsDarkTheme();
+  const isPrinting = useIsPrinting();
 
   const codeRef = useRef(code);
   codeRef.current = code;
@@ -389,6 +392,38 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
         ? 'Пакети...'
         : 'Виконання...';
 
+  if (isPrinting) {
+    const hasOutput = Boolean(
+      result && (result.stdout || result.stderr || result.images.length > 0),
+    );
+    return (
+      <div className="course-pyodide-print">
+        <CodeBlock code={code} language="python" />
+        {hasOutput && result && (
+          <div className="course-pyodide__output course-pyodide__output--print">
+            <div className="course-pyodide__output-bar">
+              <span>output</span>
+            </div>
+            {result.stdout && <pre className="course-pyodide__stdout">{result.stdout}</pre>}
+            {result.images.length > 0 && (
+              <div className="flex flex-col gap-3 p-3">
+                {result.images.map((src, idx) => (
+                  <img
+                    key={idx}
+                    src={src}
+                    alt={`Matplotlib plot ${idx + 1}`}
+                    className="max-w-full rounded-[8px] border border-border-glass bg-white"
+                  />
+                ))}
+              </div>
+            )}
+            {result.stderr && <pre className="course-pyodide__stderr">{result.stderr}</pre>}
+          </div>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="course-pyodide">
       <div className="course-pyodide__header">
@@ -478,9 +513,7 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
             <span>output</span>
             <span className="course-pyodide__timing">{result.durationMs} ms</span>
           </div>
-          {result.stdout && (
-            <pre className="course-pyodide__stdout">{result.stdout}</pre>
-          )}
+          {result.stdout && <pre className="course-pyodide__stdout">{result.stdout}</pre>}
           {result.images.length > 0 && (
             <div className="flex flex-col gap-3 p-3">
               {result.images.map((src, idx) => (
@@ -493,9 +526,7 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
               ))}
             </div>
           )}
-          {result.stderr && (
-            <pre className="course-pyodide__stderr">{result.stderr}</pre>
-          )}
+          {result.stderr && <pre className="course-pyodide__stderr">{result.stderr}</pre>}
           {!result.stdout && !result.stderr && result.images.length === 0 && (
             <div className="course-pyodide__empty">(no output)</div>
           )}

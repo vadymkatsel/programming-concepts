@@ -749,10 +749,6 @@
   opacity: 0.75;
 }
 
-.course-spin {
-  animation: course-spin-anim 1s linear infinite;
-}
-
 .course-pyodide__output {
   border-top: 1px solid var(--border-glass);
   background: var(--bg-surface);
@@ -890,4 +886,429 @@
 
 .course-spin {
   animation: course-spin-anim 1s linear infinite;
+}
+
+/* Editorial Print-to-PDF (A4 Light Theme) */
+.course-tabset--print {
+  display: block;
+}
+
+.course-tabset__print-item + .course-tabset__print-item {
+  border-top: 1px solid var(--border-glass);
+}
+
+.course-tabset__print-label {
+  padding: 0.38rem 0.85rem;
+  background: var(--bg-surface);
+  border-bottom: 1px solid var(--border-glass);
+  font-family: var(--font-mono);
+  font-size: 0.76rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+@media print {
+  .course-prose {
+    font-size: 10pt;
+    line-height: 1.55;
+    color: #111827 !important;
+  }
+
+  .course-prose p,
+  .course-prose li {
+    color: #111827 !important;
+    orphans: 3;
+    widows: 3;
+  }
+
+  .course-prose strong {
+    color: #0f172a !important;
+  }
+
+  .course-prose h1,
+  .course-prose h2,
+  .course-prose h3,
+  .course-prose h4 {
+    color: #0f172a !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .course-prose h2 {
+    margin-top: 18pt;
+    margin-bottom: 7pt;
+    padding-bottom: 4pt;
+    font-size: 13.5pt;
+    border-bottom: 1px solid #e2e8f0;
+  }
+
+  .course-prose h3 {
+    margin-top: 14pt;
+    margin-bottom: 5pt;
+    font-size: 11.2pt;
+  }
+
+  .course-prose h4 {
+    margin-top: 11pt;
+    margin-bottom: 4pt;
+    font-size: 10.2pt;
+  }
+
+  .course-prose p,
+  .course-prose ul,
+  .course-prose ol {
+    margin-bottom: 7pt;
+  }
+
+  .course-prose a:not(.course-heading-anchor):not(.course-cta-link) {
+    color: #c2410c !important;
+    text-decoration: underline;
+    text-decoration-color: rgba(194, 65, 12, 0.35);
+  }
+
+  .course-prose blockquote {
+    border-left-color: #d95500;
+    background: #fff7ed;
+    break-inside: avoid;
+  }
+
+  .course-inline-code {
+    background: #f1f5f9 !important;
+    border-color: #e2e8f0 !important;
+    color: #0f172a !important;
+    font-size: 8.5pt;
+    padding: 0.08rem 0.28rem;
+  }
+
+  .course-prose td .course-inline-code,
+  .course-prose th .course-inline-code {
+    white-space: normal;
+    word-break: break-word;
+  }
+
+  /* Code blocks & Pyodide static print output */
+  .course-codeblock,
+  .course-pyodide,
+  .course-pyodide-print {
+    display: block !important;
+    margin: 9pt 0;
+  }
+
+  .course-codeblock,
+  .course-pyodide {
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px;
+    background: #f6f8fa !important;
+    overflow: visible !important;
+  }
+
+  .course-pyodide-print .course-codeblock {
+    margin-bottom: 0;
+  }
+
+  .course-pyodide-print .course-pyodide__output--print {
+    margin-top: 0;
+    border: 1px solid #e2e8f0;
+    border-top: 0;
+    border-radius: 0 0 6px 6px;
+    background: #f8fafc !important;
+  }
+
+  .course-pyodide-print:has(.course-pyodide__output--print) .course-codeblock {
+    border-bottom-left-radius: 0;
+    border-bottom-right-radius: 0;
+  }
+
+  .course-codeblock__header {
+    min-height: 0;
+    padding: 3pt 8pt;
+    border-bottom: 1px solid #e2e8f0 !important;
+    background: #eef2f6 !important;
+    font-size: 7.5pt;
+    color: #475569 !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .course-codeblock__filename {
+    color: #1e293b !important;
+  }
+
+  .course-codeblock__lang {
+    color: #64748b !important;
+  }
+
+  .course-codeblock__content {
+    overflow: visible !important;
+  }
+
+  .course-codeblock__shiki pre,
+  .course-codeblock__fallback {
+    padding: 7pt 9pt !important;
+    font-size: 8.5pt !important;
+    line-height: 1.48 !important;
+    background: #f6f8fa !important;
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow-wrap: anywhere !important;
+    overflow: visible !important;
+  }
+
+  .course-codeblock__shiki code,
+  .course-codeblock__fallback code {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+  }
+
+  .course-pyodide__output-bar {
+    padding: 2.5pt 8pt;
+    border-bottom: 1px solid #e2e8f0;
+    background: #f1f5f9 !important;
+    font-size: 7pt;
+    color: #64748b !important;
+  }
+
+  .course-pyodide__stdout,
+  .course-pyodide__stderr {
+    padding: 5pt 8pt;
+    font-size: 8pt;
+    line-height: 1.45;
+  }
+
+  .course-pyodide__stdout {
+    color: #0f172a !important;
+  }
+
+  .course-pyodide__stderr {
+    background: #fef2f2 !important;
+    border-top-color: #fecaca !important;
+    color: #b91c1c !important;
+  }
+
+  /* Callouts — Editorial light tints */
+  .course-callout {
+    display: block !important;
+    margin: 10pt 0;
+    border: 1px solid #e2e8f0 !important;
+    border-left-width: 3px !important;
+    border-radius: 6px;
+    background: #ffffff !important;
+    overflow: visible !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .course-callout--note {
+    --callout-accent: #1d4ed8;
+    --callout-header-bg: #eff6ff;
+    border-left-color: #2563eb !important;
+  }
+
+  .course-callout--tip {
+    --callout-accent: #047857;
+    --callout-header-bg: #ecfdf5;
+    border-left-color: #059669 !important;
+  }
+
+  .course-callout--warning {
+    --callout-accent: #b45309;
+    --callout-header-bg: #fffbeb;
+    border-left-color: #d97706 !important;
+  }
+
+  .course-callout--important {
+    --callout-accent: #c2410c;
+    --callout-header-bg: #fff7ed;
+    border-left-color: #d95500 !important;
+  }
+
+  .course-callout--caution {
+    --callout-accent: #b91c1c;
+    --callout-header-bg: #fef2f2;
+    border-left-color: #dc2626 !important;
+  }
+
+  .course-callout__header,
+  .course-callout__trigger {
+    min-height: 0;
+    padding: 4pt 9pt;
+    border-bottom: 1px solid #e2e8f0;
+    font-size: 8.5pt;
+    color: var(--callout-accent) !important;
+    break-after: avoid;
+  }
+
+  .course-callout:not(.course-callout--minimal) .course-callout__header,
+  .course-callout:not(.course-callout--minimal) .course-callout__trigger {
+    background: var(--callout-header-bg) !important;
+  }
+
+  .course-callout--minimal .course-callout__header,
+  .course-callout--minimal .course-callout__trigger {
+    background: transparent !important;
+  }
+
+  .course-callout__body {
+    padding: 7pt 10pt;
+    font-size: 9.2pt;
+    color: #111827 !important;
+    background: #ffffff !important;
+  }
+
+  /* TabSet stacked print view — block cards avoid Chromium flex-pagination empty box bug */
+  .course-tabset.course-tabset--print {
+    display: block !important;
+    margin: 10pt 0;
+    padding: 0;
+    border: none !important;
+    border-radius: 0 !important;
+    background: transparent !important;
+    overflow: visible !important;
+  }
+
+  .course-tabset__print-item {
+    display: block !important;
+    margin: 0 0 9pt !important;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px;
+    background: #ffffff !important;
+    overflow: visible !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .course-tabset__print-label {
+    display: block;
+    padding: 4pt 9pt;
+    border-radius: 5px 5px 0 0;
+    background: #f1f5f9 !important;
+    border-bottom: 1px solid #e2e8f0 !important;
+    font-size: 8pt;
+    font-weight: 600;
+    color: #0f172a !important;
+    break-after: avoid;
+    page-break-after: avoid;
+  }
+
+  .course-tabset__panel {
+    display: block !important;
+    padding: 7pt 9pt;
+  }
+
+  /* Columns */
+  .course-columns {
+    gap: 10pt;
+    margin: 9pt 0;
+  }
+
+  .course-column {
+    border-color: #e2e8f0 !important;
+    background: #ffffff !important;
+    padding: 7pt;
+    break-inside: avoid;
+  }
+
+  /* Tables */
+  .course-table-wrap {
+    display: block !important;
+    margin: 10pt 0;
+    border: 1px solid #cbd5e1 !important;
+    border-radius: 6px;
+    background: #ffffff !important;
+    overflow: visible !important;
+  }
+
+  /* Keep short/medium tables (<= 12 rows) intact; allow 13+ row tables to split cleanly */
+  .course-table-wrap:not(:has(tbody tr:nth-child(13))) {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .course-table-wrap:has(tbody tr:nth-child(13)) {
+    border: none !important;
+    border-radius: 0 !important;
+  }
+
+  .course-table-wrap:has(tbody tr:nth-child(13)) table {
+    border: 1px solid #cbd5e1 !important;
+  }
+
+  .course-prose table {
+    width: 100%;
+    font-size: 8.8pt;
+    border-collapse: collapse;
+  }
+
+  .course-prose thead {
+    display: table-header-group;
+    background: #f8fafc !important;
+    border-bottom: 1px solid #cbd5e1 !important;
+  }
+
+  .course-prose th {
+    padding: 5pt 7pt;
+    color: #334155 !important;
+    font-size: 7.5pt;
+    border-right: 1px solid #e2e8f0;
+  }
+
+  .course-prose td {
+    padding: 5pt 7pt;
+    border-top: 1px solid #cbd5e1;
+    border-right: 1px solid #e2e8f0;
+    color: #111827 !important;
+  }
+
+  .course-prose th:last-child,
+  .course-prose td:last-child {
+    border-right: 0;
+  }
+
+  .course-prose tr {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  /* Mermaid & Images */
+  .course-mermaid {
+    margin: 10pt 0;
+    border: 1px solid #e2e8f0 !important;
+    border-radius: 6px;
+    background: #ffffff !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .course-mermaid__canvas {
+    padding: 8pt;
+    overflow: visible !important;
+    text-align: center;
+  }
+
+  .course-mermaid__canvas svg,
+  .course-img {
+    max-width: 100% !important;
+    height: auto !important;
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+
+  .course-mermaid__raw {
+    white-space: pre-wrap !important;
+    word-break: break-word !important;
+    overflow: visible !important;
+  }
+
+  .course-img {
+    margin: 9pt auto;
+    border-color: #e2e8f0 !important;
+    background: #ffffff !important;
+  }
+
+  /* KaTeX Math */
+  .course-prose .katex-display {
+    overflow: visible !important;
+    break-inside: avoid;
+    margin: 9pt 0;
+  }
 }

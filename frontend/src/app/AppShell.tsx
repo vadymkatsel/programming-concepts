@@ -31,6 +31,7 @@ function AppShellInner() {
 
   return (
     <div
+      data-print-shell="true"
       className={cn(
         'mx-auto flex w-full max-w-[1680px] flex-col gap-3.5 overflow-x-clip p-2.5 pb-[84px] sm:gap-4 sm:p-4 sm:pb-[84px] md:gap-5 md:p-5 md:pb-5',
         isHome ? 'min-h-screen md:h-screen md:overflow-hidden' : 'min-h-screen',
@@ -39,6 +40,7 @@ function AppShellInner() {
       <TopBar />
 
       <div
+        data-print-shell-body="true"
         className={cn(
           'flex min-w-0 flex-1 gap-3.5 sm:gap-4 md:gap-5',
           isHome ? 'items-stretch md:min-h-0' : 'items-start',

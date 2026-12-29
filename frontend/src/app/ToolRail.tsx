@@ -1,11 +1,4 @@
-import {
-  CalendarClock,
-  FolderCode,
-  Github,
-  Home,
-  Shield,
-  Users,
-} from 'lucide-react';
+import { CalendarClock, FolderCode, Github, Home, Shield, Users } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
@@ -17,12 +10,7 @@ export function ToolRail() {
   const location = useLocation();
   const navigate = useNavigate();
   const { user } = useAuth();
-  const {
-    activeCourseSlug,
-    projectOpen,
-    toggleProjectOpen,
-    toggleDrawer,
-  } = useCourseDrawer();
+  const { activeCourseSlug, projectOpen, toggleProjectOpen, toggleDrawer } = useCourseDrawer();
 
   const isHome = location.pathname === '/' || location.pathname === '';
   const isCourse = location.pathname.startsWith('/courses/');
@@ -63,12 +51,11 @@ export function ToolRail() {
     <>
       {/* Desktop Left Tool Window Rail (>= 768px) */}
       <aside
+        data-print-hide="true"
         aria-label="Панель інструментів"
         className={cn(
           'hidden w-16 shrink-0 flex-col items-center justify-between rounded-[12px] border border-border-glass bg-bg-panel py-2.5 backdrop-blur-[14px] md:flex',
-          isHome
-            ? 'md:static md:h-full'
-            : 'sticky top-[96px] h-[calc(100vh-116px)]',
+          isHome ? 'md:static md:h-full' : 'sticky top-[96px] h-[calc(100vh-116px)]',
         )}
       >
         {/* Top group: Хаб, Курс, Захист */}
@@ -117,11 +104,7 @@ export function ToolRail() {
             </Link>
           )}
 
-          <Link
-            to="/authors"
-            className={railItemClass(isAuthors)}
-            title="Автори та команда курсу"
-          >
+          <Link to="/authors" className={railItemClass(isAuthors)} title="Автори та команда курсу">
             <Users size={16} strokeWidth={1.75} />
             <span>Автори</span>
           </Link>
@@ -141,6 +124,7 @@ export function ToolRail() {
 
       {/* Mobile Bottom Tab Bar (< 768px) */}
       <nav
+        data-print-hide="true"
         aria-label="Мобільна навігація"
         className="liquid-glass-bar fixed inset-x-2.5 bottom-2.5 z-40 flex h-14 items-center gap-1 rounded-[14px] border px-1.5 md:hidden"
       >

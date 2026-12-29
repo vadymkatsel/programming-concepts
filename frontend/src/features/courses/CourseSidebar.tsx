@@ -329,12 +329,16 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
     <>
       {/* Desktop Sticky Project Island (w-[255px]) or collapsed sticky reopen tab */}
       {projectOpen ? (
-        <aside className="sticky top-[96px] z-20 hidden h-[calc(100vh-116px)] w-[255px] shrink-0 rounded-[12px] border border-border-glass bg-bg-panel backdrop-blur-[14px] min-[861px]:flex min-[861px]:flex-col">
+        <aside
+          data-print-hide="true"
+          className="sticky top-[96px] z-20 hidden h-[calc(100vh-116px)] w-[255px] shrink-0 rounded-[12px] border border-border-glass bg-bg-panel backdrop-blur-[14px] min-[861px]:flex min-[861px]:flex-col"
+        >
           {renderPanelContent(false)}
         </aside>
       ) : (
         <button
           type="button"
+          data-print-hide="true"
           onClick={() => setProjectOpen(true)}
           aria-label="Показати модулі курсу"
           title="Показати модулі"
@@ -346,7 +350,7 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
 
       {/* Mobile Slide-Over Drawer (<= 860px) */}
       {isOpen && (
-        <div className="fixed inset-0 z-50 hidden max-[860px]:flex">
+        <div data-print-hide="true" className="fixed inset-0 z-50 hidden max-[860px]:flex">
           <div
             className="fixed inset-0 bg-black/60 backdrop-blur-[2px]"
             onClick={closeDrawer}

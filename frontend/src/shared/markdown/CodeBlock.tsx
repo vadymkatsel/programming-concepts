@@ -2,6 +2,7 @@ import * as Collapsible from '@radix-ui/react-collapsible';
 import { Check, ChevronRight, Copy, FileCode2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { HighlighterCore } from 'shiki/core';
+import { registerPrintTask, useIsPrinting } from './printMode';
 import { useIsDarkTheme } from './useIsDarkTheme';
 
 export interface CodeBlockProps {
@@ -23,13 +24,7 @@ const LANG_ALIASES: Record<string, string> = {
   plaintext: 'text',
 };
 
-const SUPPORTED_LANGS = new Set<SupportedLang>([
-  'python',
-  'json',
-  'bash',
-  'csv',
-  'markdown',
-]);
+const SUPPORTED_LANGS = new Set<SupportedLang>(['python', 'json', 'bash', 'csv', 'markdown']);
 
 let highlighterPromise: Promise<HighlighterCore> | null = null;
 
@@ -90,15 +85,17 @@ export function CodeBlock({
   collapsed = false,
 }: CodeBlockProps) {
   const isDark = useIsDarkTheme();
+  const isPrinting = useIsPrinting();
   const [highlightedHtml, setHighlightedHtml] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [open, setOpen] = useState(!collapsed);
+  const isExpanded = isPrinting || open;
 
   const normalizedLang = normalizeLang(language);
   const trimmedCode = code.replace(/\n$/, '');
 
   useEffect(() => {
-    if (!open || !SUPPORTED_LANGS.has(normalizedLang as SupportedLang)) {
+    if (!isExpanded || !SUPPORTED_LANGS.has(normalizedLang as SupportedLang)) {
       setHighlightedHtml(null);
       return;
     }
@@ -123,12 +120,15 @@ export function CodeBlock({
       }
     }
 
-    void highlight();
+    const task = highlight();
+    if (isPrinting) {
+      registerPrintTask(task);
+    }
 
     return () => {
       cancelled = true;
     };
-  }, [trimmedCode, normalizedLang, isDark, open]);
+  }, [trimmedCode, normalizedLang, isDark, isExpanded, isPrinting]);
 
   const handleCopy = async () => {
     try {
@@ -157,13 +157,13 @@ export function CodeBlock({
 
   if (collapsed) {
     return (
-      <Collapsible.Root open={open} onOpenChange={setOpen} className="course-codeblock">
+      <Collapsible.Root open={isExpanded} onOpenChange={setOpen} className="course-codeblock">
         <div className="course-codeblock__header">
           <Collapsible.Trigger className="course-codeblock__collapse-btn" type="button">
             <ChevronRight
               size={14}
               strokeWidth={1.75}
-              className={`course-codeblock__chevron ${open ? 'is-open' : ''}`}
+              className={`course-codeblock__chevron ${isExpanded ? 'is-open' : ''}`}
               aria-hidden
             />
             <FileCode2 size={14} strokeWidth={1.75} aria-hidden />

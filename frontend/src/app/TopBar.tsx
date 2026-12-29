@@ -64,6 +64,7 @@ export function TopBar() {
 
   return (
     <header
+      data-print-hide="true"
       className={cn(
         'liquid-glass-bar z-40 flex h-13 w-full shrink-0 items-center justify-between gap-2 rounded-[14px] border px-2.5 transition-colors duration-150 sm:h-14 sm:gap-4 sm:px-4',
         isHomeRoute ? 'relative' : 'sticky top-2.5 sm:top-4 md:top-5',

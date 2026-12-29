@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, EyeOff } from 'lucide-react';
+import { ArrowLeft, ArrowRight, EyeOff, FileDown } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router-dom';
 
@@ -13,7 +13,13 @@ import {
   getModuleLoader,
 } from '@/shared/courses/manifest';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
-import { MarkdownRenderer, type ParsedQuartoDocument, preprocessQuarto } from '@/shared/markdown';
+import {
+  MarkdownRenderer,
+  type ParsedQuartoDocument,
+  preprocessQuarto,
+  type TocHeading,
+  triggerModulePrint,
+} from '@/shared/markdown';
 
 export function CoursePage() {
   const { slug = '', '*': wildcardSlug = '' } = useParams();
@@ -48,6 +54,7 @@ export function CoursePage() {
   const [status, setStatus] = useState<'loading' | 'ready' | 'not-found' | 'hidden' | 'error'>(
     'loading',
   );
+  const [printing, setPrinting] = useState(false);
 
   useEffect(() => {
     if (!course || !moduleMeta) {
@@ -127,6 +134,18 @@ export function CoursePage() {
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }, [status, slug, normalizedModuleSlug, location.hash]);
 
+  const printTocGroups = useMemo(() => {
+    const groups: Array<{ parent: TocHeading; children: TocHeading[] }> = [];
+    for (const h of doc?.headings ?? []) {
+      if (h.level === 2 || groups.length === 0) {
+        groups.push({ parent: h, children: [] });
+      } else {
+        groups[groups.length - 1].children.push(h);
+      }
+    }
+    return groups;
+  }, [doc?.headings]);
+
   const activeSectionTitle = useMemo(() => {
     if (!course) return undefined;
     const findSection = (sections: typeof course.sections): string | undefined => {
@@ -171,6 +190,16 @@ export function CoursePage() {
   const visiblePanels = (projectOpen ? 1 : 0) + (tocOpen && hasHeadings ? 1 : 0);
   const panelsState = visiblePanels === 2 ? 'both' : visiblePanels === 1 ? 'one' : 'none';
 
+  const handleExportPdf = async () => {
+    if (printing) return;
+    setPrinting(true);
+    try {
+      await triggerModulePrint(`${course.code} — ${displayTitle}`);
+    } finally {
+      setPrinting(false);
+    }
+  };
+
   return (
     <div className={styles.shell}>
       {/* Island 1: Left Project Syllabus */}
@@ -187,6 +216,19 @@ export function CoursePage() {
               </span>
             </nav>
           </div>
+          {status === 'ready' && (
+            <button
+              type="button"
+              onClick={handleExportPdf}
+              disabled={printing}
+              className={styles.editorPdfBtn}
+              aria-label="Зберегти модуль як PDF"
+              title="Зберегти модуль як PDF (A4)"
+            >
+              <FileDown size={13} strokeWidth={1.75} aria-hidden />
+              <span>{printing ? 'PDF...' : 'PDF'}</span>
+            </button>
+          )}
         </div>
 
         <article
@@ -236,6 +278,7 @@ export function CoursePage() {
               {isHiddenModule && canPreviewHidden && (
                 <div
                   role="status"
+                  data-print-hide="true"
                   className="mb-4 flex items-center gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-1.5 font-mono text-[11.5px] text-[var(--status-warn-fg)]"
                 >
                   <EyeOff size={13} strokeWidth={1.75} className="shrink-0" aria-hidden />
@@ -259,6 +302,32 @@ export function CoursePage() {
                 {doc?.subtitle && <p className={styles.subtitle}>{doc.subtitle}</p>}
               </header>
 
+              {status === 'ready' && doc && doc.headings.length >= 2 && (
+                <nav className={styles.printToc} aria-label="Зміст документа">
+                  <p className={styles.printTocTitle}>Зміст</p>
+                  <ul className={styles.printTocList}>
+                    {printTocGroups.map(({ parent, children }) => (
+                      <li key={parent.id} className={styles.printTocGroup}>
+                        <a href={`#${parent.id}`} className={styles.printTocH2}>
+                          {parent.text}
+                        </a>
+                        {children.length > 0 && (
+                          <ul className={styles.printTocSubList}>
+                            {children.map((child) => (
+                              <li key={child.id}>
+                                <a href={`#${child.id}`} className={styles.printTocH3}>
+                                  {child.text}
+                                </a>
+                              </li>
+                            ))}
+                          </ul>
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                </nav>
+              )}
+
               {status === 'loading' || !doc ? (
                 <div role="status" aria-busy="true" aria-label="Завантаження модуля">
                   <div className={styles.skeletonBar} style={{ width: '42%' }} />
@@ -271,7 +340,11 @@ export function CoursePage() {
               )}
 
               {(prevModule || nextModule) && (
-                <nav className={styles.footerNav} aria-label="Навігація між модулями">
+                <nav
+                  className={styles.footerNav}
+                  data-print-hide="true"
+                  aria-label="Навігація між модулями"
+                >
                   {prevModule ? (
                     <Link
                       to={`/courses/${course.slug}/${prevModule.slug}`}

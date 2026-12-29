@@ -145,36 +145,6 @@
   background: var(--accent-soft);
 }
 
-.footer {
-  flex-shrink: 0;
-  padding: 0.55rem 0.65rem;
-  border-top: 1px solid var(--border-glass);
-}
-
-.pdfBtn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 0.45rem;
-  width: 100%;
-  padding: 0.48rem 0.65rem;
-  border-radius: var(--radius-sm);
-  border: 1px solid var(--border-glass);
-  background: var(--bg-surface);
-  color: var(--text-muted);
-  font-family: var(--font-mono);
-  font-size: 0.72rem;
-  font-weight: 500;
-  cursor: pointer;
-  transition: color 150ms ease, border-color 150ms ease, background-color 150ms ease;
-}
-
-.pdfBtn:hover {
-  color: var(--accent-color);
-  border-color: var(--accent-border);
-  background: var(--accent-soft);
-}
-
 @media (max-width: 1100px) {
   .toc {
     display: none;

@@ -1,5 +1,6 @@
 import { AlertTriangle, GitBranch } from 'lucide-react';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { isPrintingActive, registerPrintTask, useIsPrinting } from './printMode';
 import { useIsDarkTheme } from './useIsDarkTheme';
 
 export interface MermaidDiagramProps {
@@ -8,8 +9,10 @@ export interface MermaidDiagramProps {
 
 export function MermaidDiagram({ chart }: MermaidDiagramProps) {
   const isDark = useIsDarkTheme();
+  const isPrinting = useIsPrinting();
   const rawId = useId();
   const diagramId = `mermaid-${rawId.replace(/[^a-zA-Z0-9_-]/g, '')}`;
+  const activeTaskRef = useRef<Promise<void> | null>(null);
 
   const [svg, setSvg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -68,12 +71,27 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
       }
     }
 
-    void renderChart();
+    const task = renderChart();
+    activeTaskRef.current = task;
+    void task.finally(() => {
+      if (activeTaskRef.current === task) {
+        activeTaskRef.current = null;
+      }
+    });
+    if (isPrintingActive()) {
+      registerPrintTask(task);
+    }
 
     return () => {
       cancelled = true;
     };
   }, [trimmedChart, isDark, diagramId]);
+
+  useEffect(() => {
+    if (isPrinting && activeTaskRef.current) {
+      registerPrintTask(activeTaskRef.current);
+    }
+  }, [isPrinting]);
 
   return (
     <div className="course-mermaid">
@@ -81,9 +99,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
         <GitBranch size={13} strokeWidth={1.75} aria-hidden />
         <span>MERMAID DIAGRAM</span>
       </div>
-      {loading && !svg && (
-        <div className="course-mermaid__status">Rendering diagram...</div>
-      )}
+      {loading && !svg && <div className="course-mermaid__status">Rendering diagram...</div>}
       {error && (
         <div className="course-mermaid__error">
           <div className="course-mermaid__error-title">
@@ -94,10 +110,7 @@ export function MermaidDiagram({ chart }: MermaidDiagramProps) {
         </div>
       )}
       {!error && svg && (
-        <div
-          className="course-mermaid__canvas"
-          dangerouslySetInnerHTML={{ __html: svg }}
-        />
+        <div className="course-mermaid__canvas" dangerouslySetInnerHTML={{ __html: svg }} />
       )}
     </div>
   );

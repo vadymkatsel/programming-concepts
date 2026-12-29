@@ -174,64 +174,138 @@
   }
 }
 
+@page {
+  size: A4;
+  margin: 16mm 15mm 18mm 15mm;
+  @top-left {
+    content: none;
+  }
+  @top-center {
+    content: none;
+  }
+  @top-right {
+    content: none;
+  }
+  @bottom-left {
+    content: none;
+  }
+  @bottom-right {
+    content: none;
+  }
+  @bottom-center {
+    content: counter(page);
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 9pt;
+    color: #64748b;
+  }
+}
+
 @media print {
   :root,
+  :root.dark,
+  :root.light,
   html,
   body {
+    color-scheme: light;
     --text-main: #111827;
-    --text-muted: #4b5563;
-    --text-dim: #6b7280;
+    --text-muted: #475569;
+    --text-dim: #64748b;
     --bg-deep: #ffffff;
     --bg-panel: #ffffff;
     --bg-panel-solid: #ffffff;
     --bg-surface: #f8fafc;
     --bg-surface-hover: #f1f5f9;
-    --code-bg: #f8fafc;
+    --code-bg: #f6f8fa;
     --border-glass: #e2e8f0;
     --border-glass-hover: #cbd5e1;
+    --border-subtle: #e2e8f0;
+    --accent-color: #d95500;
+    --accent-soft: rgba(217, 85, 0, 0.08);
+    --accent-border: rgba(217, 85, 0, 0.35);
+    --accent-glow: transparent;
+    --status-success-bg: #ecfdf5;
+    --status-success-fg: #047857;
+    --status-success-border: #a7f3d0;
+    --status-warn-bg: #fffbeb;
+    --status-warn-fg: #b45309;
+    --status-warn-border: #fde68a;
+    --status-danger-bg: #fef2f2;
+    --status-danger-fg: #b91c1c;
+    --status-danger-border: #fecaca;
+    --status-info-bg: #eff6ff;
+    --status-info-fg: #1d4ed8;
+    --status-info-border: #bfdbfe;
     background: #ffffff !important;
     color: #111827 !important;
+    min-height: 0 !important;
+    height: auto !important;
+    overflow: visible !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    box-shadow: none !important;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
   }
 
   body::before,
-  header,
-  aside,
   [data-print-hide="true"],
   nav[aria-label="Мобільна навігація"],
   nav[aria-label="Module pagination"],
   nav[aria-label="Навігація між модулями"],
+  .course-heading-anchor,
   .course-codeblock__copy,
+  .course-codeblock__chevron,
+  .course-callout__chevron,
   .course-pyodide__actions,
-  .course-pyodide__stdin {
+  .course-pyodide__stdin,
+  .course-mermaid__header {
     display: none !important;
   }
 
-  main {
+  [data-print-shell="true"] {
+    display: block !important;
+    max-width: 100% !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    gap: 0 !important;
+    overflow: visible !important;
+  }
+
+  [data-print-shell-body="true"] {
+    display: block !important;
+    width: 100% !important;
+    min-height: 0 !important;
+    gap: 0 !important;
     padding: 0 !important;
     margin: 0 !important;
+  }
+
+  main {
+    display: block !important;
+    width: 100% !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+
+  .pc-page-enter {
+    animation: none !important;
+    transform: none !important;
+    opacity: 1 !important;
   }
 
   article {
     max-width: 100% !important;
     padding: 0 !important;
-  }
-
-  .course-prose,
-  .course-prose p,
-  .course-prose li,
-  .course-prose h1,
-  .course-prose h2,
-  .course-prose h3,
-  .course-prose h4,
-  .course-prose strong {
-    color: #111827 !important;
-  }
-
-  .course-callout,
-  .course-codeblock,
-  .course-pyodide,
-  .course-table-wrap {
-    break-inside: avoid;
-    border-color: #d1d5db !important;
+    margin: 0 !important;
   }
 }

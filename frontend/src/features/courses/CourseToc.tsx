@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronRight, FileDown, PanelRightOpen } from 'lucide-react';
+import { ChevronDown, ChevronRight, PanelRightOpen } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 import type { TocHeading } from '@/shared/markdown';
@@ -131,6 +131,7 @@ export function CourseToc({ headings }: CourseTocProps) {
     return (
       <button
         type="button"
+        data-print-hide="true"
         onClick={() => setTocOpen(true)}
         aria-label="Показати зміст сторінки"
         title="Показати зміст"
@@ -157,7 +158,7 @@ export function CourseToc({ headings }: CourseTocProps) {
   };
 
   return (
-    <aside className={styles.toc} aria-label="На цій сторінці">
+    <aside data-print-hide="true" className={styles.toc} aria-label="На цій сторінці">
       <div className={styles.header}>
         <p className={styles.heading}>На цій сторінці</p>
         <button
@@ -247,18 +248,6 @@ export function CourseToc({ headings }: CourseTocProps) {
             );
           })}
         </ul>
-      </div>
-
-      <div className={styles.footer}>
-        <button
-          type="button"
-          className={styles.pdfBtn}
-          onClick={() => window.print()}
-          title="Зберегти модуль як PDF (друк браузера)"
-        >
-          <FileDown size={14} strokeWidth={1.75} aria-hidden />
-          <span>Завантажити PDF</span>
-        </button>
       </div>
     </aside>
   );
