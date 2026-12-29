@@ -33,6 +33,7 @@ class Permission(StrEnum):
     STUDENTS_MANAGE = "students:manage"
     DEFENSES_MANAGE = "defenses:manage"
     DEFENSES_BOOK = "defenses:book"
+    COURSES_MANAGE = "courses:manage"
     USER_ROLES_MANAGE = "user_roles:manage"
     ALLOWED_EMAILS_MANAGE = "allowed_emails:manage"
 
@@ -57,6 +58,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.USERS_READ,
             Permission.STUDENTS_MANAGE,
             Permission.DEFENSES_MANAGE,
+            Permission.COURSES_MANAGE,
         }
     ),
     "student": frozenset({Permission.DEFENSES_BOOK}),
@@ -227,3 +229,34 @@ async def ensure_can_manage_student(
     accessible = await get_accessible_group_ids(conn, actor, "students_manage")
     if accessible is not None and not to_check.issubset(accessible):
         raise forbidden("You do not have access to this group.", code=ErrorCode.FORBIDDEN_ROLE)
+
+
+async def ensure_can_manage_course(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    content_slug: str,
+) -> None:
+    """Raise 403 if teacher has no active group in a non-archived stream for content_slug."""
+    if user.role == "superadmin":
+        return
+
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "SELECT 1 "
+            "FROM public.teacher_groups AS tg "
+            "JOIN public.groups AS g ON g.id = tg.group_id "
+            "JOIN public.streams AS s ON s.id = g.stream_id "
+            "WHERE tg.teacher_id = %s "
+            "  AND g.is_active = TRUE "
+            "  AND s.is_archived = FALSE "
+            "  AND LOWER(TRIM(COALESCE(s.content_slug, ''))) = %s "
+            "LIMIT 1",
+            (user.id, content_slug.strip().lower()),
+        )
+        row = await cur.fetchone()
+
+    if row is None:
+        raise forbidden(
+            "You can only manage modules for courses linked to your active groups.",
+            code=ErrorCode.FORBIDDEN_ROLE,
+        )

@@ -5,6 +5,7 @@ from enum import StrEnum
 from typing import Any
 
 from fastapi import Request, status
+from fastapi.encoders import jsonable_encoder
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
@@ -182,7 +183,7 @@ async def validation_error_handler(
         code=ErrorCode.VALIDATION_ERROR,
         message="Request validation failed.",
         status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
-        details={"errors": exc.errors()},
+        details={"errors": jsonable_encoder(exc.errors())},
     )
     return JSONResponse(status_code=error.status_code, content=error.to_payload())
 

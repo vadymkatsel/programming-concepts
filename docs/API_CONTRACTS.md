@@ -178,8 +178,9 @@ CRUD сесій захисту (лише автор `teacher_id == user.id` дл
 
 ## 6. Слайс `courses/` (`/courses`, P1 + P2)
 
-- `GET /courses/{slug}/modules` — порядок і видимість модулів курсу (`guest`/`student` бачать лише `is_visible = true`; `teacher`/`superadmin` — усі).
-- `PATCH /courses/{slug}/modules/reorder` *(P1)* — масове оновлення `order_index` та `is_visible` (`teacher` | `superadmin`).
+- `GET /courses/{slug}/modules?fresh=false` — публічний (без `Authorization`), повертає sparse-оверрайди (`slug`, `order_index`, `is_visible`, `updated_at`) поверх `content/courses.yaml`. Ставить `Cache-Control: public, s-maxage=120, stale-while-revalidate=300` (або `no-store` при `?fresh=true` для адмінки); фільтрація відображення прихованих модулів за роллю виконується на фронтенді.
+- `PATCH /courses/{slug}/modules/reorder` *(P1, Beta)* — атомарний batch upsert `order_index` та `is_visible` (`superadmin` або `teacher` у межах своїх активних неархівних груп цього `content_slug`), `Cache-Control: no-store`.
+- `DELETE /courses/{slug}/modules/overrides` *(P1, Beta)* — скидає всі оверрайди курсу назад до `courses.yaml` (`204 No Content`, `Cache-Control: no-store`, ті самі права доступу).
 - `POST /courses/{slug}/modules/{module_id}/commit` *(P2)* — дрібна правка `.md` із прямим комітом у GitHub через GitHub API (`teacher` | `superadmin`).
 
 ---

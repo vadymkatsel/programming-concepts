@@ -24,6 +24,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/courses/{slug}/modules": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Course Modules
+         * @description Return sparse module visibility and order overrides (public for guests & students).
+         */
+        get: operations["get_course_modules_api_v1_courses__slug__modules_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/courses/{slug}/modules/reorder": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /**
+         * Reorder Course Modules
+         * @description Upsert module visibility and order overrides for an authorized course.
+         */
+        patch: operations["reorder_course_modules_api_v1_courses__slug__modules_reorder_patch"];
+        trace?: never;
+    };
+    "/api/v1/courses/{slug}/modules/overrides": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Reset Course Module Overrides
+         * @description Delete all module overrides for an authorized course, restoring Git defaults.
+         */
+        delete: operations["reset_course_module_overrides_api_v1_courses__slug__modules_overrides_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/defenses/sessions": {
         parameters: {
             query?: never;
@@ -665,6 +725,53 @@ export interface components {
             detached_count: number;
             /** Not Found Emails */
             not_found_emails: string[];
+        };
+        /**
+         * CourseModuleListResponse
+         * @description Sparse list of module overrides for a course content_slug.
+         */
+        CourseModuleListResponse: {
+            /** Content Slug */
+            content_slug: string;
+            /** Overrides */
+            overrides: components["schemas"]["CourseModuleOverrideResponse"][];
+        };
+        /**
+         * CourseModuleOverrideInput
+         * @description Input entry for upserting a module's order and visibility.
+         */
+        CourseModuleOverrideInput: {
+            /** Slug */
+            slug: string;
+            /** Order Index */
+            order_index: number;
+            /** Is Visible */
+            is_visible: boolean;
+        };
+        /**
+         * CourseModuleOverrideResponse
+         * @description Single persisted module override entry.
+         */
+        CourseModuleOverrideResponse: {
+            /** Slug */
+            slug: string;
+            /** Order Index */
+            order_index: number;
+            /** Is Visible */
+            is_visible: boolean;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+        };
+        /**
+         * CourseModuleReorderRequest
+         * @description Batch request to upsert module order and visibility overrides.
+         */
+        CourseModuleReorderRequest: {
+            /** Items */
+            items: components["schemas"]["CourseModuleOverrideInput"][];
         };
         /**
          * CsvDetectedGroup
@@ -1541,6 +1648,103 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AuthMeResponse"];
+                };
+            };
+        };
+    };
+    get_course_modules_api_v1_courses__slug__modules_get: {
+        parameters: {
+            query?: {
+                fresh?: boolean;
+            };
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseModuleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reorder_course_modules_api_v1_courses__slug__modules_reorder_patch: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CourseModuleReorderRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CourseModuleListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    reset_course_module_overrides_api_v1_courses__slug__modules_overrides_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                slug: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
                 };
             };
         };
