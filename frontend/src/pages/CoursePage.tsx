@@ -12,6 +12,7 @@ import {
   getCourseBySlug,
   getModuleLoader,
 } from '@/shared/courses/manifest';
+import { applyCourseOverrides, useCourseModuleOverrides } from '@/shared/courses/overrides';
 import { useCourseDrawer } from '@/shared/lib/course-drawer';
 import {
   MarkdownRenderer,
@@ -30,7 +31,15 @@ export function CoursePage() {
   const normalizedModuleSlug =
     wildcardSlug.replace(/^\/+|\/+$/g, '').replace(/\.(md|qmd)$/i, '') || 'index';
 
-  const course = getCourseBySlug(slug);
+  const baseCourse = getCourseBySlug(slug);
+  const { data: overrides, isLoading: overridesLoading } = useCourseModuleOverrides(
+    baseCourse?.slug,
+  );
+  const isWaitingForOverrides = Boolean(baseCourse && overridesLoading);
+  const course = useMemo(
+    () => (baseCourse ? applyCourseOverrides(baseCourse, overrides) : undefined),
+    [baseCourse, overrides],
+  );
   const moduleMeta = useMemo(
     () => (course ? findCourseModule(course, normalizedModuleSlug) : undefined),
     [course, normalizedModuleSlug],
@@ -63,7 +72,7 @@ export function CoursePage() {
       return;
     }
 
-    if (isWaitingForAuth) {
+    if (isWaitingForOverrides || isWaitingForAuth) {
       setDoc(null);
       setStatus('loading');
       return;
@@ -101,10 +110,17 @@ export function CoursePage() {
     return () => {
       cancelled = true;
     };
-  }, [course, moduleMeta, isWaitingForAuth, isBlockedHidden, normalizedModuleSlug]);
+  }, [
+    course,
+    moduleMeta,
+    isWaitingForOverrides,
+    isWaitingForAuth,
+    isBlockedHidden,
+    normalizedModuleSlug,
+  ]);
 
   useEffect(() => {
-    if (status !== 'ready' || !course || isHiddenModule) return;
+    if (status !== 'ready' || !course || isHiddenModule || isWaitingForOverrides) return;
     try {
       const title = doc?.title ?? currentModule?.title ?? course.title;
       localStorage.setItem(
@@ -119,7 +135,15 @@ export function CoursePage() {
     } catch {
       // Ignore storage errors
     }
-  }, [status, course, isHiddenModule, doc?.title, currentModule?.title, normalizedModuleSlug]);
+  }, [
+    status,
+    course,
+    isHiddenModule,
+    isWaitingForOverrides,
+    doc?.title,
+    currentModule?.title,
+    normalizedModuleSlug,
+  ]);
 
   useEffect(() => {
     if (status !== 'ready') return;
@@ -203,7 +227,11 @@ export function CoursePage() {
   return (
     <div className={styles.shell}>
       {/* Island 1: Left Project Syllabus */}
-      <CourseSidebar course={course} activeModule={normalizedModuleSlug} />
+      <CourseSidebar
+        course={course}
+        activeModule={normalizedModuleSlug}
+        showHidden={canPreviewHidden}
+      />
 
       {/* Island 2: Center Reader */}
       <div className={styles.readerIsland} data-panels={panelsState}>
@@ -216,26 +244,36 @@ export function CoursePage() {
               </span>
             </nav>
           </div>
-          {status === 'ready' && (
-            <button
-              type="button"
-              onClick={handleExportPdf}
-              disabled={printing}
-              className={styles.editorPdfBtn}
-              aria-label="Зберегти модуль як PDF"
-              title="Зберегти модуль як PDF (A4)"
-            >
-              <FileDown size={13} strokeWidth={1.75} aria-hidden />
-              <span>{printing ? 'PDF...' : 'PDF'}</span>
-            </button>
-          )}
+          {status === 'ready' &&
+            !isBlockedHidden &&
+            !isWaitingForAuth &&
+            !isWaitingForOverrides && (
+              <button
+                type="button"
+                onClick={handleExportPdf}
+                disabled={printing}
+                className={styles.editorPdfBtn}
+                aria-label="Зберегти модуль як PDF"
+                title="Зберегти модуль як PDF (A4)"
+              >
+                <FileDown size={13} strokeWidth={1.75} aria-hidden />
+                <span>{printing ? 'PDF...' : 'PDF'}</span>
+              </button>
+            )}
         </div>
 
         <article
           key={`${course.slug}/${normalizedModuleSlug}`}
           className={`${styles.article} pc-page-enter`}
         >
-          {status === 'hidden' || isBlockedHidden ? (
+          {isWaitingForOverrides || isWaitingForAuth ? (
+            <div role="status" aria-busy="true" aria-label="Завантаження модуля">
+              <div className={styles.skeletonBar} style={{ width: '42%' }} />
+              <div className={styles.skeletonBar} style={{ width: '96%' }} />
+              <div className={styles.skeletonBar} style={{ width: '88%' }} />
+              <div className={styles.skeletonBar} style={{ width: '74%' }} />
+            </div>
+          ) : status === 'hidden' || isBlockedHidden ? (
             <div className={styles.stateBox}>
               <p className={styles.stateCode}>[ПРИХОВАНО]</p>
               <p className={styles.stateText}>Модуль тимчасово приховано викладачем.</p>
@@ -243,13 +281,6 @@ export function CoursePage() {
                 <ArrowLeft size={14} strokeWidth={1.75} aria-hidden />
                 <span>До огляду курсу</span>
               </Link>
-            </div>
-          ) : isWaitingForAuth ? (
-            <div role="status" aria-busy="true" aria-label="Завантаження модуля">
-              <div className={styles.skeletonBar} style={{ width: '42%' }} />
-              <div className={styles.skeletonBar} style={{ width: '96%' }} />
-              <div className={styles.skeletonBar} style={{ width: '88%' }} />
-              <div className={styles.skeletonBar} style={{ width: '74%' }} />
             </div>
           ) : status === 'not-found' ? (
             <div className={styles.stateBox}>

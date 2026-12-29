@@ -1,5 +1,13 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { Check, ChevronDown, ChevronLeft, ChevronRight, PanelLeftOpen, X } from 'lucide-react';
+import {
+  Check,
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  EyeOff,
+  PanelLeftOpen,
+  X,
+} from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -16,6 +24,7 @@ import { Button } from '@/shared/ui';
 interface CourseSidebarProps {
   course: CourseMeta;
   activeModule: string;
+  showHidden?: boolean;
 }
 
 const COURSE_DOT_COLOR: Record<CourseTheme, string> = {
@@ -33,6 +42,23 @@ function sectionContainsModule(section: CourseSection, activeModule: string): bo
     return section.subsections.some((sub) => sectionContainsModule(sub, activeModule));
   }
   return false;
+}
+
+function getNonEmptySections(sections: CourseSection[]): CourseSection[] {
+  const result: CourseSection[] = [];
+  for (const section of sections) {
+    const subsections = section.subsections ? getNonEmptySections(section.subsections) : undefined;
+    const hasSubsections = Boolean(subsections && subsections.length > 0);
+    if (section.items.length === 0 && !hasSubsections) {
+      continue;
+    }
+    result.push({
+      title: section.title,
+      items: section.items,
+      ...(hasSubsections ? { subsections } : {}),
+    });
+  }
+  return result;
 }
 
 function countModules(sections: CourseSection[]): number {
@@ -86,6 +112,7 @@ function CourseSectionNode({
                 isActive
                   ? 'bg-accent-soft font-medium text-accent'
                   : 'text-text-muted hover:bg-bg-surface-hover hover:text-text-main',
+                !item.visible && 'opacity-70',
               )}
             >
               <span
@@ -94,7 +121,17 @@ function CourseSectionNode({
                   isActive ? 'bg-accent' : 'bg-border-glass-hover',
                 )}
               />
-              <span className="truncate">{item.title}</span>
+              <span className="min-w-0 flex-1 truncate">{item.title}</span>
+              {!item.visible && (
+                <span
+                  className="inline-flex shrink-0 text-text-dim"
+                  role="img"
+                  aria-label="Приховано від студентів"
+                  title="Приховано від студентів"
+                >
+                  <EyeOff size={12} strokeWidth={1.75} aria-hidden />
+                </span>
+              )}
             </Link>
           );
         })}
@@ -139,13 +176,24 @@ function CourseSectionNode({
               to={target}
               onClick={onNavigate}
               className={cn(
-                'rounded-[6px] px-2 py-1 font-sans text-[13px] leading-snug no-underline transition-colors duration-150',
+                'flex items-center justify-between gap-1.5 rounded-[6px] px-2 py-1 font-sans text-[13px] leading-snug no-underline transition-colors duration-150',
                 isActive
                   ? 'bg-accent-soft font-medium text-accent'
                   : 'text-text-muted hover:bg-bg-surface-hover hover:text-text-main',
+                !item.visible && 'opacity-70',
               )}
             >
-              <span className="line-clamp-2">{item.title}</span>
+              <span className="line-clamp-2 min-w-0 flex-1">{item.title}</span>
+              {!item.visible && (
+                <span
+                  className="inline-flex shrink-0 text-text-dim"
+                  role="img"
+                  aria-label="Приховано від студентів"
+                  title="Приховано від студентів"
+                >
+                  <EyeOff size={12} strokeWidth={1.75} aria-hidden />
+                </span>
+              )}
             </Link>
           );
         })}
@@ -165,11 +213,15 @@ function CourseSectionNode({
   );
 }
 
-export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
+export function CourseSidebar({ course, activeModule, showHidden = false }: CourseSidebarProps) {
   const navigate = useNavigate();
   const { isOpen, closeDrawer, projectOpen, setProjectOpen } = useCourseDrawer();
-  const visibleSections = getVisibleSections(course.sections);
-  const totalModules = countModules(visibleSections);
+  const visibleSections = showHidden
+    ? getNonEmptySections(course.sections)
+    : getVisibleSections(course.sections);
+  const showDraftsSection = showHidden && course.drafts.length > 0;
+  const totalModules =
+    countModules(visibleSections) + (showDraftsSection ? course.drafts.length : 0);
   const [switcherOpen, setSwitcherOpen] = useState(false);
   const switcherRef = useRef<HTMLDivElement | null>(null);
 
@@ -321,6 +373,16 @@ export function CourseSidebar({ course, activeModule }: CourseSidebarProps) {
             onNavigate={closeDrawer}
           />
         ))}
+        {showDraftsSection && (
+          <div className="mt-1 border-t border-border-subtle pt-1.5">
+            <CourseSectionNode
+              courseSlug={course.slug}
+              section={{ title: 'Чернетки з Git', items: course.drafts }}
+              activeModule={activeModule}
+              onNavigate={closeDrawer}
+            />
+          </div>
+        )}
       </nav>
     </div>
   );

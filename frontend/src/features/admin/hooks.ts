@@ -1,5 +1,9 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  type CourseModuleReorderRequest,
+  courseModuleOverridesQueryKey,
+} from '@/shared/courses/overrides';
+import {
   bulkDetachGroupStudents,
   createAllowedEmail,
   createGroup,
@@ -12,6 +16,7 @@ import {
   detachGroupStudent,
   type FetchGroupsParams,
   type FetchUsersParams,
+  fetchAdminCourseModuleOverrides,
   fetchAllowedEmails,
   fetchGroupStudents,
   fetchGroups,
@@ -20,6 +25,8 @@ import {
   fetchUsers,
   importGroupCsv,
   importStreamCsv,
+  resetCourseModuleOverrides,
+  saveCourseModuleOverrides,
   updateGroup,
   updateStream,
   updateStreamAssignment,
@@ -305,6 +312,44 @@ export function useDeleteAllowedEmail() {
     mutationFn: (email: string) => deleteAllowedEmail(email),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: adminKeys.allowedEmails() });
+    },
+  });
+}
+
+/* Course Module Overrides */
+export const adminCourseModulesQueryKey = (slug: string) =>
+  ['admin', 'course-modules', slug] as const;
+
+export function useAdminCourseModuleOverrides(slug: string | undefined) {
+  return useQuery({
+    queryKey: adminCourseModulesQueryKey(slug ?? ''),
+    queryFn: () => fetchAdminCourseModuleOverrides(slug as string),
+    enabled: Boolean(slug),
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
+
+export function useSaveCourseModuleOverrides(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: CourseModuleReorderRequest) => saveCourseModuleOverrides(slug, body),
+    onSuccess: (data) => {
+      qc.setQueryData(adminCourseModulesQueryKey(slug), data.overrides);
+      qc.setQueryData(courseModuleOverridesQueryKey(slug), data.overrides);
+      void qc.invalidateQueries({ queryKey: adminCourseModulesQueryKey(slug) });
+    },
+  });
+}
+
+export function useResetCourseModuleOverrides(slug: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => resetCourseModuleOverrides(slug),
+    onSuccess: () => {
+      qc.setQueryData(adminCourseModulesQueryKey(slug), []);
+      qc.setQueryData(courseModuleOverridesQueryKey(slug), []);
+      void qc.invalidateQueries({ queryKey: adminCourseModulesQueryKey(slug) });
     },
   });
 }

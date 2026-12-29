@@ -1,11 +1,12 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
+import { BookOpen, Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { Badge, GlassPanel } from '@/shared/ui';
 import { AllowedEmailsTab } from './AllowedEmailsTab';
+import { CourseModulesTab } from './CourseModulesTab';
 import { GroupsTab } from './GroupsTab';
 import { StreamsTab } from './StreamsTab';
 import { UsersTab } from './UsersTab';
@@ -14,7 +15,7 @@ export interface AdminWorkspaceProps {
   user: AuthMe;
 }
 
-type AdminTab = 'streams' | 'groups' | 'users' | 'whitelist';
+type AdminTab = 'streams' | 'groups' | 'users' | 'modules' | 'whitelist';
 
 interface Notice {
   type: 'success' | 'error';
@@ -22,7 +23,7 @@ interface Notice {
 }
 
 function parseAdminTab(raw: string | null, isSuperadmin: boolean): AdminTab {
-  if (raw === 'groups' || raw === 'users' || raw === 'streams') return raw;
+  if (raw === 'groups' || raw === 'users' || raw === 'streams' || raw === 'modules') return raw;
   if (raw === 'whitelist' && isSuperadmin) return 'whitelist';
   return 'streams';
 }
@@ -100,6 +101,13 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
               <UserCog size={13} strokeWidth={1.75} />
               <span>{isSuperadmin ? 'Користувачі' : 'Студенти'}</span>
             </Tabs.Trigger>
+            <Tabs.Trigger value="modules" className={tabTriggerClass}>
+              <BookOpen size={13} strokeWidth={1.75} />
+              <span>Модулі</span>
+              <span className="font-mono text-[9.5px] font-semibold uppercase tracking-wide text-accent/85">
+                Beta
+              </span>
+            </Tabs.Trigger>
             {isSuperadmin && (
               <Tabs.Trigger value="whitelist" className={tabTriggerClass}>
                 <MailCheck size={13} strokeWidth={1.75} />
@@ -149,6 +157,10 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
 
           <Tabs.Content value="users" className="pc-page-enter outline-none">
             <UsersTab currentUser={user} isSuperadmin={isSuperadmin} onNotify={handleNotify} />
+          </Tabs.Content>
+
+          <Tabs.Content value="modules" className="pc-page-enter outline-none">
+            <CourseModulesTab user={user} isSuperadmin={isSuperadmin} onNotify={handleNotify} />
           </Tabs.Content>
 
           {isSuperadmin && (

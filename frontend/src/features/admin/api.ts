@@ -1,3 +1,9 @@
+import {
+  type CourseModuleListResponse,
+  type CourseModuleOverride,
+  type CourseModuleReorderRequest,
+  fetchCourseModuleOverrides,
+} from '@/shared/courses/overrides';
 import { ApiError, apiFetch } from '@/shared/lib/api';
 import type {
   AdminRole,
@@ -66,6 +72,9 @@ export function formatAdminError(err: unknown): string {
     }
     if (msg.includes('cannot change your own')) {
       return 'Не можна змінити власну роль суперадміна.';
+    }
+    if (msg.includes('only manage modules for courses linked to your active groups')) {
+      return 'Ви можете керувати модулями лише тих курсів, які привʼязані до ваших активних груп.';
     }
     if (err.status === 403) {
       return 'Недостатньо прав для цієї дії.';
@@ -292,6 +301,30 @@ export function createAllowedEmail(body: AllowedEmailCreateInput): Promise<Allow
 export function deleteAllowedEmail(email: string): Promise<void> {
   const qs = buildQuery({ email });
   return apiFetch<void>(`/api/v1/allowed-emails${qs}`, {
+    method: 'DELETE',
+  });
+}
+
+/* Course Module Overrides */
+export function fetchAdminCourseModuleOverrides(slug: string): Promise<CourseModuleOverride[]> {
+  return fetchCourseModuleOverrides(slug, { fresh: true });
+}
+
+export function saveCourseModuleOverrides(
+  slug: string,
+  body: CourseModuleReorderRequest,
+): Promise<CourseModuleListResponse> {
+  return apiFetch<CourseModuleListResponse>(
+    `/api/v1/courses/${encodeURIComponent(slug)}/modules/reorder`,
+    {
+      method: 'PATCH',
+      body: JSON.stringify(body),
+    },
+  );
+}
+
+export function resetCourseModuleOverrides(slug: string): Promise<void> {
+  return apiFetch<void>(`/api/v1/courses/${encodeURIComponent(slug)}/modules/overrides`, {
     method: 'DELETE',
   });
 }
