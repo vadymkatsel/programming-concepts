@@ -1,8 +1,8 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth';
+import { AboutPage } from '@/pages/AboutPage';
 import { AdminPage } from '@/pages/AdminPage';
-import { AuthorsPage } from '@/pages/AuthorsPage';
 import { CoursePage } from '@/pages/CoursePage';
 import { DefensesPage } from '@/pages/DefensesPage';
 import { HomePage } from '@/pages/HomePage';
@@ -35,7 +35,8 @@ export function App() {
                 <Route path="/profile" element={<ProfilePage />} />
                 <Route path="/admin" element={<AdminPage />} />
                 <Route path="/admin/*" element={<AdminPage />} />
-                <Route path="/authors" element={<AuthorsPage />} />
+                <Route path="/about" element={<AboutPage />} />
+                <Route path="/authors" element={<Navigate to="/about" replace />} />
                 <Route path="*" element={<Navigate to="/" replace />} />
               </Route>
             </Routes>

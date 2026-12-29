@@ -1,4 +1,4 @@
-import { CalendarClock, FolderCode, Github, Home, Shield, Users } from 'lucide-react';
+import { CalendarClock, FolderCode, Github, Home, Info, Shield } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
@@ -16,7 +16,8 @@ export function ToolRail() {
   const isCourse = location.pathname.startsWith('/courses/');
   const isDefenses = location.pathname.startsWith('/defenses');
   const isAdmin = location.pathname.startsWith('/admin');
-  const isAuthors = location.pathname.startsWith('/authors');
+  const isAbout =
+    location.pathname.startsWith('/about') || location.pathname.startsWith('/authors');
   const canAccessAdmin = user?.role === 'teacher' || user?.role === 'superadmin';
 
   const handleCourseClick = (isMobile: boolean) => {
@@ -33,15 +34,15 @@ export function ToolRail() {
 
   const railItemClass = (active: boolean) =>
     cn(
-      'relative flex w-12 cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] py-2 font-mono text-[10.5px] leading-none tracking-tight no-underline transition-all duration-150',
+      'relative flex w-14 cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] py-2 font-mono text-[10.5px] leading-none tracking-tight no-underline transition-all duration-150',
       active
-        ? 'font-semibold text-accent [text-shadow:0_0_10px_var(--accent-glow)] [&>svg]:drop-shadow-[0_0_8px_var(--accent-glow)] before:absolute before:left-0 before:top-2 before:bottom-2 before:w-[2px] before:rounded-full before:bg-accent before:shadow-[0_0_8px_var(--accent-glow)]'
+        ? 'font-semibold text-accent [text-shadow:0_0_10px_var(--accent-glow)] [&>svg]:drop-shadow-[0_0_8px_var(--accent-glow)] before:absolute before:-left-[3px] before:top-2 before:bottom-2 before:w-[2px] before:rounded-full before:bg-accent before:shadow-[0_0_8px_var(--accent-glow)]'
         : 'text-text-muted hover:text-text-main',
     );
 
   const mobileTabClass = (active: boolean) =>
     cn(
-      'flex flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 font-mono text-[10.5px] leading-none tracking-tight no-underline transition-all duration-150',
+      'flex min-w-0 flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-[8px] py-1.5 font-mono text-[10.5px] leading-none tracking-tight no-underline transition-all duration-150',
       active
         ? 'font-semibold text-accent [text-shadow:0_0_10px_var(--accent-glow)] [&>svg]:drop-shadow-[0_0_8px_var(--accent-glow)]'
         : 'text-text-muted hover:text-text-main',
@@ -91,7 +92,7 @@ export function ToolRail() {
           </Link>
         </nav>
 
-        {/* Bottom group: Адмін (teacher/superadmin only), Автори, GitHub */}
+        {/* Bottom group: Адмін (teacher/superadmin only), Про сайт, GitHub */}
         <div className="flex flex-col items-center gap-1 border-t border-border-glass pt-2">
           {canAccessAdmin && (
             <Link
@@ -104,9 +105,13 @@ export function ToolRail() {
             </Link>
           )}
 
-          <Link to="/authors" className={railItemClass(isAuthors)} title="Автори та команда курсу">
-            <Users size={16} strokeWidth={1.75} />
-            <span>Автори</span>
+          <Link
+            to="/about"
+            className={railItemClass(isAbout)}
+            title="Про сайт, історія версій та команда"
+          >
+            <Info size={16} strokeWidth={1.75} />
+            <span className="whitespace-nowrap text-[9.5px] tracking-[-0.02em]">Про сайт</span>
           </Link>
 
           <a
@@ -154,9 +159,13 @@ export function ToolRail() {
           </Link>
         )}
 
-        <Link to="/authors" className={mobileTabClass(isAuthors)}>
-          <Users size={16} strokeWidth={1.75} />
-          <span>Автори</span>
+        <Link
+          to="/about"
+          className={mobileTabClass(isAbout)}
+          title="Про сайт, історія версій та команда"
+        >
+          <Info size={16} strokeWidth={1.75} />
+          <span className="whitespace-nowrap text-[10px]">Про сайт</span>
         </Link>
       </nav>
     </>

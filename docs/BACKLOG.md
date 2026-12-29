@@ -6,21 +6,13 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 2b — Pre-MVP Quick Wins** (`CONTENT-01`, `P1-04`, `P1-06`, `P1-05`, `P1-01 Beta`).
-- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`).
+- **Етап:** **Wave 3 — P1 (Moodle, Spotlight-онбординг)** (`P1-02`, `P1-03`, `P1-07`) — **MVP (`P0` + `Wave 2b`) готовий до релізу.**
+- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 2b** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій»).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
 ## Активна черга
-
-### Wave 2b — Pre-MVP Quick Wins (до релізу MVP)
-- [x] **[Агент] `CONTENT-01` Автододавання курсів (Quarto-style `content/courses.yaml`):** build-time генератор `manifest.generated.ts` замість ручного `manifest.ts`, автопідхоплення невписаних `.md` як прихованих чернеток, без хардкоду `'be' | 'ebd' | 'math'`.
-- [x] **[Агент] `P1-04` Пошук (`Ctrl+K`):** build-time `search-index.json` (`.gitignore`, 912 записів, `154.1 KB` gzip) + лінивий `MiniSearch` (0 запитів до API, `extractField`, ре-ранкінг, групування по модулях до 2 підрозділів, `Ctrl+Л`, збереження `*args`/`**kwargs`).
-- [x] **[Агент] `P1-06` Картка оцінок і прогресу робіт студента:** перелік `stream_assignments` із `my_status` та `my_grade` на `/defenses` (`StudentAssignmentsProgress`, бекенд готовий — 0 міграцій і 0 нових ендпоінтів).
-- [x] **[Агент] `P1-05` PDF-експорт (Editorial Client Print-to-PDF):** `printMode.ts` (`useSyncExternalStore` + `registerPrintTask` для Shiki/Mermaid), авто-світла A4-тема навіть із dark mode, print-only `Зміст`, розгортання всіх `callout`/`code`/`tabset`, статичний `PyodideCell` + output, `PDF`-кнопка у верхній смужці читалки (`.editorBar`) (`0` с до CI-деплою, `100%` паритет Mermaid/KaTeX/емодзі).
-- [x] **[Агент] `P1-01` *(Beta / Lite)* Просте керування видимістю та порядком модулів:** слайс `modules/courses/` (`GET /courses/{slug}/modules`, `PATCH /courses/{slug}/modules/reorder`, `DELETE /courses/{slug}/modules/overrides`), лише `is_visible` і порядок/swap у `course_modules`, `skipAuth: true` + Edge CDN `s-maxage=120`, вкладка «Модулі (Beta)» в `/admin` (`CourseModulesTab`, без перейменування розділів і без GitHub API; див. `ARCHITECTURE.md` §7.4 п. 5).
-- [ ] **[Ти] `CONTENT-02` Адаптація агентів і воркфлоу генерації практик:** переробити власні агенти/скіли створення практик під новий пайплайн (`.md` у `content/courses/<slug>/`, мінімальна YAML-шапка `title`/`subtitle`, реєстрація в `content/courses.yaml` замість старого Quarto `.qmd` / `_quarto.yml`).
 
 ### Wave 3 — P1 (Moodle, Spotlight-онбординг)
 - [ ] **[Агент] `P1-02` Moodle у таблиці захисту:** поле non-persistent Moodle-токена (в пам'яті React), відображення сабмітів студентів із Moodle прямо в таблиці захисту (текст/Google Docs лінк/файли — щоб не перемикатися у Moodle), локальне збереження відомості оцінок за сесію в `defense_bookings` + батч-кнопка **«Запушити всі оцінки в Moodle (N)»** (`mod_assign_save_grades` одним запитом + `moodle_synced_at` статус синхронізації).
@@ -39,9 +31,23 @@
 - [ ] `P3-02` **Міні-редактор `.md` та GitHub API-синхронізація структури:** швидкі текстові правки в модулях (`POST /courses/{slug}/modules/{module_id}/commit`) і Етап 2 для `P1-01` (перейменування розділів/модулів у UI + коміт оновленого `content/courses.yaml`).
 - [ ] `P3-03` **Адмін-розширення (`preassigned_roles`, заміни, Audit Log):** pre-assign викладачів до першого Google OAuth логіну, гостьові захисти (заміни колег) та журнал критичних дій адмінів (`Audit Log`).
 - [ ] `P3-04` **Інфра та гнучкість (`OPS-01`, `ARCH-02`):** політика очищення БД (`Data Retention`: старі `preassigned_students`, `cancelled` тікети > 90 днів, покинуті `draft`, неактивні слухачі > 1 року) та feature flags потоку (`streams.features JSONB`).
-- [ ] `P3-05` **Косметика та історія (`OPT-01`, `OPT-02`):** сезонний декор (гірлянда/сніг із перемикачем) і «Про ресурс / Музей версій» (v1 → v4 з галереєю еволюції сайту).
+- [ ] `P3-05` **Косметика (`OPT-01`):** сезонний декор (гірлянда/сніг із перемикачем).
 
 ---
+
+<details>
+<summary><strong>Завершено — Wave 2b (Pre-MVP Quick Wins, Контент-агенти, Музей версій)</strong></summary>
+
+- [x] **`CONTENT-01` Автододавання курсів (Quarto-style `content/courses.yaml`):** build-time генератор `manifest.generated.ts`, автопідхоплення невписаних `.md` як прихованих чернеток, без хардкоду `'be' | 'ebd' | 'math'`.
+- [x] **`CONTENT-02` Адаптація контент-агентів і скілів (`.agents/`):** перенесено й адаптовано `curriculum-orchestrator`, `educational-designer`, `educational-critic` (read-only), `/generate-practice`, `/batch-generate-practice` та `.agents/content/*` під `.md`, мінімальний YAML, `{pyodide}`, `sources/` і `content/courses.yaml`.
+- [x] **`P1-04` Пошук (`Ctrl+K` / `Ctrl+Л`):** build-time `search-index.json` (912 записів, `154.1 KB` gzip) + лінивий `MiniSearch` (0 запитів до API, ре-ранкінг, групування по модулях до 2 підрозділів).
+- [x] **`P1-06` Картка оцінок і прогресу робіт студента:** перелік `stream_assignments` із `my_status` та `my_grade` на `/defenses` (`StudentAssignmentsProgress`).
+- [x] **`P1-05` PDF-експорт (Editorial Client Print-to-PDF):** `printMode.ts` (`useSyncExternalStore` + `registerPrintTask`), світла A4-тема, print-only `Зміст`, розгортання `callout`/`code`/`tabset`, статичний `PyodideCell` + output, єдина `PDF`-кнопка в `.editorBar`.
+- [x] **`P1-01` *(Beta / Lite)* Керування видимістю та порядком модулів:** слайс `modules/courses/` (`GET`, `PATCH /reorder`, `DELETE /overrides`, сортування проти deadlock, `skipAuth: true` + `s-maxage=120`) та вкладка «Модулі (Beta)» в `/admin`.
+- [x] **Поліровка перед MVP:** ледачий `#| autorun: true` у `PyodideCell` (FIFO-черга + `IntersectionObserver`, 26 існуючих клітинок), курсовий glow у читалці, згруповані вкладки в `/admin`, англомовний `README.md` + `docs/assets/logo.svg`, оновлений `AGENTS.md` (скоупи `Update log`, заборона симулювати критиків, пропорційний білд).
+- [x] **`OPT-02` «Про сайт» і Музей версій (`/about`):** журнальний макет, оновлений блок команди, 9 легких `.webp` (`v0`–`v3` dark), scrubbable-шкала `v0 → v0.5 → v1 → v2 → v3`, інтерактивний Before/After слайдер (`1..99%`), браузерна рамка з glow та Radix lightbox (`AuthorsPage` видалено, `/authors` редіректить на `/about`).
+
+</details>
 
 <details>
 <summary><strong>Завершено — Wave 2 (Запис на захист P0-07 / P0-08, UX-поліровка, QA-01)</strong></summary>

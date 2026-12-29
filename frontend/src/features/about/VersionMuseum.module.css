@@ -1,0 +1,310 @@
+/* ============================================================
+   VERSION MUSEUM — Interactive Exhibit & Before/After Compare
+   Consumes semantic tokens from src/shared/styles/tokens.css for
+   all UI chrome. Adaptive ambient glow tints behind the browser
+   frame use restrained era-matched alpha fills.
+   ============================================================ */
+
+/* Horizontal era timeline progress bar (scrubbable) */
+.timelineScrub {
+  touch-action: pan-y;
+  user-select: none;
+  cursor: grab;
+}
+
+.timelineScrubbing {
+  cursor: grabbing;
+}
+
+.timelineTrack {
+  position: absolute;
+  top: 13px;
+  left: 10%;
+  right: 10%;
+  height: 2px;
+  border-radius: 9999px;
+  background: var(--border-glass);
+  pointer-events: none;
+}
+
+.timelineProgress {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  background: var(--accent-color);
+  transform-origin: left center;
+  box-shadow: 0 0 8px var(--accent-glow);
+  transition: transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.timelineProgressScrubbing {
+  transition: none;
+}
+
+.eraPill {
+  position: relative;
+  z-index: 10;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  min-width: 44px;
+  padding: 0 0.55rem;
+  border-radius: 7px;
+  border: 1px solid var(--border-glass);
+  background: var(--bg-panel-solid);
+  color: var(--text-muted);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  transition:
+    border-color 200ms ease,
+    color 200ms ease,
+    background 200ms ease,
+    box-shadow 220ms ease;
+}
+
+.eraPill:hover {
+  border-color: var(--border-glass-hover);
+  color: var(--text-main);
+}
+
+.eraPill:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+}
+
+/* Passed nodes subtly tinted to connect with the progress bar */
+.eraPillPassed {
+  border-color: var(--accent-border);
+  color: var(--text-main);
+}
+
+/* Active node masks the track behind it cleanly with solid base + accent-soft overlay */
+.eraPillActive {
+  border-color: var(--accent-border);
+  background: linear-gradient(var(--accent-soft), var(--accent-soft)), var(--bg-panel-solid);
+  color: var(--accent-color);
+  box-shadow: 0 0 14px var(--accent-glow);
+}
+
+.eraPillActive:hover {
+  border-color: var(--accent-color);
+  color: var(--accent-color);
+}
+
+/* Stage wrapper with clipped adaptive ambient glow behind the browser frame */
+.stageShell {
+  position: relative;
+  overflow: hidden;
+  border-radius: 12px;
+  border: 1px solid var(--border-glass);
+  background: color-mix(in srgb, var(--bg-surface) 80%, transparent);
+}
+
+.ambientGlow {
+  position: absolute;
+  top: -12%;
+  right: -4%;
+  width: 66%;
+  height: 124%;
+  border-radius: 9999px;
+  pointer-events: none;
+  filter: blur(56px);
+  z-index: 0;
+  transition: background-color 420ms ease;
+}
+
+.ambientGlow[data-glow="teal"] {
+  background-color: rgba(16, 163, 148, 0.14);
+}
+
+.ambientGlow[data-glow="slate"] {
+  background-color: rgba(148, 163, 184, 0.13);
+}
+
+.ambientGlow[data-glow="amber"] {
+  background-color: rgba(234, 179, 8, 0.12);
+}
+
+.ambientGlow[data-glow="orange"] {
+  background-color: rgba(255, 101, 0, 0.15);
+}
+
+/* Choreographed era switch entrance for placard */
+@keyframes placardEnter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.placardEnter {
+  animation: placardEnter 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Crossfade + scale + gentle blur transition in single preview mode */
+@keyframes frameEnter {
+  from {
+    opacity: 0;
+    transform: scale(0.985);
+    filter: blur(3px);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+    filter: blur(0);
+  }
+}
+
+.frameEnter {
+  animation: frameEnter 250ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+/* Subtle opacity crossfade for archive compare layer changes */
+@keyframes compareFade {
+  from {
+    opacity: 0.4;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.compareFade {
+  animation: compareFade 220ms ease-out both;
+}
+
+/* Split-compare interactive canvas */
+.compareCanvas {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  width: 100%;
+  overflow: visible;
+  background: var(--code-bg);
+  touch-action: none;
+  user-select: none;
+  cursor: ew-resize;
+}
+
+.compareDivider {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  transform: translateX(-50%);
+  background: color-mix(in srgb, var(--accent-color) 85%, transparent);
+  pointer-events: none;
+  z-index: 20;
+}
+
+.compareHandle {
+  position: absolute;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 32px;
+  border-radius: 9999px;
+  border: 1px solid var(--accent-border);
+  background: var(--bg-panel-solid);
+  color: var(--accent-color);
+  box-shadow: 0 0 14px var(--accent-glow);
+  cursor: ew-resize;
+  transition:
+    border-color 160ms ease,
+    box-shadow 180ms ease,
+    background-color 160ms ease;
+}
+
+.compareHandle:hover {
+  border-color: var(--accent-color);
+  box-shadow: 0 0 18px var(--accent-glow);
+}
+
+.compareHandle:focus-visible {
+  outline: 2px solid var(--accent-color);
+  outline-offset: 2px;
+}
+
+/* Corner era badges inside compare viewport */
+.cornerBadge {
+  position: absolute;
+  top: 10px;
+  z-index: 15;
+  display: inline-flex;
+  align-items: center;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 6px;
+  border: 1px solid var(--border-glass);
+  background: color-mix(in srgb, var(--bg-panel-solid) 82%, transparent);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  pointer-events: none;
+  transition: opacity 180ms ease;
+}
+
+/* Lightbox animations compose cleanly with Tailwind v4 standalone translate: -50% -50% */
+@keyframes lightboxOverlayIn {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes lightboxContentIn {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 8px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.lightboxOverlay[data-state="open"] {
+  animation: lightboxOverlayIn 160ms ease-out;
+}
+
+.lightboxContent[data-state="open"] {
+  animation: lightboxContentIn 190ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .timelineProgress,
+  .eraPill,
+  .ambientGlow,
+  .compareHandle,
+  .cornerBadge {
+    transition: none !important;
+  }
+
+  .placardEnter,
+  .frameEnter,
+  .compareFade,
+  .lightboxOverlay[data-state="open"],
+  .lightboxContent[data-state="open"] {
+    animation: none !important;
+    filter: none !important;
+    transform: none !important;
+  }
+}
