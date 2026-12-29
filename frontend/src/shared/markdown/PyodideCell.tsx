@@ -4,7 +4,7 @@ import { EditorView } from '@codemirror/view';
 import { tags as t } from '@lezer/highlight';
 import CodeMirror, { keymap, Prec } from '@uiw/react-codemirror';
 import { Loader2, Play, RotateCcw, Square } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { CodeBlock } from './CodeBlock';
 import { useIsPrinting } from './printMode';
 import { useIsDarkTheme } from './useIsDarkTheme';
@@ -28,8 +28,30 @@ interface WorkerResultMessage {
 
 type WorkerMessage = WorkerStatusMessage | WorkerResultMessage;
 
+type ActiveStatus = 'loading-runtime' | 'loading-packages' | 'running';
+type CellStatus = 'idle' | 'queued' | ActiveStatus;
+
+interface RunResult {
+  stdout: string;
+  stderr: string;
+  images: string[];
+  durationMs: number;
+}
+
+interface QueuedJob {
+  runId: number;
+  code: string;
+  stdinLines: string[];
+  onStatus: ((status: CellStatus) => void) | null;
+  onDone: ((result: RunResult) => void) | null;
+}
+
 let sharedWorker: Worker | null = null;
 let nextRunId = 1;
+let activeJob: QueuedJob | null = null;
+let activeJobTimer: number | null = null;
+let detachActiveListeners: (() => void) | null = null;
+const jobQueue: QueuedJob[] = [];
 
 function getOrCreateWorker(): Worker {
   if (!sharedWorker) {
@@ -40,11 +62,138 @@ function getOrCreateWorker(): Worker {
   return sharedWorker;
 }
 
+function clearActiveJobTimer(): void {
+  if (activeJobTimer !== null) {
+    window.clearTimeout(activeJobTimer);
+    activeJobTimer = null;
+  }
+}
+
 function resetSharedWorker(): void {
   if (sharedWorker) {
     sharedWorker.terminate();
     sharedWorker = null;
   }
+}
+
+function finishActiveJob(result: RunResult, resetWorker = false): void {
+  const finished = activeJob;
+  clearActiveJobTimer();
+  detachActiveListeners?.();
+  detachActiveListeners = null;
+  activeJob = null;
+  if (resetWorker) {
+    resetSharedWorker();
+  }
+  finished?.onDone?.(result);
+  pumpPyodideQueue();
+}
+
+function pumpPyodideQueue(): void {
+  if (activeJob || jobQueue.length === 0) return;
+
+  const job = jobQueue.shift();
+  if (!job) return;
+  activeJob = job;
+
+  const isFreshWorker = sharedWorker === null;
+  job.onStatus?.(isFreshWorker ? 'loading-runtime' : 'running');
+
+  const worker = getOrCreateWorker();
+
+  const onMessage = (event: MessageEvent<WorkerMessage>) => {
+    const msg = event.data;
+    if (!msg || msg.id !== job.runId || activeJob?.runId !== job.runId) return;
+
+    if (msg.type === 'status') {
+      job.onStatus?.(msg.status);
+      if (msg.status === 'running') {
+        clearActiveJobTimer();
+        activeJobTimer = window.setTimeout(() => {
+          if (activeJob?.runId !== job.runId) return;
+          finishActiveJob(
+            {
+              stdout: '',
+              stderr: `Код виконувався довше ${EXECUTION_TIMEOUT_MS / 1000} секунд і був автоматично зупинений. Перевірте, чи немає в програмі нескінченного циклу.`,
+              images: [],
+              durationMs: EXECUTION_TIMEOUT_MS,
+            },
+            true,
+          );
+        }, EXECUTION_TIMEOUT_MS);
+      }
+      return;
+    }
+
+    finishActiveJob({
+      stdout: msg.stdout,
+      stderr: msg.stderr,
+      images: msg.images,
+      durationMs: msg.durationMs,
+    });
+  };
+
+  const onError = (err: ErrorEvent) => {
+    if (activeJob?.runId !== job.runId) return;
+    finishActiveJob(
+      {
+        stdout: '',
+        stderr: err.message || 'Не вдалося виконати код. Спробуйте запустити клітинку ще раз.',
+        images: [],
+        durationMs: 0,
+      },
+      true,
+    );
+  };
+
+  detachActiveListeners = () => {
+    worker.removeEventListener('message', onMessage);
+    worker.removeEventListener('error', onError);
+  };
+
+  worker.addEventListener('message', onMessage);
+  worker.addEventListener('error', onError);
+  worker.postMessage({
+    type: 'run',
+    id: job.runId,
+    code: job.code,
+    stdinLines: job.stdinLines,
+  });
+}
+
+function enqueuePyodideJob(job: QueuedJob): void {
+  if (activeJob) {
+    job.onStatus?.('queued');
+  }
+  jobQueue.push(job);
+  pumpPyodideQueue();
+}
+
+function cancelPyodideJob(runId: number, options?: { terminateIfActive?: boolean }): void {
+  const queueIdx = jobQueue.findIndex((item) => item.runId === runId);
+  if (queueIdx !== -1) {
+    jobQueue.splice(queueIdx, 1);
+    return;
+  }
+
+  if (activeJob?.runId !== runId) return;
+
+  if (options?.terminateIfActive) {
+    finishActiveJob(
+      {
+        stdout: '',
+        stderr: 'Виконання коду зупинено.',
+        images: [],
+        durationMs: 0,
+      },
+      true,
+    );
+    return;
+  }
+
+  // Unmount cleanup: detach callbacks so no state updates hit an unmounted cell.
+  activeJob.onStatus = null;
+  activeJob.onDone = null;
 }
 
 // UX-02: Unified GitHub Dark / Light CodeMirror themes matching Shiki github-dark-default / github-light-default
@@ -233,18 +382,10 @@ const githubLightTheme = [githubLightEditorTheme, syntaxHighlighting(githubLight
 
 export interface PyodideCellProps {
   initialCode: string;
+  autoRun?: boolean;
 }
 
-interface RunResult {
-  stdout: string;
-  stderr: string;
-  images: string[];
-  durationMs: number;
-}
-
-type CellStatus = 'idle' | 'loading-runtime' | 'loading-packages' | 'running';
-
-export function PyodideCell({ initialCode }: PyodideCellProps) {
+export function PyodideCell({ initialCode, autoRun = false }: PyodideCellProps) {
   const cleanInitial = initialCode.replace(/^\n+|\n+$/g, '');
   const [code, setCode] = useState(cleanInitial);
   const [stdinText, setStdinText] = useState('');
@@ -253,6 +394,8 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
   const isDark = useIsDarkTheme();
   const isPrinting = useIsPrinting();
 
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const hasAutoRunRef = useRef(false);
   const codeRef = useRef(code);
   codeRef.current = code;
   const stdinRef = useRef(stdinText);
@@ -260,21 +403,15 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
   const statusRef = useRef(status);
   statusRef.current = status;
   const activeRunIdRef = useRef<number | null>(null);
-  const timeoutRef = useRef<number | null>(null);
 
   const usesInput = /\binput\s*\(/.test(code);
 
-  const clearRunTimer = () => {
-    if (timeoutRef.current !== null) {
-      window.clearTimeout(timeoutRef.current);
-      timeoutRef.current = null;
-    }
-  };
-
   const handleStop = () => {
-    clearRunTimer();
+    const runId = activeRunIdRef.current;
     activeRunIdRef.current = null;
-    resetSharedWorker();
+    if (runId !== null) {
+      cancelPyodideJob(runId, { terminateIfActive: true });
+    }
     setStatus('idle');
     setResult({
       stdout: '',
@@ -289,75 +426,60 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
 
     const runId = nextRunId++;
     activeRunIdRef.current = runId;
-    const isFreshWorker = sharedWorker === null;
-    setStatus(isFreshWorker ? 'loading-runtime' : 'running');
-
-    const worker = getOrCreateWorker();
     const stdinLines = stdinRef.current.length > 0 ? stdinRef.current.split('\n') : [];
 
-    const onMessage = (event: MessageEvent<WorkerMessage>) => {
-      const msg = event.data;
-      if (!msg || msg.id !== runId || activeRunIdRef.current !== runId) return;
-
-      if (msg.type === 'status') {
-        setStatus(msg.status);
-        if (msg.status === 'running') {
-          clearRunTimer();
-          timeoutRef.current = window.setTimeout(() => {
-            if (activeRunIdRef.current !== runId) return;
-            activeRunIdRef.current = null;
-            resetSharedWorker();
-            setStatus('idle');
-            setResult({
-              stdout: '',
-              stderr: `Код виконувався довше ${EXECUTION_TIMEOUT_MS / 1000} секунд і був автоматично зупинений. Перевірте, чи немає в програмі нескінченного циклу.`,
-              images: [],
-              durationMs: EXECUTION_TIMEOUT_MS,
-            });
-          }, EXECUTION_TIMEOUT_MS);
-        }
-        return;
-      }
-
-      clearRunTimer();
-      worker.removeEventListener('message', onMessage);
-      worker.removeEventListener('error', onError);
-      activeRunIdRef.current = null;
-      setStatus('idle');
-      setResult({
-        stdout: msg.stdout,
-        stderr: msg.stderr,
-        images: msg.images,
-        durationMs: msg.durationMs,
-      });
-    };
-
-    const onError = (err: ErrorEvent) => {
-      if (activeRunIdRef.current !== runId) return;
-      clearRunTimer();
-      activeRunIdRef.current = null;
-      resetSharedWorker();
-      setStatus('idle');
-      setResult({
-        stdout: '',
-        stderr: err.message || 'Не вдалося виконати код. Спробуйте запустити клітинку ще раз.',
-        images: [],
-        durationMs: 0,
-      });
-    };
-
-    worker.addEventListener('message', onMessage);
-    worker.addEventListener('error', onError);
-    worker.postMessage({
-      type: 'run',
-      id: runId,
+    enqueuePyodideJob({
+      runId,
       code: codeRef.current,
       stdinLines,
+      onStatus: (nextStatus) => {
+        if (activeRunIdRef.current !== runId) return;
+        setStatus(nextStatus);
+      },
+      onDone: (nextResult) => {
+        if (activeRunIdRef.current !== runId) return;
+        activeRunIdRef.current = null;
+        setStatus('idle');
+        setResult(nextResult);
+      },
     });
   };
 
   const runHandlerRef = useRef(handleRun);
   runHandlerRef.current = handleRun;
+
+  useEffect(() => {
+    if (!autoRun || hasAutoRunRef.current || isPrinting || usesInput) return;
+    if (typeof window === 'undefined' || typeof IntersectionObserver === 'undefined') return;
+
+    const el = containerRef.current;
+    if (!el) return;
+
+    const observer = new IntersectionObserver(
+      (entries) => {
+        if (!entries.some((entry) => entry.isIntersecting)) return;
+        if (hasAutoRunRef.current) return;
+        hasAutoRunRef.current = true;
+        observer.disconnect();
+        runHandlerRef.current();
+      },
+      { rootMargin: '120px 0px', threshold: 0.05 },
+    );
+
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+    };
+  }, [autoRun, isPrinting, usesInput]);
+
+  useEffect(() => {
+    return () => {
+      if (activeRunIdRef.current !== null) {
+        cancelPyodideJob(activeRunIdRef.current, { terminateIfActive: false });
+        activeRunIdRef.current = null;
+      }
+    };
+  }, []);
 
   const extensions = useMemo(
     () => [
@@ -386,11 +508,13 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
   const isModified = code !== cleanInitial;
 
   const statusLabel =
-    status === 'loading-runtime'
-      ? 'Python...'
-      : status === 'loading-packages'
-        ? 'Пакети...'
-        : 'Виконання...';
+    status === 'queued'
+      ? 'У черзі...'
+      : status === 'loading-runtime'
+        ? 'Python...'
+        : status === 'loading-packages'
+          ? 'Пакети...'
+          : 'Виконання...';
 
   if (isPrinting) {
     const hasOutput = Boolean(
@@ -425,7 +549,7 @@ export function PyodideCell({ initialCode }: PyodideCellProps) {
   }
 
   return (
-    <div className="course-pyodide">
+    <div ref={containerRef} className="course-pyodide">
       <div className="course-pyodide__header">
         <div className="course-pyodide__meta">
           <span className="course-pyodide__dot" aria-hidden="true" />

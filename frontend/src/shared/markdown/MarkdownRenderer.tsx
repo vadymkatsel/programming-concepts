@@ -24,30 +24,34 @@ function parseCodeMeta(className?: string): {
   language: string;
   filename?: string;
   collapsed: boolean;
+  autoRun: boolean;
 } {
   if (!className) {
-    return { language: 'text', collapsed: false };
+    return { language: 'text', collapsed: false, autoRun: false };
   }
 
   const match = className.match(/language-([^\s]+)/);
   if (!match) {
-    return { language: 'text', collapsed: false };
+    return { language: 'text', collapsed: false, autoRun: false };
   }
 
   const parts = match[1].split('|');
   const language = parts[0] || 'text';
   let filename: string | undefined;
   let collapsed = false;
+  let autoRun = false;
 
   for (const part of parts.slice(1)) {
     if (part.startsWith('filename=')) {
       filename = part.slice('filename='.length);
     } else if (part === 'collapsed=true') {
       collapsed = true;
+    } else if (part === 'autorun=true') {
+      autoRun = true;
     }
   }
 
-  return { language, filename, collapsed };
+  return { language, filename, collapsed, autoRun };
 }
 
 type ExtendedComponents = Components & {
@@ -159,11 +163,11 @@ export function MarkdownRenderer({ markdown }: MarkdownRendererProps) {
         );
       }
 
-      const { language, filename, collapsed } = parseCodeMeta(className);
+      const { language, filename, collapsed, autoRun } = parseCodeMeta(className);
       const lowerLang = language.toLowerCase();
 
       if (lowerLang === 'pyodide') {
-        return <PyodideCell initialCode={rawText} />;
+        return <PyodideCell initialCode={rawText} autoRun={autoRun} />;
       }
 
       if (lowerLang === 'mermaid') {

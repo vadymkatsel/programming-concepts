@@ -419,6 +419,8 @@ function normalizeCodeFences(markdown: string): string {
   let fenceChar = '';
   let fenceLen = 0;
   let isQuartoCell = false;
+  let isPyodideCell = false;
+  let openFenceIdx: number | null = null;
   let strippingOptions = false;
 
   for (const line of lines) {
@@ -452,6 +454,8 @@ function normalizeCodeFences(markdown: string): string {
         if (filename) metaParts.push(`filename=${filename}`);
         if (collapsed) metaParts.push('collapsed=true');
 
+        openFenceIdx = out.length;
+        isPyodideCell = langToken.toLowerCase() === 'pyodide';
         out.push(`${indent}${ticks}${metaParts.join('|')}`);
         continue;
       }
@@ -463,7 +467,9 @@ function normalizeCodeFences(markdown: string): string {
         fenceLen = regularFence[2].length;
         const lang = (regularFence[3] || '').toLowerCase();
         isQuartoCell = lang === 'python' || lang === 'py' || lang === 'pyodide' || lang === 'mermaid';
+        isPyodideCell = lang === 'pyodide';
         strippingOptions = isQuartoCell;
+        openFenceIdx = out.length;
         out.push(line);
         continue;
       }
@@ -474,14 +480,24 @@ function normalizeCodeFences(markdown: string): string {
       if (closeMatch && closeMatch[1][0] === fenceChar && closeMatch[1].length >= fenceLen) {
         inFence = false;
         isQuartoCell = false;
+        isPyodideCell = false;
+        openFenceIdx = null;
         strippingOptions = false;
         out.push(line);
         continue;
       }
 
-      // Strip leading Quarto cell options (#| echo: false, #| autorun: true, #| edit: true)
+      // Preserve #| autorun: true metadata on Pyodide cells while stripping directive lines from body
       if (isQuartoCell && strippingOptions) {
         if (/^\s*#\|/.test(line)) {
+          if (
+            isPyodideCell &&
+            openFenceIdx !== null &&
+            /^\s*#\|\s*autorun\s*:\s*true\b/i.test(line) &&
+            !out[openFenceIdx].includes('|autorun=true')
+          ) {
+            out[openFenceIdx] = `${out[openFenceIdx]}|autorun=true`;
+          }
           continue;
         }
         if (line.trim() !== '') {
