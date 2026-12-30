@@ -749,7 +749,10 @@ export function TeacherQueueTable({
         )}
         {/* Compact Moodle Sync Toolbar */}
         {moodleLinked && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+          <div
+            data-tour="defenses.teacher.moodle"
+            className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5"
+          >
             <div className="flex flex-wrap items-center gap-2">
               <MoodleConnectionControl size="sm" />
               {moodleEnriched && (

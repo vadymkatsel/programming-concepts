@@ -1,0 +1,120 @@
+/* ============================================================
+   SpotlightOverlay — Soft Element Illumination
+   Strictly consumes semantic design tokens from tokens.css.
+   ============================================================ */
+
+.root {
+  --so-veil-color: color-mix(in srgb, var(--bg-deep) 62%, transparent);
+}
+
+:global(:root.light) .root {
+  --so-veil-color: color-mix(in srgb, var(--bg-deep) 54%, transparent);
+}
+
+/* Softer translucent backdrop fading in smoothly */
+.backdrop {
+  position: fixed;
+  inset: 0;
+  cursor: pointer;
+  animation: so-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.cutoutRect {
+  transition:
+    x 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    y 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    rx 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    ry 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Soft warm illumination halo around the highlighted element */
+.halo {
+  position: fixed;
+  z-index: 70;
+  pointer-events: none;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--accent-color) 20%, var(--border-glass-hover));
+  box-shadow:
+    0 0 18px -2px color-mix(in srgb, var(--accent-color) 22%, transparent),
+    0 0 38px -6px color-mix(in srgb, var(--accent-color) 10%, transparent);
+  animation: so-fade-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(:root.light) .halo {
+  box-shadow:
+    0 0 16px -2px color-mix(in srgb, var(--accent-color) 14%, transparent),
+    0 0 30px -6px color-mix(in srgb, var(--accent-color) 7%, transparent);
+}
+
+.halo[data-animated='true'] {
+  transition:
+    left 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    top 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    width 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    height 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-radius 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* Clean solid matte popover card (no GPU blur pass over SVG mask) */
+.popover {
+  position: fixed;
+  z-index: 71;
+  background: var(--bg-panel-solid);
+  animation: so-popover-in 260ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.popover[data-animated='true'] {
+  transition:
+    top 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    left 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.stepBody {
+  animation: so-step-in 200ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes so-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes so-popover-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 6px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@keyframes so-step-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 4px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .backdrop,
+  .cutoutRect,
+  .halo,
+  .halo[data-animated='true'],
+  .popover,
+  .popover[data-animated='true'],
+  .stepBody {
+    animation: none !important;
+    transition: none !important;
+  }
+}

@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { useAuth, useOnboarding } from '@/features/auth';
+import { useAutoTour, useTour } from '@/shared/tour';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useDefenseSessions } from '../hooks';
@@ -38,10 +39,12 @@ function pluralizeWorksGenitive(count: number): string {
 export function StudentDefensesWorkspace() {
   const { user } = useAuth();
   const { openOnboarding } = useOnboarding();
+  const { startTour } = useTour();
   const sessionsQuery = useDefenseSessions();
   const [bookingSessionId, setBookingSessionId] = useState<string | null>(null);
 
   const isArchived = Boolean(user?.group?.is_archived);
+  useAutoTour('student_defenses', !sessionsQuery.isLoading && !sessionsQuery.isError && !isArchived);
   const groupName = user?.group?.name ?? null;
   const streamId = user?.group?.stream_id ?? null;
   const teacherNamesList = (user?.group?.teachers ?? [])
@@ -125,7 +128,19 @@ export function StudentDefensesWorkspace() {
           )}
         </div>
 
-        <Button variant="ghost" size="sm" onClick={openOnboarding} className="shrink-0">
+        <Button
+          data-tour="defenses.student.guide-btn"
+          variant="ghost"
+          size="sm"
+          onClick={() => {
+            if (isArchived) {
+              openOnboarding();
+              return;
+            }
+            startTour('student_defenses', { force: true, allowMobileFallback: true });
+          }}
+          className="shrink-0"
+        >
           <Compass size={14} strokeWidth={1.75} />
           <span>Гайд по захистах</span>
         </Button>
@@ -181,7 +196,7 @@ export function StudentDefensesWorkspace() {
             <>
               {/* Section 1: Active bookings (hidden for archived graduates with none) */}
               {(!isArchived || activeBookings.length > 0) && (
-                <section className="flex flex-col gap-3">
+                <section data-tour="defenses.student.tickets" className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="m-0 font-sans text-sm font-semibold tracking-[-0.01em] text-text-main sm:text-[15px]">
                       Активні записи
@@ -237,7 +252,7 @@ export function StudentDefensesWorkspace() {
 
               {/* Section 2: Open sessions (active non-archived students only) */}
               {!isArchived && (
-                <section className="flex flex-col gap-3">
+                <section data-tour="defenses.student.sessions" className="flex flex-col gap-3">
                   <div className="flex flex-wrap items-baseline justify-between gap-2">
                     <h2 className="m-0 font-sans text-sm font-semibold tracking-[-0.01em] text-text-main sm:text-[15px]">
                       Доступні сесії захисту
@@ -401,7 +416,10 @@ export function StudentDefensesWorkspace() {
           )}
         </div>
 
-        <aside className="min-w-0 xl:col-span-5 xl:sticky xl:top-[96px]">
+        <aside
+          data-tour="defenses.student.progress"
+          className="min-w-0 xl:col-span-5 xl:sticky xl:top-[96px]"
+        >
           <StudentAssignmentsProgress streamId={streamId} />
         </aside>
       </div>

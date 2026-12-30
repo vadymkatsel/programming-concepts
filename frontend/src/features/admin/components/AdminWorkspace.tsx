@@ -1,11 +1,12 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { BookOpen, Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
+import { BookOpen, Compass, Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { MoodleConnectionControl } from '@/shared/moodle';
-import { Badge, GlassPanel } from '@/shared/ui';
+import { useAutoTour, useTour } from '@/shared/tour';
+import { Badge, Button, GlassPanel } from '@/shared/ui';
 import { AllowedEmailsTab } from './AllowedEmailsTab';
 import { CourseModulesTab } from './CourseModulesTab';
 import { GroupsTab } from './GroupsTab';
@@ -30,12 +31,15 @@ function parseAdminTab(raw: string | null, isSuperadmin: boolean): AdminTab {
 }
 
 export function AdminWorkspace({ user }: AdminWorkspaceProps) {
+  const { startTour } = useTour();
   const isSuperadmin = user.role === 'superadmin';
   const [searchParams, setSearchParams] = useSearchParams();
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const activeTab = parseAdminTab(searchParams.get('tab'), isSuperadmin);
   const groupParam = searchParams.get('group');
+
+  useAutoTour('teacher_admin', activeTab === 'streams');
 
   useEffect(() => {
     if (notice?.type !== 'success') return;
@@ -77,8 +81,18 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
             {isSuperadmin ? 'Суперадмін' : 'Викладач'}
           </Badge>
         </div>
-        <div className="flex shrink-0 items-center gap-3">
-          <MoodleConnectionControl size="sm" />
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startTour('teacher_admin', { force: true })}
+          >
+            <Compass size={14} strokeWidth={1.75} />
+            <span>Гайд</span>
+          </Button>
+          <span data-tour="admin.moodle" className="inline-flex">
+            <MoodleConnectionControl size="sm" />
+          </span>
           <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
             {user.email}
           </span>
@@ -92,7 +106,11 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border-subtle px-4 py-2.5 sm:px-6">
-          <Tabs.List className="flex items-center gap-1.5" aria-label="Розділи адмінки">
+          <Tabs.List
+            data-tour="admin.tabs"
+            className="flex items-center gap-1.5"
+            aria-label="Розділи адмінки"
+          >
             <Tabs.Trigger value="streams" className={tabTriggerClass}>
               <Layers size={13} strokeWidth={1.75} />
               <span>Потоки й роботи</span>

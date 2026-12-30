@@ -1,7 +1,8 @@
-import { AlertTriangle, CalendarClock, Pencil, Plus, Trash2, X } from 'lucide-react';
+import { AlertTriangle, CalendarClock, Compass, Pencil, Plus, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
+import { useAutoTour, useTour } from '@/shared/tour';
 import { Badge, Button, ConfirmModal, GlassPanel, Input } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useDefenseSessions, useDeleteDefenseSession, useUpdateDefenseSession } from '../hooks';
@@ -20,6 +21,7 @@ type SessionBucketTab = 'active' | 'archive';
 
 export function TeacherDefensesWorkspace() {
   const { user } = useAuth();
+  const { startTour } = useTour();
   const isSuperadmin = user?.role === 'superadmin';
 
   const [mineOnly, setMineOnly] = useState(true);
@@ -46,6 +48,7 @@ export function TeacherDefensesWorkspace() {
   const sessionsQuery = useDefenseSessions({
     mine: isSuperadmin ? mineOnly : true,
   });
+  useAutoTour('teacher_defenses', !sessionsQuery.isLoading && !sessionsQuery.isError);
   const allSessions = sessionsQuery.data ?? [];
 
   const { activeSessions, archivedSessions } = useMemo(() => {
@@ -167,7 +170,20 @@ export function TeacherDefensesWorkspace() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="primary" size="sm" onClick={handleOpenCreate}>
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startTour('teacher_defenses', { force: true })}
+          >
+            <Compass size={14} strokeWidth={1.75} />
+            <span>Гайд</span>
+          </Button>
+          <Button
+            data-tour="defenses.teacher.create-btn"
+            variant="primary"
+            size="sm"
+            onClick={handleOpenCreate}
+          >
             <Plus size={14} strokeWidth={2} />
             <span>Нова сесія</span>
           </Button>
@@ -199,7 +215,10 @@ export function TeacherDefensesWorkspace() {
       {/* Responsive Master-Detail Body */}
       <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[276px_minmax(0,1fr)]">
         {/* Left / Top Sessions Sidebar */}
-        <aside className="flex min-w-0 flex-col border-b border-border-glass bg-bg-surface/40 lg:border-r lg:border-b-0">
+        <aside
+          data-tour="defenses.teacher.sidebar"
+          className="flex min-w-0 flex-col border-b border-border-glass bg-bg-surface/40 lg:border-r lg:border-b-0"
+        >
           {/* Filter Bar */}
           <div className="flex flex-col gap-2.5 border-b border-border-subtle p-3">
             <div className="flex items-center justify-between gap-2">
@@ -512,7 +531,7 @@ export function TeacherDefensesWorkspace() {
         </aside>
 
         {/* Right / Main Queue Area */}
-        <main className="flex min-w-0 flex-col p-3.5 sm:p-4">
+        <main data-tour="defenses.teacher.queue" className="flex min-w-0 flex-col p-3.5 sm:p-4">
           {activeSession ? (
             <TeacherQueueTable
               session={activeSession}

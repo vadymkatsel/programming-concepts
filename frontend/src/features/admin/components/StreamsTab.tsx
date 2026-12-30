@@ -434,6 +434,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               }
             >
               <Button
+                data-tour="admin.import"
                 variant="secondary"
                 size="sm"
                 disabled={!activeStream}
@@ -452,7 +453,10 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
           </div>
         </div>
 
-        <div className="overflow-x-auto rounded-[10px] border border-border-glass bg-bg-surface">
+        <div
+          data-tour="admin.streams"
+          className="overflow-x-auto rounded-[10px] border border-border-glass bg-bg-surface"
+        >
           <table className="w-full min-w-[680px] border-collapse text-left">
             <thead>
               <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">

@@ -182,7 +182,7 @@ export function HomePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 md:h-full">
       {/* Extra top room so hover translateY(-4px) never clips */}
-      <div className="shrink-0 pt-1 -mt-1">
+      <div data-tour="home.courses" className="shrink-0 pt-1 -mt-1">
         <CourseCards />
       </div>
 
