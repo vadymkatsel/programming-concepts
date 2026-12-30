@@ -35,6 +35,8 @@ export interface ApiFetchOptions extends RequestInit {
   skipAuth?: boolean;
   /** Override Bearer token explicitly (avoids extra getSession call) */
   accessToken?: string | null;
+  /** Optional ephemeral Moodle token sent via X-Moodle-Token (RAM only) */
+  moodleToken?: string | null;
 }
 
 function resolveUrl(path: string): string {
@@ -49,7 +51,14 @@ export async function apiFetch<T>(
   path: string,
   options: ApiFetchOptions = {},
 ): Promise<T> {
-  const { skipAuth = false, accessToken, headers: initHeaders, body, ...rest } = options;
+  const {
+    skipAuth = false,
+    accessToken,
+    moodleToken,
+    headers: initHeaders,
+    body,
+    ...rest
+  } = options;
 
   const headers = new Headers(initHeaders);
   if (!headers.has('Accept')) {
@@ -57,6 +66,9 @@ export async function apiFetch<T>(
   }
   if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
+  }
+  if (moodleToken?.trim() && !headers.has('X-Moodle-Token')) {
+    headers.set('X-Moodle-Token', moodleToken.trim());
   }
 
   if (!skipAuth && !headers.has('Authorization')) {

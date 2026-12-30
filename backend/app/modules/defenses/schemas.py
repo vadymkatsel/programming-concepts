@@ -8,6 +8,9 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 DefenseSessionStatus = Literal["draft", "open", "closed"]
 DefenseBookingStatus = Literal["active", "completed", "failed", "cancelled"]
+MoodleSyncStatus = Literal["not_linked", "ungraded", "pending", "outdated", "synced", "conflict"]
+MoodleSubmissionLinkKind = Literal["gdoc", "colab", "github", "eolymp", "link"]
+MoodleSubmissionStatus = Literal["submitted", "draft", "new"]
 
 
 def _ensure_utc(dt: datetime) -> datetime:
@@ -43,6 +46,7 @@ class DefenseAssignmentRef(BaseModel):
     work_type: str
     title: str
     max_grade: float
+    moodle_assignment_id: int | None = None
 
 
 class StudentBookingResponse(BaseModel):
@@ -64,6 +68,7 @@ class DefenseSessionResponse(BaseModel):
     stream_id: UUID
     stream_code: str
     stream_name: str
+    moodle_course_id: int | None = None
     title: str
     description: str
     teacher: DefenseTeacherRef
@@ -202,6 +207,38 @@ class StudentBookingCreateResponse(BaseModel):
     tickets: list[StudentBookingResponse]
 
 
+class MoodleSubmissionLink(BaseModel):
+    """Parsed external link extracted from a Moodle online text submission."""
+
+    kind: MoodleSubmissionLinkKind
+    label: str
+    url: str
+
+
+class MoodleSubmissionFile(BaseModel):
+    """Attached file metadata from a Moodle submission (no token embedded)."""
+
+    filename: str
+    mimetype: str
+    filesize: int
+    file_url: str
+
+
+class TeacherRowMoodleInfo(BaseModel):
+    """Ephemeral Moodle submission & grade sync state for one queue row."""
+
+    mapped: bool
+    moodle_user_id: int | None = None
+    submission_status: MoodleSubmissionStatus = "new"
+    submitted_at: datetime | None = None
+    links: list[MoodleSubmissionLink] = Field(default_factory=list)
+    files: list[MoodleSubmissionFile] = Field(default_factory=list)
+    text_preview: str = ""
+    moodle_grade: float | None = None
+    grader_url: str | None = None
+    sync_status: MoodleSyncStatus = "not_linked"
+
+
 class TeacherTableRowResponse(BaseModel):
     """Single row inside the teacher defense queue table."""
 
@@ -219,6 +256,9 @@ class TeacherTableRowResponse(BaseModel):
     grade: float | None
     graded_at: datetime | None
     teacher_note: str
+    moodle_synced_grade: float | None = None
+    moodle_synced_at: datetime | None = None
+    moodle: TeacherRowMoodleInfo | None = None
     created_at: datetime
     updated_at: datetime
 
@@ -228,7 +268,62 @@ class TeacherSessionTableResponse(BaseModel):
 
     session: DefenseSessionResponse
     moodle_enriched: bool
+    moodle_error: str | None = None
     rows: list[TeacherTableRowResponse]
+
+
+class MoodleSyncSkippedItem(BaseModel):
+    """Row skipped during Moodle push or pull with a human-readable reason."""
+
+    booking_id: UUID
+    student_name: str
+    reason: str
+
+
+class MoodlePushRequest(BaseModel):
+    """Request contract for POST /api/v1/defenses/sessions/{session_id}/moodle-push."""
+
+    booking_ids: list[UUID] = Field(min_length=1, max_length=300)
+    include_comments: bool = False
+    overwrite_conflicts: bool = False
+
+    @field_validator("booking_ids")
+    @classmethod
+    def dedupe_booking_ids(cls, values: list[UUID]) -> list[UUID]:
+        unique = list(dict.fromkeys(values))
+        if not unique:
+            raise ValueError("At least one booking_id is required.")
+        return unique
+
+
+class MoodlePushResponse(BaseModel):
+    """Response contract for POST /api/v1/defenses/sessions/{session_id}/moodle-push."""
+
+    pushed_count: int
+    pushed_booking_ids: list[UUID]
+    skipped: list[MoodleSyncSkippedItem]
+
+
+class MoodlePullRequest(BaseModel):
+    """Request contract for POST /api/v1/defenses/sessions/{session_id}/moodle-pull."""
+
+    booking_ids: list[UUID] = Field(min_length=1, max_length=300)
+
+    @field_validator("booking_ids")
+    @classmethod
+    def dedupe_booking_ids(cls, values: list[UUID]) -> list[UUID]:
+        unique = list(dict.fromkeys(values))
+        if not unique:
+            raise ValueError("At least one booking_id is required.")
+        return unique
+
+
+class MoodlePullResponse(BaseModel):
+    """Response contract for POST /api/v1/defenses/sessions/{session_id}/moodle-pull."""
+
+    pulled_count: int
+    pulled_booking_ids: list[UUID]
+    skipped: list[MoodleSyncSkippedItem]
 
 
 class ManualBookingCreateRequest(BaseModel):

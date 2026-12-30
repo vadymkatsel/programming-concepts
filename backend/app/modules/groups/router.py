@@ -23,6 +23,8 @@ from app.modules.groups.schemas import (
     GroupStudentResponse,
     GroupStudentUpsertRequest,
     GroupUpdateRequest,
+    MoodleAssignmentSyncRequest,
+    MoodleAssignmentSyncResponse,
     StreamAssignmentCreateRequest,
     StreamAssignmentListResponse,
     StreamAssignmentResponse,
@@ -135,6 +137,20 @@ async def create_stream_assignment(
 ) -> StreamAssignmentResponse:
     """Create a new assignment within a stream."""
     return await service.create_stream_assignment(conn, user, stream_id, body)
+
+
+@streams_router.post(
+    "/{stream_id}/assignments/sync-moodle",
+    response_model=MoodleAssignmentSyncResponse,
+)
+async def sync_stream_assignments_from_moodle(
+    stream_id: UUID,
+    body: MoodleAssignmentSyncRequest,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.ASSIGNMENTS_WRITE))],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+) -> MoodleAssignmentSyncResponse:
+    """Batch-create or map selected Moodle assignments inside a stream."""
+    return await service.sync_stream_assignments_from_moodle(conn, user, stream_id, body)
 
 
 @streams_router.patch("/assignments/{assignment_id}", response_model=StreamAssignmentResponse)

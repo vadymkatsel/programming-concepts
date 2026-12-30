@@ -19,6 +19,15 @@ export type DefenseBookingStatus = StudentBooking['status'];
 
 export type TeacherTableRow = Schemas['TeacherTableRowResponse'];
 export type TeacherSessionTable = Schemas['TeacherSessionTableResponse'];
+export type TeacherRowMoodleInfo = Schemas['TeacherRowMoodleInfo'];
+export type MoodleSubmissionLink = Schemas['MoodleSubmissionLink'];
+export type MoodleSubmissionFile = Schemas['MoodleSubmissionFile'];
+export type MoodleSyncStatus = TeacherRowMoodleInfo['sync_status'];
+export type MoodleSyncSkippedItem = Schemas['MoodleSyncSkippedItem'];
+export type MoodlePushRequest = Schemas['MoodlePushRequest'];
+export type MoodlePushResponse = Schemas['MoodlePushResponse'];
+export type MoodlePullRequest = Schemas['MoodlePullRequest'];
+export type MoodlePullResponse = Schemas['MoodlePullResponse'];
 export type BookingUpdateInput = Schemas['BookingUpdateRequest'];
 export type ManualBookingCreateInput = Schemas['ManualBookingCreateRequest'];
 export type BookingTransferInput = Schemas['BookingTransferRequest'];

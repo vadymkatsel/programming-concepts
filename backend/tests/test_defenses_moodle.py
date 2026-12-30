@@ -1,0 +1,785 @@
+"""Unit and API tests for Wave 3 Stage C (defenses Moodle sync & SSRF-safe proxy)."""
+
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
+from datetime import UTC, datetime, timedelta
+from typing import Any
+from uuid import UUID, uuid4
+
+import httpx
+import pytest
+from fastapi.testclient import TestClient
+
+from app.infra.auth import CurrentUser, get_current_user
+from app.infra.config import Settings
+from app.infra.db import get_db_conn
+from app.infra.errors import AppError, ErrorCode
+from app.infra.moodle import MoodleClient
+from app.main import create_app
+from app.modules.defenses.services.moodle_sync import (
+    compute_sync_status,
+    parse_moodle_submission,
+    validate_moodle_file_url,
+)
+
+
+class _FakeCursor:
+    def __init__(self, script: list[Any]) -> None:
+        self._script = script
+        self._current: Any = None
+        self.executed: list[tuple[str, Any]] = []
+
+    async def execute(self, query: Any, params: Any = None) -> None:
+        self.executed.append((str(query), params))
+        self._current = self._script.pop(0) if self._script else None
+
+    async def fetchone(self) -> dict[str, Any] | None:
+        assert self._current is None or isinstance(self._current, dict)
+        return self._current
+
+    async def fetchall(self) -> list[dict[str, Any]]:
+        assert isinstance(self._current, list)
+        return self._current
+
+
+class _FakeAsyncConnection:
+    def __init__(self, script: list[Any] | None = None) -> None:
+        self._script = list(script or [])
+        self.executed: list[tuple[str, Any]] = []
+
+    @asynccontextmanager
+    async def cursor(self) -> AsyncIterator[_FakeCursor]:
+        cur = _FakeCursor(self._script)
+        try:
+            yield cur
+        finally:
+            self.executed.extend(cur.executed)
+
+    @asynccontextmanager
+    async def transaction(self) -> AsyncIterator[None]:
+        yield
+
+
+def _make_settings() -> Settings:
+    return Settings(
+        _env_file=None,
+        app_env="test",
+        database_url="",
+        supabase_jwt_secret="test-super-secret-jwt-key-with-at-least-32-bytes",
+        supabase_url="https://example.supabase.co",
+        allowed_email_domain="kse.org.ua",
+        moodle_base_url="https://teaching.kse.org.ua",
+    )
+
+
+def _make_user(role: str, *, user_id: UUID | None = None) -> CurrentUser:
+    return CurrentUser(
+        id=user_id or uuid4(),
+        email=f"{role}@kse.org.ua",
+        full_name=f"Test {role}",
+        avatar_url=None,
+        role=role,  # type: ignore[arg-type]
+        group_id=uuid4() if role == "student" else None,
+    )
+
+
+def _session_row(
+    *,
+    session_id: UUID,
+    teacher_id: UUID,
+    stream_id: UUID,
+    moodle_course_id: int | None = 4338,
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    return {
+        "id": session_id,
+        "teacher_id": teacher_id,
+        "teacher_name": "Вадим Кацель",
+        "stream_id": stream_id,
+        "stream_code": "BE29",
+        "stream_name": "BE Fall 2026",
+        "moodle_course_id": moodle_course_id,
+        "title": "Захист №1",
+        "description": "",
+        "location_or_link": "",
+        "starts_at": now + timedelta(hours=1),
+        "ends_at": now + timedelta(hours=3),
+        "avg_duration_min": 10,
+        "max_tickets": 10,
+        "max_tickets_per_student": 2,
+        "status": "open",
+        "occupied_count": 2,
+    }
+
+
+def _table_row(
+    *,
+    booking_id: UUID,
+    session_id: UUID,
+    student_email: str,
+    student_name: str = "Олена Коваленко",
+    status: str = "completed",
+    grade: float | None = 90.0,
+    moodle_assignment_id: int | None = 15684,
+    teacher_note: str = "",
+    moodle_synced_grade: float | None = None,
+) -> dict[str, Any]:
+    now = datetime.now(UTC)
+    return {
+        "id": booking_id,
+        "session_id": session_id,
+        "queue_position": 1,
+        "status": status,
+        "student_id": uuid4(),
+        "student_name": student_name,
+        "student_email": student_email,
+        "group_id": uuid4(),
+        "group_name": "G1",
+        "assignment_id": uuid4(),
+        "work_type": "Assignment",
+        "assignment_title": "Assignment 1",
+        "max_grade": 100.0,
+        "moodle_assignment_id": moodle_assignment_id,
+        "grade": grade,
+        "graded_at": now if grade is not None else None,
+        "teacher_note": teacher_note,
+        "moodle_synced_grade": moodle_synced_grade,
+        "moodle_synced_at": now if moodle_synced_grade is not None else None,
+        "created_at": now,
+        "updated_at": now,
+    }
+
+
+def test_parse_moodle_submission_and_strips_file_token() -> None:
+    """Submission parser classifies links, strips HTML, and removes token query params."""
+    raw = {
+        "status": "submitted",
+        "timemodified": 1700000000,
+        "plugins": [
+            {
+                "editorfields": [
+                    {
+                        "text": (
+                            "<p>My doc: "
+                            "https://docs.google.com/document/d/abc/edit "
+                            "and https://colab.research.google.com/drive/xyz "
+                            "and https://github.com/user/repo "
+                            "and https://eolymp.com/en/submissions/12</p>"
+                        )
+                    }
+                ],
+                "fileareas": [
+                    {
+                        "files": [
+                            {
+                                "filename": "lab1.py",
+                                "mimetype": "text/x-python",
+                                "filesize": 512,
+                                "fileurl": (
+                                    "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+                                    "10/assignsubmission_file/submission_files/5/lab1.py"
+                                    "?forcedownload=1&token=SECRET123"
+                                ),
+                            }
+                        ]
+                    }
+                ],
+            }
+        ],
+    }
+    sub_status, submitted_at, links, files, text_preview = parse_moodle_submission(raw)
+    assert sub_status == "submitted"
+    assert submitted_at is not None
+    assert [lnk.kind for lnk in links] == ["gdoc", "colab", "github", "eolymp"]
+    assert "<p>" not in text_preview
+    assert len(files) == 1
+    assert "SECRET123" not in files[0].file_url
+    assert "token=" not in files[0].file_url
+
+
+def test_compute_sync_status_all_states() -> None:
+    """Verify all 6 sync statuses behave cleanly."""
+    assert (
+        compute_sync_status(
+            mapped=False, status="completed", local_grade=90, synced_grade=None, moodle_grade=None
+        )
+        == "not_linked"
+    )
+    assert (
+        compute_sync_status(
+            mapped=True, status="active", local_grade=None, synced_grade=None, moodle_grade=None
+        )
+        == "ungraded"
+    )
+    assert (
+        compute_sync_status(
+            mapped=True, status="completed", local_grade=90, synced_grade=None, moodle_grade=None
+        )
+        == "pending"
+    )
+    assert (
+        compute_sync_status(
+            mapped=True, status="completed", local_grade=90, synced_grade=80, moodle_grade=80
+        )
+        == "outdated"
+    )
+    assert (
+        compute_sync_status(
+            mapped=True, status="completed", local_grade=90, synced_grade=80, moodle_grade=90
+        )
+        == "synced"
+    )
+    assert (
+        compute_sync_status(
+            mapped=True, status="completed", local_grade=90, synced_grade=80, moodle_grade=75
+        )
+        == "conflict"
+    )
+
+
+def test_rbac_defenses_moodle_endpoints_block_students_and_foreign_teachers() -> None:
+    """Students -> 403 on all Moodle defense routes; foreign teacher -> 403 on push/pull."""
+    app = create_app(settings=_make_settings())
+    session_id = uuid4()
+    booking_id = uuid4()
+
+    app.dependency_overrides[get_current_user] = lambda: _make_user("student")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                f"/api/v1/defenses/sessions/{session_id}/moodle-push",
+                json={"booking_ids": [str(booking_id)]},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.post(
+                f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+                json={"booking_ids": [str(booking_id)]},
+            ).status_code
+            == 403
+        )
+        assert (
+            client.get(
+                "/api/v1/defenses/moodle-file",
+                params={"url": "https://teaching.kse.org.ua/webservice/pluginfile.php/1/a.py"},
+            ).status_code
+            == 403
+        )
+
+    foreign_session = _session_row(
+        session_id=session_id,
+        teacher_id=uuid4(),
+        stream_id=uuid4(),
+    )
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([foreign_session, []])
+    with TestClient(app) as client:
+        res_push = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-push",
+            json={"booking_ids": [str(booking_id)]},
+        )
+    assert res_push.status_code == 403
+    assert res_push.json()["error"]["code"] == ErrorCode.FORBIDDEN_ROLE
+
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([foreign_session, []])
+    with TestClient(app) as client:
+        res_pull = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+            json={"booking_ids": [str(booking_id)]},
+        )
+    assert res_pull.status_code == 403
+    assert res_pull.json()["error"]["code"] == ErrorCode.FORBIDDEN_ROLE
+
+
+def test_table_enrichment_and_graceful_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    """GET /table enriches rows in batch and falls back cleanly on Moodle upstream error."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    booking_id = uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    t_row = _table_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        student_email="o.kovalenko@kse.org.ua",
+        grade=90.0,
+        moodle_assignment_id=15684,
+    )
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 701, "email": "o.kovalenko@kse.org.ua"}]
+
+    async def _fake_subs(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, list[dict[str, Any]]]:
+        return {
+            15684: [
+                {
+                    "userid": 701,
+                    "status": "submitted",
+                    "timemodified": 1700000000,
+                    "plugins": [
+                        {
+                            "editorfields": [
+                                {"text": "https://docs.google.com/document/d/demo/edit"}
+                            ]
+                        }
+                    ],
+                }
+            ]
+        }
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {701: 90.0}}
+
+    async def _fake_assigns(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 15684, "cmid": 999, "name": "A1", "max_grade": 100.0, "duedate": None}]
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_submissions", _fake_subs)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+    monkeypatch.setattr(MoodleClient, "get_course_assignments", _fake_assigns)
+
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([s_row, [], [t_row]])
+    with TestClient(app) as client:
+        res = client.get(
+            f"/api/v1/defenses/sessions/{session_id}/table",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+        )
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "private, no-store"
+    payload = res.json()
+    assert payload["moodle_enriched"] is True
+    assert payload["moodle_error"] is None
+    moodle_info = payload["rows"][0]["moodle"]
+    assert moodle_info["mapped"] is True
+    assert moodle_info["sync_status"] == "synced"
+    assert moodle_info["links"][0]["kind"] == "gdoc"
+    assert "id=999&action=grader&userid=701" in moodle_info["grader_url"]
+
+    # Upstream error -> graceful fallback (200 OK with moodle_enriched=False + moodle_error)
+    async def _fail_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        raise AppError(
+            code=ErrorCode.MOODLE_UPSTREAM_ERROR,
+            message="Moodle unavailable",
+            status_code=502,
+        )
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fail_users)
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([s_row, [], [t_row]])
+    with TestClient(app) as client:
+        res_err = client.get(
+            f"/api/v1/defenses/sessions/{session_id}/table",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+        )
+    assert res_err.status_code == 200
+    assert res_err.json()["moodle_enriched"] is False
+    assert res_err.json()["moodle_error"] == "Moodle unavailable"
+    assert len(res_err.json()["rows"]) == 1
+
+
+def test_moodle_push_skips_failed_and_conflicts_and_optional_comments(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Push skips failed rows & conflicts unless overwrite_conflicts=True; comments opt-in."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b_ok, b_conflict, b_failed = uuid4(), uuid4(), uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    rows = [
+        _table_row(
+            booking_id=b_ok,
+            session_id=session_id,
+            student_email="ok@kse.org.ua",
+            student_name="OK Student",
+            status="completed",
+            grade=95.0,
+            teacher_note="Чудовий захист",
+        ),
+        _table_row(
+            booking_id=b_conflict,
+            session_id=session_id,
+            student_email="cf@kse.org.ua",
+            student_name="Conflict Student",
+            status="completed",
+            grade=88.0,
+            moodle_synced_grade=None,
+        ),
+        _table_row(
+            booking_id=b_failed,
+            session_id=session_id,
+            student_email="fl@kse.org.ua",
+            student_name="Failed Student",
+            status="failed",
+            grade=0.0,
+        ),
+    ]
+    saved_calls: list[tuple[int, list[dict[str, Any]]]] = []
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [
+            {"id": 1, "email": "ok@kse.org.ua"},
+            {"id": 2, "email": "cf@kse.org.ua"},
+            {"id": 3, "email": "fl@kse.org.ua"},
+        ]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {2: 70.0}}
+
+    async def _fake_save(
+        self: MoodleClient, token: str, assignment_id: int, grades: list[dict[str, Any]]
+    ) -> None:
+        saved_calls.append((assignment_id, grades))
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+    monkeypatch.setattr(MoodleClient, "save_grades", _fake_save)
+
+    # 1. Default: overwrite_conflicts=False, include_comments=False
+    conn1 = _FakeAsyncConnection([s_row, [], rows, None])
+    app.dependency_overrides[get_db_conn] = lambda: conn1
+    with TestClient(app) as client:
+        res1 = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-push",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b_ok), str(b_conflict), str(b_failed)]},
+        )
+    assert res1.status_code == 200
+    p1 = res1.json()
+    assert p1["pushed_booking_ids"] == [str(b_ok)]
+    assert len(p1["skipped"]) == 2
+    assert saved_calls[0][1] == [{"userid": 1, "grade": 95.0}]
+    assert any("defense_booking_moodle_sync" in q for q, _ in conn1.executed)
+
+    # 2. With overwrite_conflicts=True, include_comments=True
+    saved_calls.clear()
+    conn2 = _FakeAsyncConnection([s_row, [], rows, None, None])
+    app.dependency_overrides[get_db_conn] = lambda: conn2
+    with TestClient(app) as client:
+        res2 = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-push",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={
+                "booking_ids": [str(b_ok), str(b_conflict)],
+                "overwrite_conflicts": True,
+                "include_comments": True,
+            },
+        )
+    assert res2.status_code == 200
+    assert res2.json()["pushed_count"] == 2
+    assert saved_calls[0][1] == [
+        {"userid": 1, "grade": 95.0, "comment": "Чудовий захист"},
+        {"userid": 2, "grade": 88.0},
+    ]
+
+
+def test_moodle_pull_updates_booking_and_sync_table(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pull writes Moodle grade into defense_bookings, completes active rows, and logs sync."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b_active = uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    active_row = _table_row(
+        booking_id=b_active,
+        session_id=session_id,
+        student_email="st@kse.org.ua",
+        status="active",
+        grade=None,
+    )
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 55, "email": "st@kse.org.ua"}]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {55: 84.5}}
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+
+    conn = _FakeAsyncConnection(
+        [
+            s_row,  # get_session_by_id
+            [],  # _load_groups_for_sessions
+            [active_row],  # list_session_table_rows
+            {"id": session_id, "teacher_id": teacher_id},  # lock_session_for_update
+            [{"id": b_active, "status": "active", "grade": None}],  # get_session_bookings_by_ids
+            {"id": b_active},  # update_booking
+            None,  # upsert_moodle_sync_records
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b_active)]},
+        )
+    assert res.status_code == 200
+    assert res.json()["pulled_count"] == 1
+    assert any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)
+    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+
+
+def test_moodle_push_partial_failure_persists_succeeded_batch(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """When batch 2 fails in Moodle, batch 1 sync markers are persisted and returned in details."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b1, b2 = uuid4(), uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    rows = [
+        _table_row(
+            booking_id=b1,
+            session_id=session_id,
+            student_email="a@kse.org.ua",
+            student_name="Alice",
+            status="completed",
+            grade=91.0,
+            moodle_assignment_id=1001,
+        ),
+        _table_row(
+            booking_id=b2,
+            session_id=session_id,
+            student_email="b@kse.org.ua",
+            student_name="Bob",
+            status="completed",
+            grade=85.0,
+            moodle_assignment_id=1002,
+        ),
+    ]
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 11, "email": "a@kse.org.ua"}, {"id": 12, "email": "b@kse.org.ua"}]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {}
+
+    async def _partial_fail_save(
+        self: MoodleClient, token: str, assignment_id: int, grades: list[dict[str, Any]]
+    ) -> None:
+        if assignment_id == 1002:
+            raise AppError(
+                code=ErrorCode.MOODLE_UPSTREAM_ERROR,
+                message="Moodle timeout",
+                status_code=502,
+            )
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+    monkeypatch.setattr(MoodleClient, "save_grades", _partial_fail_save)
+
+    conn = _FakeAsyncConnection([s_row, [], rows, None])
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-push",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b1), str(b2)]},
+        )
+    assert res.status_code == 502
+    details = res.json()["error"]["details"]
+    assert details["failed_assignment_id"] == 1002
+    assert details["pushed_booking_ids"] == [str(b1)]
+    assert details["pushed_count"] == 1
+    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+
+
+def test_moodle_pull_skips_cancelled_in_flight_toctou(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Pull re-reads live status under FOR UPDATE and skips rows cancelled mid-flight."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b_active = uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    active_row = _table_row(
+        booking_id=b_active,
+        session_id=session_id,
+        student_email="st@kse.org.ua",
+        status="active",
+        grade=None,
+    )
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 55, "email": "st@kse.org.ua"}]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {55: 84.5}}
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+
+    conn = _FakeAsyncConnection(
+        [
+            s_row,  # get_session_by_id
+            [],  # _load_groups_for_sessions
+            [active_row],  # list_session_table_rows (saw active before HTTP)
+            {"id": session_id, "teacher_id": teacher_id},  # lock_session_for_update
+            [{"id": b_active, "status": "cancelled", "grade": None}],  # cancelled in-flight!
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b_active)]},
+        )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["pulled_count"] == 0
+    assert payload["pulled_booking_ids"] == []
+    assert len(payload["skipped"]) == 1
+    assert not any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)
+
+
+def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
+    """File proxy blocks SSRF hosts/schemes/traversal, redirects, and >25 MB streams."""
+    base = "https://teaching.kse.org.ua"
+    for bad_url in (
+        "http://169.254.169.254/latest/meta-data/",
+        "https://evil.com/webservice/pluginfile.php/1/a.py",
+        "https://user@teaching.kse.org.ua/webservice/pluginfile.php/1/a.py",
+        "https://teaching.kse.org.ua/admin/index.php",
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/1/../secret.txt",
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/1/%2e%2e/secret.txt",
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/1/%252e%252e/secret.txt",
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/1/a%5cb.txt",
+    ):
+        with pytest.raises(AppError) as exc:
+            validate_moodle_file_url(bad_url, base)
+        assert exc.value.status_code == 400
+
+    valid_url = (
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+        "10/assignsubmission_file/submission_files/5/report.html?forcedownload=1"
+    )
+    assert validate_moodle_file_url(valid_url, base) == valid_url
+
+    def _make_fake_client(
+        status_code: int,
+        headers: dict[str, str],
+        chunks: list[bytes],
+    ) -> type:
+        class _FakeStreamResp:
+            def __init__(self) -> None:
+                self.status_code = status_code
+                self.headers = headers
+
+            async def aiter_bytes(self) -> AsyncIterator[bytes]:
+                for ch in chunks:
+                    yield ch
+
+        class _FakeAsyncClient:
+            def __init__(self, **kwargs: Any) -> None:
+                assert kwargs.get("follow_redirects") is False
+
+            async def __aenter__(self) -> "_FakeAsyncClient":
+                return self
+
+            async def __aexit__(self, *args: Any) -> None:
+                pass
+
+            @asynccontextmanager
+            async def stream(self, method: str, url: str) -> AsyncIterator[_FakeStreamResp]:
+                assert method == "GET"
+                assert "token=my_secret_tok" in url
+                yield _FakeStreamResp()
+
+        return _FakeAsyncClient
+
+    app = create_app(settings=_make_settings())
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+
+    # 1. Valid HTML submission -> coerced to octet-stream + nosniff + private, no-store
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        _make_fake_client(
+            200,
+            {"content-type": "text/html; charset=utf-8", "content-length": "13"},
+            [b"<h1>Test</h1>"],
+        ),
+    )
+    with TestClient(app) as client:
+        res = client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert res.status_code == 200
+    assert res.headers["content-type"] == "application/octet-stream"
+    assert res.headers["x-content-type-options"] == "nosniff"
+    assert res.headers["cache-control"] == "private, no-store"
+    assert 'filename="report.html"' in res.headers["content-disposition"]
+    assert "my_secret_tok" not in str(res.headers)
+
+    # 2. Upstream 302 redirect -> rejected with 502
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        _make_fake_client(302, {"location": "https://evil.com/steal"}, []),
+    )
+    with TestClient(app) as client:
+        res_redir = client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert res_redir.status_code == 502
+
+    # 3. Stream exceeding 25 MB without Content-Length -> aborted with 502
+    monkeypatch.setattr(
+        httpx,
+        "AsyncClient",
+        _make_fake_client(
+            200,
+            {"content-type": "application/octet-stream"},
+            [b"x" * (13 * 1024 * 1024), b"y" * (13 * 1024 * 1024)],
+        ),
+    )
+    with TestClient(app) as client:
+        res_big = client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert res_big.status_code == 502

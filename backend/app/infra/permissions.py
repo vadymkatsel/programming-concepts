@@ -34,6 +34,7 @@ class Permission(StrEnum):
     DEFENSES_MANAGE = "defenses:manage"
     DEFENSES_BOOK = "defenses:book"
     COURSES_MANAGE = "courses:manage"
+    GRADING_MANAGE = "grading:manage"
     USER_ROLES_MANAGE = "user_roles:manage"
     ALLOWED_EMAILS_MANAGE = "allowed_emails:manage"
 
@@ -59,6 +60,7 @@ ROLE_PERMISSIONS: dict[UserRole, frozenset[Permission]] = {
             Permission.STUDENTS_MANAGE,
             Permission.DEFENSES_MANAGE,
             Permission.COURSES_MANAGE,
+            Permission.GRADING_MANAGE,
         }
     ),
     "student": frozenset({Permission.DEFENSES_BOOK}),

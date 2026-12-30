@@ -75,13 +75,14 @@ CREATE INDEX idx_course_modules_slug_order
 
 ```sql
 CREATE TABLE streams (
-    id            UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    code          TEXT NOT NULL UNIQUE,          -- напр. 'BE-2026F', 'MATH-2026F'
-    name          TEXT NOT NULL,                 -- напр. 'Бізнес Економіка (Осінь 2026)'
-    academic_term TEXT NOT NULL,                 -- напр. '2026-fall'
-    content_slug  TEXT,                          -- опційна прив'язка до контенту ('be' | 'ebd' | 'math')
-    is_archived   BOOLEAN NOT NULL DEFAULT FALSE,
-    created_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+    id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+    code             TEXT NOT NULL UNIQUE,          -- напр. 'BE-2026F', 'MATH-2026F'
+    name             TEXT NOT NULL,                 -- напр. 'Бізнес Економіка (Осінь 2026)'
+    academic_term    TEXT NOT NULL,                 -- напр. '2026-fall'
+    content_slug     TEXT,                          -- опційна прив'язка до контенту ('be' | 'ebd' | 'math')
+    moodle_course_id INT CHECK (moodle_course_id IS NULL OR moodle_course_id > 0), -- опційна 1:1 прив'язка до курсу Moodle
+    is_archived      BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at       TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
 -- Довідник робіт конкретного потоку (з прив'язкою до Moodle assign ID цього семестру)
@@ -222,16 +223,24 @@ CREATE INDEX idx_defense_bookings_session_pos
 
 ## 3. Таблиці майбутніх фаз (P1 / P2)
 
-### 3.1. Опційне зашифроване зберігання Moodle-токена (P1, тільки за явної opt-in згоди)
+### 3.1. Опційне зашифроване зберігання Moodle-токена та стан синхронізації (P1, `003_moodle_p1.sql`)
 ```sql
 CREATE TABLE teacher_moodle_credentials (
     teacher_id          UUID PRIMARY KEY REFERENCES profiles(id) ON DELETE CASCADE,
-    encrypted_token     TEXT NOT NULL,               -- AES-256-GCM / Fernet, ключ у Vercel Env
-    consent_version     TEXT NOT NULL DEFAULT 'v1',  -- версія тексту згоди/дисклеймера
+    encrypted_token     TEXT NOT NULL,               -- Fernet (AES-128-CBC + HMAC-SHA256), ключ у Env
+    consent_version     TEXT NOT NULL DEFAULT 'v1' CHECK (char_length(consent_version) <= 20),
     consent_accepted_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at          TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+-- Ізольований 1:1 стан синхронізації оцінки з Moodle (defense_bookings лишається 3NF)
+CREATE TABLE defense_booking_moodle_sync (
+    booking_id   UUID PRIMARY KEY REFERENCES defense_bookings(id) ON DELETE CASCADE,
+    synced_grade NUMERIC(6,2) NOT NULL,
+    synced_at    TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
+*(Обидві таблиці мають увімкнений RLS із default-deny для прямих клієнтських запитів.)*
 
 ### 3.2. Прогрес та аналітика студентів (P2)
 ```sql

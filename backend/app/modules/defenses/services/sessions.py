@@ -59,6 +59,7 @@ def to_session_response(
         stream_id=row["stream_id"],
         stream_code=str(row["stream_code"]),
         stream_name=str(row["stream_name"]),
+        moodle_course_id=row.get("moodle_course_id"),
         title=str(row["title"]),
         description=str(row["description"]),
         teacher=DefenseTeacherRef(id=row["teacher_id"], full_name=str(row["teacher_name"])),

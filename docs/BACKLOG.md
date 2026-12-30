@@ -6,7 +6,7 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 3 — P1 (Moodle, Spotlight-онбординг)** (`P1-02`, `P1-03`, `P1-07`) — **MVP (`P0` + `Wave 2b`) готовий до релізу.**
+- **Етап:** **Wave 3 — P1 (Moodle, Spotlight-онбординг)** (`P1-02`, `P1-03`, `P1-07`) — **Фундамент Moodle (Етапи A–D + critic fixes) готовий до рев'ю й коміту; далі `B2` (автоімпорт студентів із Moodle) і `P1-07`.**
 - **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 2b** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій»).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
@@ -15,8 +15,8 @@
 ## Активна черга
 
 ### Wave 3 — P1 (Moodle, Spotlight-онбординг)
-- [ ] **[Агент] `P1-02` Moodle у таблиці захисту:** поле non-persistent Moodle-токена (в пам'яті React), відображення сабмітів студентів із Moodle прямо в таблиці захисту (текст/Google Docs лінк/файли — щоб не перемикатися у Moodle), локальне збереження відомості оцінок за сесію в `defense_bookings` + батч-кнопка **«Запушити всі оцінки в Moodle (N)»** (`mod_assign_save_grades` одним запитом + `moodle_synced_at` статус синхронізації).
-- [ ] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** перенести логіку автоматизованого оцінювання в адмін-панель (`modules/grading/`) + opt-in дисклеймер для зашифрованого збереження токена.
+- [x] **[Агент] `P1-02` Moodle у таблиці захисту (Етапи A–D):** RAM-only `MoodleTokenContext` + опційне Fernet-збереження, `moodle_course_id` на потоках + синк завдань, збагачення `GET /table` (4 батч-запити, graceful fallback), `SubmissionPreviewModal`, компактна `TeacherNoteModal`, двостороння синхронізація `moodle-push` / `moodle-pull` (`defense_booking_moodle_sync`), SSRF-безпечний streaming-проксі `GET /moodle-file`, фікси за `code-critic`.
+- [~] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** готовий фундамент `modules/grading/` (`/token/*`, `/moodle/courses/*`) + Fernet vault; залишився `B2` (автоімпорт груп/студентів із Moodle API) та опційне AI-автооцінювання.
 - [ ] **[Агент] `P1-07` Інтерактивний spotlight-онбординг (студент + викладач):** затемнення фону, анімована підсвітка реальних кнопок і секцій на `/defenses` та `/admin` із покроковими підказками окремо для студента й викладача.
 
 ### P2 — Студентський досвід та інтерактивність

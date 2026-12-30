@@ -27,6 +27,7 @@ import {
   importStreamCsv,
   resetCourseModuleOverrides,
   saveCourseModuleOverrides,
+  syncStreamAssignmentsFromMoodle,
   updateGroup,
   updateStream,
   updateStreamAssignment,
@@ -39,6 +40,7 @@ import type {
   GroupCreateInput,
   GroupStudentUpsertInput,
   GroupUpdateInput,
+  MoodleAssignmentSyncRequest,
   StreamAssignmentCreateInput,
   StreamAssignmentUpdateInput,
   StreamCreateInput,
@@ -82,6 +84,7 @@ export function useUpdateStream() {
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
       void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
+      void qc.invalidateQueries({ queryKey: ['defenses'] });
     },
   });
 }
@@ -122,6 +125,7 @@ export function useUpdateStreamAssignment(streamId: string) {
       updateStreamAssignment(id, body),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'assignments', streamId] });
+      void qc.invalidateQueries({ queryKey: ['defenses'] });
     },
   });
 }
@@ -132,6 +136,18 @@ export function useDeleteStreamAssignment(streamId: string) {
     mutationFn: (id: string) => deleteStreamAssignment(id),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: ['admin', 'assignments', streamId] });
+    },
+  });
+}
+
+export function useSyncStreamAssignmentsFromMoodle(streamId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (body: MoodleAssignmentSyncRequest) =>
+      syncStreamAssignmentsFromMoodle(streamId, body),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: ['admin', 'assignments', streamId] });
+      void qc.invalidateQueries({ queryKey: ['defenses'] });
     },
   });
 }

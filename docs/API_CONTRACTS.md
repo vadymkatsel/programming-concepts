@@ -84,6 +84,7 @@
 }
 ```
 - `POST /streams/{stream_id}/assignments` & `PATCH /streams/assignments/{assignment_id}` — CRUD робіт потоку з опційним `moodle_assignment_id` (`teacher` | `superadmin`).
+- `POST /streams/{stream_id}/assignments/sync-moodle` — атомарне створення або привʼязка `stream_assignments` до завдань Moodle (`teacher` у межах своїх потоків | `superadmin`). Захищає від перехресних колізій `target_assignment_id` та дублікатів `moodle_assignment_id` (`409 CONFLICT`).
 
 ### Групи та CSV-імпорт (`/groups`)
 - `GET /groups?active=true&stream_id=` — список груп із викладачами (використовується і для онбордингу студента, і для адмінки).
@@ -148,9 +149,22 @@ CRUD сесій захисту (лише автор `teacher_id == user.id` дл
 - **Response `204`:** No Content.
 
 ### `GET /defenses/sessions/{session_id}/table`
-Дані для **єдиної таблиці проведення захисту** викладача (автор сесії `teacher` | `superadmin`):
-- Без `X-Moodle-Token`: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка, нотатка).
-- Із `X-Moodle-Token` (P1, через `app/infra/moodle.py`): `moodle_enriched: true`, підтягуються сабміти студентів із Moodle (текст, лінки, файли або відсутність сабміту).
+Дані для **єдиної таблиці проведення захисту** викладача (`Cache-Control: private, no-store`, автор сесії `teacher` | `superadmin`):
+- Без токена Moodle: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка, нотатка).
+- Із `X-Moodle-Token` або збереженим Fernet-токеном (P1, через `app/infra/moodle.py`): 4 паралельні батч-запити (`enrolled_users`, `submissions`, `grades`, `course_assignments`), `moodle_enriched: true`, кожен рядок містить `moodle` (статус сабміту, посилання, token-free файли, `text_preview`, `moodle_grade`, `grader_url`, `sync_status`). При помилці Moodle повертається `200 OK` із `moodle_enriched: false` та `moodle_error` (graceful fallback).
+
+### `POST /defenses/sessions/{session_id}/moodle-push`
+Батч-відправка вибраних оцінок (`completed`) у Moodle (`mod_assign_save_grades`, автор сесії `teacher` | `superadmin`).
+- **Request:** `{ "booking_ids": ["uuid"], "include_comments": false, "overwrite_conflicts": false }`
+- **Правила:** пропускає `failed` (нулі не пушаться), пропускає конфлікти без `overwrite_conflicts: true`, передає `teacher_note` лише при `include_comments: true`. При частковому падінні наступного завдання маркери вже відправлених батчів зберігаються в `defense_booking_moodle_sync`, а `details.pushed_booking_ids` містить їхні ID.
+
+### `POST /defenses/sessions/{session_id}/moodle-pull`
+Підтягування оцінок із Moodle у `defense_bookings` та `defense_booking_moodle_sync` (автор сесії `teacher` | `superadmin`, транзакція `FOR UPDATE` із повторною перевіркою живого статусу проти TOCTOU-воскресіння `cancelled` тікетів; `active` переводиться в `completed`).
+- **Request:** `{ "booking_ids": ["uuid"] }`
+
+### `GET /defenses/moodle-file?url=<encoded_pluginfile_url>`
+SSRF-безпечний автентифікований проксі для завантаження файлів сабмітів (`DEFENSES_MANAGE`).
+- Дозволяє лише `scheme`/`host` із `MOODLE_BASE_URL` (без `@`), шлях `/webservice/pluginfile.php/...`, без `..`/`\` (включно з подвійним URL-декодуванням), `follow_redirects=False`, потокове обмеження **25 MB**, примусовий `application/octet-stream` для активних MIME (`html`/`svg`/`xml`/`js`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`.
 
 ### `POST /defenses/sessions/{session_id}/bookings/manual`
 Ручне додавання студента в чергу викладачем (автор сесії `teacher` | `superadmin`, може обходити `max_tickets_per_student`; опційний `queue_position` або авто-наступний вільний слот у межах `FOR UPDATE`).
@@ -185,13 +199,16 @@ CRUD сесій захисту (лише автор `teacher_id == user.id` дл
 
 ---
 
-## 7. Слайс `grading/` (`/grading`, P1 — Вбудоване автооцінювання Moodle)
+## 7. Слайс `grading/` (`/grading`, P1 — Токен та метадані Moodle)
 
-Використовує спільний клієнт `app/infra/moodle.py` (повністю незалежний від `defenses/`):
-- `POST /grading/courses` — список курсів/завдань Moodle (`teacher` | `superadmin`, через `X-Moodle-Token`).
-- `POST /grading/run` — запуск пакетного автооцінювання вибраного завдання Moodle (`teacher` | `superadmin`).
-- `POST /grading/token` — опційне серверне збереження Moodle-токена (обов'язково `{ "token": "...", "consent_accepted": true, "consent_version": "v1" }`, інакше `422`).
-- `DELETE /grading/token` — миттєве видалення збереженого токена з БД.
+Використовує спільний клієнт `app/infra/moodle.py` та `app/infra/crypto.py` (доступ `Permission.GRADING_MANAGE`: `teacher` | `superadmin`, усі ендпоінти ставлять `Cache-Control: no-store` / `private, no-store`):
+- `GET /grading/token/status` — метадані збереженого токена (`configured`, `encryption_available`, `consent_version`, `updated_at`) без ciphertext.
+- `POST /grading/token/verify` — перевірка `X-Moodle-Token` або збереженого токена через `core_webservice_get_site_info`.
+- `POST /grading/token` — перевірка, Fernet-шифрування та збереження Moodle-токена (`{ "token": "...", "consent_accepted": true, "consent_version": "v1" }`, інакше `422`; ніколи не повертає raw-токен).
+- `DELETE /grading/token` — миттєве видалення збереженого токена з БД (`204 No Content`).
+- `GET /grading/moodle/courses` — список курсів Moodle для привʼязки потоку (`X-Moodle-Token` або збережений токен).
+- `GET /grading/moodle/courses/{course_id}/assignments` — список `mod_assign` завдань курсу Moodle.
+- `POST /grading/run` *(майбутнє розширення)* — пакетне автооцінювання (розглядається per-student loop оркестрація з браузера).
 
 ---
 

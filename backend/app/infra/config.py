@@ -21,6 +21,7 @@ class Settings(BaseSettings):
     supabase_jwt_secret: str = ""
     cors_origins: str = "http://localhost:5173,https://vadymkatsel.github.io"
     moodle_base_url: str = "https://teaching.kse.org.ua"
+    moodle_token_encryption_key: str = ""
     allowed_email_domain: str = "kse.org.ua"
     db_pool_min_size: int = 1
     db_pool_max_size: int = 5

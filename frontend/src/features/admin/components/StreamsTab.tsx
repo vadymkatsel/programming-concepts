@@ -2,8 +2,10 @@ import {
   AlertCircle,
   Archive,
   ArchiveRestore,
+  Download,
   Eye,
   EyeOff,
+  Loader2,
   Pencil,
   Plus,
   Trash2,
@@ -13,6 +15,13 @@ import { type FormEvent, useEffect, useState } from 'react';
 import { coursesManifest } from '@/shared/courses/manifest';
 import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
+import {
+  fetchMoodleCourses,
+  formatMoodleError,
+  MoodleConnectionControl,
+  type MoodleCourseItem,
+  useMoodleToken,
+} from '@/shared/moodle';
 import { Badge, Button, Input, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
@@ -27,6 +36,7 @@ import {
 } from '../hooks';
 import type { Stream, StreamAssignment } from '../types';
 import { CsvImportModal } from './CsvImportModal';
+import { MoodleAssignmentsSyncModal } from './MoodleAssignmentsSyncModal';
 
 type TermSeason = 'fall' | 'spring' | 'summer';
 
@@ -112,9 +122,15 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   const [editingStream, setEditingStream] = useState<Stream | null>(null);
   const [streamCode, setStreamCode] = useState('');
   const [streamName, setStreamName] = useState('');
+  const { sessionToken, isConnected: moodleConnected, tokenVersion } = useMoodleToken();
   const [termYear, setTermYear] = useState(String(new Date().getFullYear()));
   const [termSeason, setTermSeason] = useState<TermSeason>('fall');
   const [streamSlug, setStreamSlug] = useState('__none__');
+  const [streamMoodleCourseId, setStreamMoodleCourseId] = useState('');
+  const [moodleCourses, setMoodleCourses] = useState<MoodleCourseItem[] | null>(null);
+  const [moodleCoursesLoading, setMoodleCoursesLoading] = useState(false);
+  const [moodleCoursesError, setMoodleCoursesError] = useState<string | null>(null);
+  const [moodleSyncOpen, setMoodleSyncOpen] = useState(false);
 
   const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<StreamAssignment | null>(null);
@@ -132,6 +148,13 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   const streamsQuery = useStreams(includeArchived);
   const streams = streamsQuery.data ?? [];
   const activeStream = streams.find((s) => s.id === selectedStreamId) ?? streams[0] ?? null;
+
+  useEffect(() => {
+    void moodleConnected;
+    void tokenVersion;
+    setMoodleCourses(null);
+    setMoodleCoursesError(null);
+  }, [moodleConnected, tokenVersion]);
 
   useEffect(() => {
     if (activeStream && activeStream.id !== selectedStreamId) {
@@ -161,6 +184,8 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
     setTermYear(String(new Date().getFullYear()));
     setTermSeason('fall');
     setStreamSlug(coursesManifest[0]?.slug ?? '__none__');
+    setStreamMoodleCourseId('');
+    setMoodleCoursesError(null);
     setStreamModalOpen(true);
   };
 
@@ -172,13 +197,34 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
     setTermYear(parsed.year);
     setTermSeason(parsed.season);
     setStreamSlug(s.content_slug ?? '__none__');
+    setStreamMoodleCourseId(s.moodle_course_id ? String(s.moodle_course_id) : '');
+    setMoodleCoursesError(null);
     setStreamModalOpen(true);
+  };
+
+  const handleLoadMoodleCourses = async () => {
+    setMoodleCoursesLoading(true);
+    setMoodleCoursesError(null);
+    try {
+      const res = await fetchMoodleCourses(sessionToken);
+      setMoodleCourses(res.courses);
+    } catch (err) {
+      setMoodleCoursesError(formatMoodleError(err));
+    } finally {
+      setMoodleCoursesLoading(false);
+    }
   };
 
   const handleStreamSubmit = async (e: FormEvent) => {
     e.preventDefault();
     const contentSlug = streamSlug === '__none__' ? null : streamSlug;
     const academicTerm = `${termYear}-${termSeason}`;
+    const trimmedCourseId = streamMoodleCourseId.trim();
+    const parsedCourseId = trimmedCourseId ? Number.parseInt(trimmedCourseId, 10) : null;
+    if (trimmedCourseId && (!parsedCourseId || parsedCourseId <= 0)) {
+      onNotify('error', 'Moodle Course ID має бути додатнім числом.');
+      return;
+    }
     try {
       if (editingStream) {
         await updateStreamMut.mutateAsync({
@@ -188,6 +234,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             name: streamName,
             academic_term: academicTerm,
             content_slug: contentSlug,
+            moodle_course_id: parsedCourseId,
           },
         });
         onNotify('success', `Потік «${streamCode}» оновлено.`);
@@ -197,6 +244,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
           name: streamName,
           academic_term: academicTerm,
           content_slug: contentSlug,
+          moodle_course_id: parsedCourseId,
         });
         setSelectedStreamId(created.id);
         onNotify('success', `Потік «${created.code}» створено.`);
@@ -378,6 +426,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
+            <MoodleConnectionControl />
             <span
               className="inline-flex"
               title={!activeStream ? 'Оберіть потік для імпорту CSV' : undefined}
@@ -409,6 +458,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 <th className="px-3">Назва</th>
                 <th className="px-3">Терм</th>
                 <th className="px-3">Контент</th>
+                <th className="px-3">Moodle</th>
                 <th className="px-3 text-right">Груп</th>
                 <th className="px-3 text-right">Студ.</th>
                 <th className="px-3">Статус</th>
@@ -419,7 +469,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               {streamsQuery.isLoading ? (
                 <tr>
                   <td
-                    colSpan={isSuperadmin ? 8 : 7}
+                    colSpan={isSuperadmin ? 9 : 8}
                     className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                   >
                     Завантаження потоків...
@@ -428,7 +478,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               ) : streamsQuery.isError ? (
                 <tr>
                   <td
-                    colSpan={isSuperadmin ? 8 : 7}
+                    colSpan={isSuperadmin ? 9 : 8}
                     className="px-3 py-6 text-center font-sans text-xs text-[var(--status-danger-fg)]"
                   >
                     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -446,7 +496,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               ) : streams.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={isSuperadmin ? 8 : 7}
+                    colSpan={isSuperadmin ? 9 : 8}
                     className="px-3 py-6 text-center font-sans text-xs text-text-dim"
                   >
                     Потоків поки немає.
@@ -471,6 +521,9 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                       </td>
                       <td className="px-3 font-mono text-[11px] text-text-muted uppercase">
                         {s.content_slug ?? '—'}
+                      </td>
+                      <td className="px-3 font-mono text-[11px] text-text-muted tabular-nums">
+                        {s.moodle_course_id ? `#${s.moodle_course_id}` : '—'}
                       </td>
                       <td className="px-3 text-right font-mono text-text-main tabular-nums">
                         {s.groups_count}
@@ -560,10 +613,28 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 <span>Приховані</span>
               </label>
             </div>
-            <Button variant="secondary" size="sm" onClick={openCreateAssignment}>
-              <Plus size={13} strokeWidth={2} />
-              <span>Додати роботу</span>
-            </Button>
+            <div className="flex flex-wrap items-center gap-2">
+              {activeStream.moodle_course_id ? (
+                <Button variant="secondary" size="sm" onClick={() => setMoodleSyncOpen(true)}>
+                  <Download size={13} strokeWidth={1.75} />
+                  <span>Підтягнути з Moodle</span>
+                </Button>
+              ) : (
+                isSuperadmin && (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => openEditStream(activeStream)}
+                  >
+                    Привʼязати курс Moodle
+                  </Button>
+                )
+              )}
+              <Button variant="secondary" size="sm" onClick={openCreateAssignment}>
+                <Plus size={13} strokeWidth={2} />
+                <span>Додати роботу</span>
+              </Button>
+            </div>
           </div>
 
           <div className="max-h-[380px] overflow-auto rounded-[10px] border border-border-glass bg-bg-surface">
@@ -753,6 +824,56 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
               options={CONTENT_SLUG_OPTIONS}
               ariaLabel="Матеріали курсу"
             />
+          </div>
+
+          <div className="flex flex-col gap-1.5 font-sans text-xs font-medium text-text-muted">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <label htmlFor="stream-moodle-course-input">Курс Moodle (ID)</label>
+              {moodleConnected && (
+                <button
+                  type="button"
+                  disabled={moodleCoursesLoading}
+                  onClick={() => void handleLoadMoodleCourses()}
+                  className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] font-medium text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
+                >
+                  {moodleCoursesLoading && (
+                    <Loader2 size={11} strokeWidth={2} className="animate-spin" />
+                  )}
+                  <span>Обрати з моїх курсів</span>
+                </button>
+              )}
+            </div>
+            <Input
+              id="stream-moodle-course-input"
+              mono
+              type="number"
+              min="1"
+              placeholder="опційно (напр. 1234)"
+              value={streamMoodleCourseId}
+              onChange={(e) => setStreamMoodleCourseId(e.target.value)}
+            />
+            {moodleCoursesError && (
+              <span className="font-sans text-[11px] font-normal text-[var(--status-danger-fg)]">
+                {moodleCoursesError}
+              </span>
+            )}
+            {moodleCourses && moodleCourses.length > 0 && (
+              <Select
+                value={streamMoodleCourseId || '__none__'}
+                onValueChange={(val) =>
+                  setStreamMoodleCourseId(val === '__none__' ? '' : val)
+                }
+                options={[
+                  { value: '__none__', label: 'Без курсу Moodle' },
+                  ...moodleCourses.map((c) => ({
+                    value: String(c.id),
+                    label: c.fullname || c.shortname,
+                    hint: `#${c.id}`,
+                  })),
+                ]}
+                ariaLabel="Вибір курсу Moodle"
+              />
+            )}
           </div>
 
           <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
@@ -957,6 +1078,15 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
           activeStream ? { kind: 'stream', id: activeStream.id, label: activeStream.code } : null
         }
         isSuperadmin={isSuperadmin}
+        onNotify={onNotify}
+      />
+
+      {/* Moodle Assignments Sync Modal */}
+      <MoodleAssignmentsSyncModal
+        open={moodleSyncOpen}
+        onOpenChange={setMoodleSyncOpen}
+        stream={activeStream}
+        existingAssignments={assignments}
         onNotify={onNotify}
       />
     </div>

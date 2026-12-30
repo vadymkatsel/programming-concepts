@@ -40,6 +40,8 @@ from app.modules.groups.schemas import (
     GroupStudentStatus,
     GroupStudentUpsertRequest,
     GroupUpdateRequest,
+    MoodleAssignmentSyncRequest,
+    MoodleAssignmentSyncResponse,
     StreamAssignmentCreateRequest,
     StreamAssignmentResponse,
     StreamAssignmentUpdateRequest,
@@ -84,6 +86,7 @@ async def create_stream(
             name=body.name,
             academic_term=body.academic_term,
             content_slug=body.content_slug,
+            moodle_course_id=body.moodle_course_id,
         )
     except UniqueViolation as exc:
         raise conflict(
@@ -200,6 +203,135 @@ async def update_stream_assignment(
     if updated is None:
         raise not_found("Assignment not found.", details={"assignment_id": str(assignment_id)})
     return updated
+
+
+async def sync_stream_assignments_from_moodle(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    stream_id: UUID,
+    body: MoodleAssignmentSyncRequest,
+) -> MoodleAssignmentSyncResponse:
+    """Batch-create or map stream assignments to Moodle assignment IDs atomically."""
+    await ensure_stream_access(conn, user, stream_id, policy_key="assignments_write")
+    if not await streams_repo.stream_exists(conn, stream_id):
+        raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
+
+    created_count = 0
+    updated_count = 0
+    try:
+        async with conn.transaction():
+            existing = await assignments_repo.list_stream_assignments(
+                conn,
+                stream_id,
+                include_inactive=True,
+            )
+            by_id = {a.id: a for a in existing}
+            by_moodle_id = {
+                a.moodle_assignment_id: a for a in existing if a.moodle_assignment_id is not None
+            }
+            by_lower_title = {a.title.strip().lower(): a for a in existing}
+            next_sort_order = max((a.sort_order for a in existing), default=0) + 1
+            touched_target_ids: set[UUID] = set()
+
+            for item in body.items:
+                matched: StreamAssignmentResponse | None = None
+                if item.target_assignment_id is not None:
+                    matched = by_id.get(item.target_assignment_id)
+                    if matched is None:
+                        raise not_found(
+                            "Target assignment not found in this stream.",
+                            details={
+                                "stream_id": str(stream_id),
+                                "target_assignment_id": str(item.target_assignment_id),
+                            },
+                        )
+                else:
+                    matched = by_moodle_id.get(item.moodle_assignment_id) or by_lower_title.get(
+                        item.title.strip().lower()
+                    )
+
+                if matched is not None:
+                    if matched.id in touched_target_ids:
+                        raise conflict(
+                            "Multiple Moodle items map to the same local assignment.",
+                            details={
+                                "stream_id": str(stream_id),
+                                "assignment_id": str(matched.id),
+                            },
+                        )
+                    holder = by_moodle_id.get(item.moodle_assignment_id)
+                    if holder is not None and holder.id != matched.id:
+                        raise conflict(
+                            "This Moodle assignment is already linked to another "
+                            "assignment in this stream.",
+                            details={
+                                "stream_id": str(stream_id),
+                                "moodle_assignment_id": item.moodle_assignment_id,
+                            },
+                        )
+                    if (
+                        matched.moodle_assignment_id is not None
+                        and matched.moodle_assignment_id != item.moodle_assignment_id
+                    ):
+                        by_moodle_id.pop(matched.moodle_assignment_id, None)
+                    updated_row = await assignments_repo.update_assignment(
+                        conn,
+                        matched.id,
+                        {
+                            "moodle_assignment_id": item.moodle_assignment_id,
+                            "max_grade": item.max_grade,
+                        },
+                    )
+                    touched_target_ids.add(matched.id)
+                    if updated_row is not None:
+                        by_id[updated_row.id] = updated_row
+                        by_moodle_id[item.moodle_assignment_id] = updated_row
+                    else:
+                        by_moodle_id[item.moodle_assignment_id] = matched
+                    updated_count += 1
+                else:
+                    if item.moodle_assignment_id in by_moodle_id:
+                        raise conflict(
+                            "This Moodle assignment is already linked to another "
+                            "assignment in this stream.",
+                            details={
+                                "stream_id": str(stream_id),
+                                "moodle_assignment_id": item.moodle_assignment_id,
+                            },
+                        )
+                    created_row = await assignments_repo.create_assignment(
+                        conn,
+                        stream_id,
+                        work_type=item.work_type,
+                        title=item.title,
+                        moodle_assignment_id=item.moodle_assignment_id,
+                        max_grade=item.max_grade,
+                        sort_order=next_sort_order,
+                        is_active=True,
+                    )
+                    next_sort_order += 1
+                    by_id[created_row.id] = created_row
+                    by_moodle_id[item.moodle_assignment_id] = created_row
+                    by_lower_title[created_row.title.strip().lower()] = created_row
+                    touched_target_ids.add(created_row.id)
+                    created_count += 1
+
+            refreshed = await assignments_repo.list_stream_assignments(
+                conn,
+                stream_id,
+                include_inactive=True,
+            )
+    except UniqueViolation as exc:
+        raise conflict(
+            "One or more assignments conflict with existing titles in this stream.",
+            details={"stream_id": str(stream_id)},
+        ) from exc
+
+    return MoodleAssignmentSyncResponse(
+        created_count=created_count,
+        updated_count=updated_count,
+        assignments=refreshed,
+    )
 
 
 async def delete_stream_assignment(

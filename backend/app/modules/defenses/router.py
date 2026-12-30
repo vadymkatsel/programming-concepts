@@ -3,7 +3,7 @@
 from typing import Annotated
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Header, Query, Request, Response, status
 
 from app.infra.auth import CurrentUser, get_current_user
 from app.infra.db import DbConnDep
@@ -18,15 +18,21 @@ from app.modules.defenses.schemas import (
     DefenseSessionStatus,
     DefenseSessionUpdateRequest,
     ManualBookingCreateRequest,
+    MoodlePullRequest,
+    MoodlePullResponse,
+    MoodlePushRequest,
+    MoodlePushResponse,
     StudentBookingCreateRequest,
     StudentBookingCreateResponse,
     TeacherSessionTableResponse,
     TeacherTableRowResponse,
 )
 from app.modules.defenses.services import bookings as bookings_service
+from app.modules.defenses.services import moodle_sync as moodle_sync_service
 from app.modules.defenses.services import sessions as sessions_service
 
 router = APIRouter(prefix="/defenses", tags=["defenses"])
+MoodleTokenHeader = Annotated[str | None, Header(alias="X-Moodle-Token")]
 
 
 @router.get("/sessions", response_model=DefenseSessionListResponse)
@@ -115,12 +121,80 @@ async def cancel_booking(
 
 @router.get("/sessions/{session_id}/table", response_model=TeacherSessionTableResponse)
 async def get_session_table(
+    request: Request,
+    response: Response,
     session_id: UUID,
     user: Annotated[CurrentUser, Depends(require_permission(Permission.DEFENSES_MANAGE))],
     conn: DbConnDep,
+    x_moodle_token: MoodleTokenHeader = None,
 ) -> TeacherSessionTableResponse:
-    """Fetch the teacher defense queue table for a session."""
-    return await bookings_service.get_session_table(conn, user, session_id)
+    """Fetch the teacher defense queue table (best-effort Moodle enrichment when linked)."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await bookings_service.get_session_table(
+        conn,
+        user,
+        session_id,
+        settings=request.app.state.settings,
+        x_moodle_token=x_moodle_token,
+    )
+
+
+@router.post("/sessions/{session_id}/moodle-push", response_model=MoodlePushResponse)
+async def push_session_grades_to_moodle(
+    request: Request,
+    session_id: UUID,
+    body: MoodlePushRequest,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.DEFENSES_MANAGE))],
+    conn: DbConnDep,
+    x_moodle_token: MoodleTokenHeader = None,
+) -> MoodlePushResponse:
+    """Batch-push selected completed grades to Moodle (`mod_assign_save_grades`)."""
+    return await moodle_sync_service.push_session_grades_to_moodle(
+        conn,
+        request.app.state.settings,
+        user,
+        session_id,
+        body,
+        x_moodle_token,
+    )
+
+
+@router.post("/sessions/{session_id}/moodle-pull", response_model=MoodlePullResponse)
+async def pull_session_grades_from_moodle(
+    request: Request,
+    session_id: UUID,
+    body: MoodlePullRequest,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.DEFENSES_MANAGE))],
+    conn: DbConnDep,
+    x_moodle_token: MoodleTokenHeader = None,
+) -> MoodlePullResponse:
+    """Pull grades from Moodle into defense_bookings and record sync metadata."""
+    return await moodle_sync_service.pull_session_grades_from_moodle(
+        conn,
+        request.app.state.settings,
+        user,
+        session_id,
+        body,
+        x_moodle_token,
+    )
+
+
+@router.get("/moodle-file")
+async def download_moodle_file(
+    request: Request,
+    url: Annotated[str, Query(min_length=1, max_length=2000)],
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.DEFENSES_MANAGE))],
+    conn: DbConnDep,
+    x_moodle_token: MoodleTokenHeader = None,
+) -> Response:
+    """SSRF-safe authenticated proxy for downloading Moodle submission files."""
+    return await moodle_sync_service.download_moodle_file(
+        conn,
+        request.app.state.settings,
+        user,
+        url,
+        x_moodle_token,
+    )
 
 
 @router.patch("/bookings/{booking_id}", response_model=TeacherTableRowResponse)

@@ -11,6 +11,9 @@ export type StreamAssignment = Schemas['StreamAssignmentResponse'];
 export type StreamAssignmentListResponse = Schemas['StreamAssignmentListResponse'];
 export type StreamAssignmentCreateInput = Schemas['StreamAssignmentCreateRequest'];
 export type StreamAssignmentUpdateInput = Schemas['StreamAssignmentUpdateRequest'];
+export type MoodleAssignmentSyncItem = Schemas['MoodleAssignmentSyncItem'];
+export type MoodleAssignmentSyncRequest = Schemas['MoodleAssignmentSyncRequest'];
+export type MoodleAssignmentSyncResponse = Schemas['MoodleAssignmentSyncResponse'];
 
 export type GroupDetail = Schemas['GroupDetailResponse'];
 export type GroupListResponse = Schemas['GroupListResponse'];

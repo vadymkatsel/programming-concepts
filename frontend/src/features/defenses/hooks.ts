@@ -12,6 +12,8 @@ import {
   fetchDefenseStreamAssignments,
   fetchDefenseStreamStudents,
   fetchDefenseStreams,
+  pullSessionGradesFromMoodle,
+  pushSessionGradesToMoodle,
   reorderDefenseBooking,
   transferDefenseBooking,
   updateDefenseBooking,
@@ -24,6 +26,8 @@ import type {
   DefenseSessionCreateInput,
   DefenseSessionUpdateInput,
   ManualBookingCreateInput,
+  MoodlePullRequest,
+  MoodlePushRequest,
   StudentBookingCreateInput,
 } from './types';
 
@@ -31,7 +35,9 @@ export const defensesKeys = {
   all: ['defenses'] as const,
   sessions: (params: FetchDefenseSessionsParams = {}) => ['defenses', 'sessions', params] as const,
   sessionsAll: () => ['defenses', 'sessions'] as const,
-  table: (sessionId: string) => ['defenses', 'table', sessionId] as const,
+  table: (sessionId: string, moodleKey = 'none') =>
+    ['defenses', 'table', sessionId, moodleKey] as const,
+  tableBySession: (sessionId: string) => ['defenses', 'table', sessionId] as const,
   tablesAll: () => ['defenses', 'table'] as const,
   streams: () => ['defenses', 'streams'] as const,
   groups: (streamId: string) => ['defenses', 'groups', streamId] as const,
@@ -49,11 +55,16 @@ export function useDefenseSessions(params: FetchDefenseSessionsParams = {}, enab
   });
 }
 
-export function useDefenseSessionTable(sessionId: string | null) {
+export function useDefenseSessionTable(
+  sessionId: string | null,
+  options: { moodleToken?: string | null; moodleKey?: string } = {},
+) {
+  const moodleKey = options.moodleKey ?? 'none';
   return useQuery({
-    queryKey: defensesKeys.table(sessionId ?? ''),
-    queryFn: () => fetchDefenseSessionTable(sessionId as string),
+    queryKey: defensesKeys.table(sessionId ?? '', moodleKey),
+    queryFn: () => fetchDefenseSessionTable(sessionId as string, options.moodleToken),
     enabled: Boolean(sessionId),
+    staleTime: 60_000,
   });
 }
 
@@ -106,7 +117,7 @@ export function useUpdateDefenseSession() {
       updateDefenseSession(sessionId, body),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sessionId) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
     },
   });
 }
@@ -117,7 +128,7 @@ export function useDeleteDefenseSession() {
     mutationFn: (sessionId: string) => deleteDefenseSession(sessionId),
     onSuccess: (_data, sessionId) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.removeQueries({ queryKey: defensesKeys.table(sessionId) });
+      void qc.removeQueries({ queryKey: defensesKeys.tableBySession(sessionId) });
     },
   });
 }
@@ -129,7 +140,7 @@ export function useBookDefenseTickets() {
       bookDefenseTickets(sessionId, body),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sessionId) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
       void qc.invalidateQueries({ queryKey: defensesKeys.streamAssignmentsAll() });
     },
   });
@@ -143,7 +154,7 @@ export function useCancelDefenseBooking() {
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
       if (vars.sessionId) {
-        void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sessionId) });
+        void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
       } else {
         void qc.invalidateQueries({ queryKey: defensesKeys.tablesAll() });
       }
@@ -165,7 +176,7 @@ export function useUpdateDefenseBooking() {
     }) => updateDefenseBooking(bookingId, body),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sessionId) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
     },
   });
 }
@@ -177,7 +188,7 @@ export function useCreateManualDefenseBooking() {
       createManualDefenseBooking(sessionId, body),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sessionId) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
     },
   });
 }
@@ -195,8 +206,10 @@ export function useTransferDefenseBooking() {
     }) => transferDefenseBooking(bookingId, body),
     onSuccess: (_data, vars) => {
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.sourceSessionId) });
-      void qc.invalidateQueries({ queryKey: defensesKeys.table(vars.body.target_session_id) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sourceSessionId) });
+      void qc.invalidateQueries({
+        queryKey: defensesKeys.tableBySession(vars.body.target_session_id),
+      });
     },
   });
 }
@@ -206,8 +219,45 @@ export function useReorderDefenseBooking() {
   return useMutation({
     mutationFn: ({ sessionId, body }: { sessionId: string; body: BookingReorderInput }) =>
       reorderDefenseBooking(sessionId, body),
-    onSuccess: (table, vars) => {
-      qc.setQueryData(defensesKeys.table(vars.sessionId), table);
+    onSuccess: (_table, vars) => {
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
+      void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
+    },
+  });
+}
+
+export function usePushSessionGradesToMoodle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      body,
+      moodleToken,
+    }: {
+      sessionId: string;
+      body: MoodlePushRequest;
+      moodleToken?: string | null;
+    }) => pushSessionGradesToMoodle(sessionId, body, moodleToken),
+    onSuccess: (_res, vars) => {
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
+    },
+  });
+}
+
+export function usePullSessionGradesFromMoodle() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      sessionId,
+      body,
+      moodleToken,
+    }: {
+      sessionId: string;
+      body: MoodlePullRequest;
+      moodleToken?: string | null;
+    }) => pullSessionGradesFromMoodle(sessionId, body, moodleToken),
+    onSuccess: (_res, vars) => {
+      void qc.invalidateQueries({ queryKey: defensesKeys.tableBySession(vars.sessionId) });
       void qc.invalidateQueries({ queryKey: defensesKeys.sessionsAll() });
     },
   });

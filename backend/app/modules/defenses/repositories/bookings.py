@@ -46,12 +46,16 @@ async def list_session_table_rows(
             "SELECT db.id, db.session_id, db.queue_position, db.status, "
             "db.student_id, p.full_name AS student_name, p.email AS student_email, "
             "p.group_id, g.name AS group_name, "
-            "sa.id AS assignment_id, sa.work_type, sa.title AS assignment_title, sa.max_grade, "
-            "db.grade, db.graded_at, db.teacher_note, db.created_at, db.updated_at "
+            "sa.id AS assignment_id, sa.work_type, sa.title AS assignment_title, "
+            "sa.max_grade, sa.moodle_assignment_id, "
+            "db.grade, db.graded_at, db.teacher_note, "
+            "dbms.synced_grade AS moodle_synced_grade, dbms.synced_at AS moodle_synced_at, "
+            "db.created_at, db.updated_at "
             "FROM public.defense_bookings AS db "
             "JOIN public.profiles AS p ON p.id = db.student_id "
             "LEFT JOIN public.groups AS g ON g.id = p.group_id "
             "JOIN public.stream_assignments AS sa ON sa.id = db.assignment_id "
+            "LEFT JOIN public.defense_booking_moodle_sync AS dbms ON dbms.booking_id = db.id "
             "WHERE db.session_id = %s AND db.status <> 'cancelled' "
             "ORDER BY db.queue_position ASC",
             (session_id,),
@@ -68,6 +72,7 @@ async def get_booking_detail(
         await cur.execute(
             "SELECT db.id, db.session_id, db.student_id, db.assignment_id, "
             "db.queue_position, db.status, db.grade, db.graded_at, db.teacher_note, "
+            "dbms.synced_grade AS moodle_synced_grade, dbms.synced_at AS moodle_synced_at, "
             "db.created_at, db.updated_at, "
             "ds.teacher_id AS session_teacher_id, ds.stream_id AS session_stream_id, "
             "ds.status AS session_status, ds.starts_at AS session_starts_at, "
@@ -75,12 +80,13 @@ async def get_booking_detail(
             "ds.max_tickets AS session_max_tickets, "
             "p.full_name AS student_name, p.email AS student_email, "
             "p.group_id, g.name AS group_name, "
-            "sa.work_type, sa.title AS assignment_title, sa.max_grade "
+            "sa.work_type, sa.title AS assignment_title, sa.max_grade, sa.moodle_assignment_id "
             "FROM public.defense_bookings AS db "
             "JOIN public.defense_sessions AS ds ON ds.id = db.session_id "
             "JOIN public.profiles AS p ON p.id = db.student_id "
             "LEFT JOIN public.groups AS g ON g.id = p.group_id "
             "JOIN public.stream_assignments AS sa ON sa.id = db.assignment_id "
+            "LEFT JOIN public.defense_booking_moodle_sync AS dbms ON dbms.booking_id = db.id "
             "WHERE db.id = %s",
             (booking_id,),
         )
@@ -272,6 +278,25 @@ async def update_booking(
         return (await cur.fetchone()) is not None
 
 
+async def get_session_bookings_by_ids(
+    conn: DbConn,
+    session_id: UUID,
+    booking_ids: list[UUID],
+) -> dict[UUID, dict[str, Any]]:
+    """Return live status and grade rows for booking_ids inside session_id."""
+    if not booking_ids:
+        return {}
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "SELECT id, status, grade "
+            "FROM public.defense_bookings "
+            "WHERE session_id = %s AND id = ANY(%s)",
+            (session_id, booking_ids),
+        )
+        rows = await cur.fetchall()
+    return {row["id"]: row for row in rows}
+
+
 async def move_or_swap_booking_position(
     conn: DbConn,
     *,
@@ -303,3 +328,24 @@ async def move_or_swap_booking_position(
             "UPDATE public.defense_bookings SET queue_position = %s WHERE id = %s",
             (target_pos, booking_id),
         )
+
+
+async def upsert_moodle_sync_records(
+    conn: DbConn,
+    records: list[tuple[UUID, float]],
+) -> None:
+    """Upsert 1:1 Moodle sync markers into defense_booking_moodle_sync."""
+    if not records:
+        return
+    ordered = sorted(records, key=lambda pair: str(pair[0]))
+    async with conn.cursor() as cur:
+        for booking_id, synced_grade in ordered:
+            await cur.execute(
+                "INSERT INTO public.defense_booking_moodle_sync "
+                "  (booking_id, synced_grade, synced_at) "
+                "VALUES (%s, %s, now()) "
+                "ON CONFLICT (booking_id) DO UPDATE SET "
+                "  synced_grade = EXCLUDED.synced_grade, "
+                "  synced_at = now()",
+                (booking_id, synced_grade),
+            )

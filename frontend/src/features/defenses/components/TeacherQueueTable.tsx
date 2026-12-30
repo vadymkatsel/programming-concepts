@@ -1,17 +1,22 @@
 import {
   AlertTriangle,
+  ArrowDownToLine,
   ArrowRightLeft,
   ArrowUpDown,
+  ArrowUpFromLine,
   Check,
   Copy,
   ExternalLink,
   MapPin,
+  MessageSquare,
   Pencil,
+  RefreshCw,
   Trash2,
   UserPlus,
 } from 'lucide-react';
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
+import { MoodleConnectionControl, useMoodleToken } from '@/shared/moodle';
 import { Badge, Button, ConfirmModal, Select } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import {
@@ -29,6 +34,7 @@ import type {
 import {
   BOOKING_STATUS_META,
   formatDateShort,
+  formatGrade,
   formatTime,
   formatTimeRange,
   isHttpUrl,
@@ -36,7 +42,10 @@ import {
   SESSION_STATUS_META,
 } from '../utils';
 import { ManualBookingModal } from './ManualBookingModal';
+import { MoodlePullModal, MoodlePushModal } from './MoodleSyncModals';
 import { ReorderBookingModal } from './ReorderBookingModal';
+import { SubmissionPreviewModal } from './SubmissionPreviewModal';
+import { TeacherNoteModal } from './TeacherNoteModal';
 import { TransferBookingModal } from './TransferBookingModal';
 
 export interface TeacherQueueTableProps {
@@ -62,41 +71,181 @@ const BOOKING_STATUS_OPTIONS: { value: DefenseBookingStatus; label: string }[] =
 interface QueueRowProps {
   row: TeacherTableRow;
   busy: boolean;
+  showMoodle: boolean;
   onStatusChange: (row: TeacherTableRow, status: DefenseBookingStatus) => Promise<void>;
   onGradeCommit: (row: TeacherTableRow, grade: number | null) => Promise<boolean>;
-  onNoteCommit: (row: TeacherTableRow, note: string) => Promise<boolean>;
   onValidationError: (message: string) => void;
+  onOpenSubmission: (row: TeacherTableRow) => void;
+  onOpenNote: (row: TeacherTableRow) => void;
   onTransfer: (row: TeacherTableRow) => void;
   onReorder: (row: TeacherTableRow) => void;
   onRemove: (row: TeacherTableRow) => void;
 }
 
+function SyncIndicator({ row }: { row: TeacherTableRow }) {
+  const moodle = row.moodle;
+  if (!moodle) return null;
+  if (moodle.sync_status === 'synced') {
+    return (
+      <span
+        className="inline-flex items-center gap-0.5 font-mono text-[10px] text-[var(--status-success-fg)]"
+        title="Оцінка синхронізована з Moodle"
+      >
+        <Check size={10} strokeWidth={2.5} />
+        <span>Moodle</span>
+      </span>
+    );
+  }
+  if (moodle.sync_status === 'pending') {
+    return (
+      <span
+        className="font-mono text-[10px] text-accent"
+        title="Очікує відправки в Moodle"
+      >
+        • не в Moodle
+      </span>
+    );
+  }
+  if (moodle.sync_status === 'outdated') {
+    return (
+      <span
+        className="font-mono text-[10px] text-[var(--status-warn-fg)]"
+        title="Оцінку змінено локально після останнього пушу"
+      >
+        • оновити
+      </span>
+    );
+  }
+  if (moodle.sync_status === 'conflict') {
+    return (
+      <span
+        className="font-mono text-[10px] font-medium text-[var(--status-warn-fg)] tabular-nums"
+        title="У Moodle вже стоїть інша оцінка"
+      >
+        M: {moodle.moodle_grade !== null && moodle.moodle_grade !== undefined ? formatGrade(moodle.moodle_grade) : '—'}
+      </span>
+    );
+  }
+  return null;
+}
+
+function SubmissionCell({
+  row,
+  onOpenSubmission,
+}: {
+  row: TeacherTableRow;
+  onOpenSubmission: (row: TeacherTableRow) => void;
+}) {
+  const moodle = row.moodle;
+  if (!moodle?.mapped) {
+    return (
+      <span
+        className="font-mono text-[10px] text-text-dim"
+        title={
+          row.assignment.moodle_assignment_id
+            ? 'Студента не знайдено в курсі Moodle'
+            : 'Роботу не привʼязано до Moodle'
+        }
+      >
+        —
+      </span>
+    );
+  }
+  if (moodle.submission_status === 'new') {
+    return (
+      <Badge variant="default" className="text-[10px]">
+        Не здано
+      </Badge>
+    );
+  }
+  if (moodle.submission_status === 'draft') {
+    return (
+      <button
+        type="button"
+        onClick={() => onOpenSubmission(row)}
+        className="cursor-pointer border-0 bg-transparent p-0"
+      >
+        <Badge variant="warn" className="text-[10px]">
+          Чернетка
+        </Badge>
+      </button>
+    );
+  }
+
+  const links = moodle.links ?? [];
+  const files = moodle.files ?? [];
+  const firstLink = links.find((l) => /^https?:\/\//i.test(l.url));
+  const fileCount = files.length;
+  const extraCount = Math.max(0, links.length - (firstLink ? 1 : 0)) + fileCount;
+
+  return (
+    <div className="flex items-center gap-1">
+      {firstLink ? (
+        <a
+          href={firstLink.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex h-6 max-w-[116px] items-center gap-1 rounded-[5px] border border-border-glass bg-bg-panel-solid px-1.5 font-mono text-[10px] font-medium text-text-main no-underline transition-colors hover:border-accent-border hover:text-accent"
+          title={firstLink.url}
+        >
+          <span className="truncate">{firstLink.label}</span>
+          <ExternalLink size={9} strokeWidth={2} className="shrink-0 opacity-70" />
+        </a>
+      ) : fileCount > 0 ? (
+        <button
+          type="button"
+          onClick={() => onOpenSubmission(row)}
+          className="inline-flex h-6 max-w-[120px] cursor-pointer items-center gap-1 rounded-[5px] border border-border-glass bg-bg-panel-solid px-1.5 font-mono text-[10px] text-text-main transition-colors hover:border-accent-border hover:text-accent"
+        >
+          <span className="truncate">
+            {fileCount === 1 ? files[0].filename : `${fileCount} файли`}
+          </span>
+        </button>
+      ) : (
+        <button
+          type="button"
+          onClick={() => onOpenSubmission(row)}
+          className="cursor-pointer border-0 bg-transparent p-0"
+        >
+          <Badge variant="success" className="text-[10px]">
+            Здано
+          </Badge>
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => onOpenSubmission(row)}
+        title="Переглянути деталі сабміту"
+        aria-label={`Переглянути сабміт ${row.student_name}`}
+        className="inline-flex h-6 cursor-pointer items-center justify-center rounded-[5px] border border-transparent bg-transparent px-1 font-mono text-[10px] text-text-dim transition-colors hover:border-border-glass hover:bg-bg-surface-hover hover:text-text-main"
+      >
+        {extraCount > 0 && firstLink ? `+${extraCount}` : '···'}
+      </button>
+    </div>
+  );
+}
+
 function QueueRow({
   row,
   busy,
+  showMoodle,
   onStatusChange,
   onGradeCommit,
-  onNoteCommit,
   onValidationError,
+  onOpenSubmission,
+  onOpenNote,
   onTransfer,
   onReorder,
   onRemove,
 }: QueueRowProps) {
   const serverGrade = row.grade === null || row.grade === undefined ? '' : String(row.grade);
   const [gradeDraft, setGradeDraft] = useState(serverGrade);
-  const [noteDraft, setNoteDraft] = useState(row.teacher_note ?? '');
   const gradeInFlightRef = useRef<string | null>(null);
-  const noteInFlightRef = useRef<string | null>(null);
 
   useEffect(() => {
     setGradeDraft(serverGrade);
     gradeInFlightRef.current = null;
   }, [serverGrade]);
-
-  useEffect(() => {
-    setNoteDraft(row.teacher_note ?? '');
-    noteInFlightRef.current = null;
-  }, [row.teacher_note]);
 
   const commitGrade = async () => {
     const trimmed = gradeDraft.trim();
@@ -131,19 +280,6 @@ function QueueRow({
     }
   };
 
-  const commitNote = async () => {
-    const trimmed = noteDraft.trim();
-    const serverNote = (row.teacher_note ?? '').trim();
-    if (trimmed === serverNote || noteInFlightRef.current === trimmed) return;
-    noteInFlightRef.current = trimmed;
-    try {
-      const ok = await onNoteCommit(row, trimmed);
-      if (!ok) setNoteDraft(row.teacher_note ?? '');
-    } finally {
-      noteInFlightRef.current = null;
-    }
-  };
-
   const handleGradeKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
     if (e.key === 'Enter') {
       e.preventDefault();
@@ -154,18 +290,9 @@ function QueueRow({
     }
   };
 
-  const handleNoteKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter') {
-      e.preventDefault();
-      e.currentTarget.blur();
-    } else if (e.key === 'Escape') {
-      setNoteDraft(row.teacher_note ?? '');
-      e.currentTarget.blur();
-    }
-  };
-
   const isActive = row.status === 'active';
   const isCancelled = row.status === 'cancelled';
+  const hasNote = Boolean(row.teacher_note?.trim());
 
   return (
     <tr
@@ -174,13 +301,13 @@ function QueueRow({
         isCancelled && 'opacity-55',
       )}
     >
-      <td className="px-3 py-2 font-mono text-xs font-semibold text-text-main tabular-nums">
+      <td className="w-10 py-2 pr-1.5 pl-3 font-mono text-xs font-semibold text-text-main tabular-nums">
         #{String(row.queue_position).padStart(2, '0')}
       </td>
-      <td className="px-3 py-2 font-mono text-[11px] text-text-muted tabular-nums whitespace-nowrap">
+      <td className="w-14 px-2 py-2 font-mono text-[11px] text-text-muted tabular-nums whitespace-nowrap">
         ~{formatTime(row.estimated_start_at)}
       </td>
-      <td className="max-w-[200px] px-3 py-2">
+      <td className="max-w-[175px] px-2 py-2">
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-sans font-medium text-text-main" title={row.student_name}>
             {row.student_name}
@@ -190,10 +317,10 @@ function QueueRow({
           </span>
         </div>
       </td>
-      <td className="px-3 py-2 font-mono text-[11px] text-text-muted whitespace-nowrap">
+      <td className="px-2 py-2 font-mono text-[11px] text-text-muted whitespace-nowrap">
         {row.group_name ?? '—'}
       </td>
-      <td className="max-w-[210px] px-3 py-2">
+      <td className="max-w-[180px] px-2 py-2">
         <div className="flex min-w-0 flex-col">
           <span className="truncate font-sans text-text-main" title={row.assignment.title}>
             {row.assignment.title}
@@ -203,7 +330,7 @@ function QueueRow({
           </span>
         </div>
       </td>
-      <td className="w-[132px] px-3 py-2">
+      <td className="w-[116px] px-2 py-2">
         <Select
           size="sm"
           value={row.status}
@@ -217,44 +344,53 @@ function QueueRow({
           }}
         />
       </td>
-      <td className="w-[104px] px-3 py-2">
-        <div
-          className="flex items-center gap-1"
-          title="При виставленні оцінки активний запис автоматично отримує статус «Захищено»"
-        >
-          <input
-            type="text"
-            inputMode="decimal"
-            value={gradeDraft}
-            disabled={busy || isCancelled}
-            placeholder="—"
-            aria-label={`Оцінка для ${row.student_name}`}
-            onChange={(e) => setGradeDraft(e.target.value)}
-            onBlur={() => void commitGrade()}
-            onKeyDown={handleGradeKeyDown}
-            className="h-7 w-[58px] min-w-0 rounded-[6px] border border-border-glass bg-bg-panel-solid px-2 text-right font-mono text-[11px] text-text-main tabular-nums placeholder:text-text-dim transition-colors hover:border-border-glass-hover focus:border-accent-border focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-          />
-          <span className="font-mono text-[10px] text-text-dim tabular-nums">
-            /{row.assignment.max_grade}
-          </span>
+      {showMoodle && (
+        <td className="px-2 py-2 whitespace-nowrap">
+          <SubmissionCell row={row} onOpenSubmission={onOpenSubmission} />
+        </td>
+      )}
+      <td className="w-[92px] px-2 py-2">
+        <div className="flex flex-col gap-0.5">
+          <div
+            className="flex items-center gap-1"
+            title="При виставленні оцінки активний запис автоматично отримує статус «Захищено»"
+          >
+            <input
+              type="text"
+              inputMode="decimal"
+              value={gradeDraft}
+              disabled={busy || isCancelled}
+              placeholder="—"
+              aria-label={`Оцінка для ${row.student_name}`}
+              onChange={(e) => setGradeDraft(e.target.value)}
+              onBlur={() => void commitGrade()}
+              onKeyDown={handleGradeKeyDown}
+              className="h-7 w-[50px] min-w-0 rounded-[6px] border border-border-glass bg-bg-panel-solid px-1.5 text-right font-mono text-[11px] text-text-main tabular-nums placeholder:text-text-dim transition-colors hover:border-border-glass-hover focus:border-accent-border focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
+            />
+            <span className="font-mono text-[10px] text-text-dim tabular-nums">
+              /{row.assignment.max_grade}
+            </span>
+          </div>
+          {showMoodle && <SyncIndicator row={row} />}
         </div>
       </td>
-      <td className="min-w-[160px] px-3 py-2">
-        <input
-          type="text"
-          maxLength={500}
-          value={noteDraft}
-          disabled={busy}
-          placeholder="Нотатка..."
-          aria-label={`Нотатка для ${row.student_name}`}
-          onChange={(e) => setNoteDraft(e.target.value)}
-          onBlur={() => void commitNote()}
-          onKeyDown={handleNoteKeyDown}
-          className="h-7 w-full min-w-[130px] rounded-[6px] border border-border-glass bg-bg-panel-solid px-2 font-sans text-[11px] text-text-main placeholder:text-text-dim transition-colors hover:border-border-glass-hover focus:border-accent-border focus:outline-none disabled:cursor-not-allowed disabled:opacity-45"
-        />
-      </td>
-      <td className="px-3 py-2 text-right whitespace-nowrap">
-        <div className="inline-flex items-center gap-1">
+      <td className="py-2 pr-3 pl-1.5 text-right whitespace-nowrap">
+        <div className="inline-flex items-center gap-0.5">
+          <span
+            className="inline-flex"
+            title={hasNote ? `Нотатка: ${row.teacher_note}` : 'Додати внутрішню нотатку'}
+          >
+            <Button
+              variant="ghost"
+              size="icon"
+              className={cn('h-6 w-6', hasNote && 'text-accent')}
+              disabled={busy}
+              aria-label={`Нотатка для ${row.student_name}`}
+              onClick={() => onOpenNote(row)}
+            >
+              <MessageSquare size={12.5} strokeWidth={1.75} />
+            </Button>
+          </span>
           <span
             className="inline-flex"
             title={isActive ? 'Перенести в іншу сесію' : 'Переносити можна лише активні записи'}
@@ -262,12 +398,12 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-6 w-6"
               disabled={busy || !isActive}
               aria-label="Перенести в іншу сесію"
               onClick={() => onTransfer(row)}
             >
-              <ArrowRightLeft size={13} strokeWidth={1.75} />
+              <ArrowRightLeft size={12.5} strokeWidth={1.75} />
             </Button>
           </span>
           <span
@@ -281,12 +417,12 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7"
+              className="h-6 w-6"
               disabled={busy || !isActive}
               aria-label="Змінити позицію в черзі"
               onClick={() => onReorder(row)}
             >
-              <ArrowUpDown size={13} strokeWidth={1.75} />
+              <ArrowUpDown size={12.5} strokeWidth={1.75} />
             </Button>
           </span>
           <span
@@ -296,12 +432,12 @@ function QueueRow({
             <Button
               variant="ghost"
               size="icon"
-              className="h-7 w-7 hover:text-[var(--status-danger-fg)]"
+              className="h-6 w-6 hover:text-[var(--status-danger-fg)]"
               disabled={busy || isCancelled}
               aria-label="Прибрати з черги"
               onClick={() => onRemove(row)}
             >
-              <Trash2 size={13} strokeWidth={1.75} />
+              <Trash2 size={12.5} strokeWidth={1.75} />
             </Button>
           </span>
         </div>
@@ -316,16 +452,47 @@ export function TeacherQueueTable({
   onNotify,
   onEditSession,
 }: TeacherQueueTableProps) {
+  const { sessionToken, mode: moodleMode, tokenVersion } = useMoodleToken();
   const [manualOpen, setManualOpen] = useState(false);
   const [transferTarget, setTransferTarget] = useState<TeacherTableRow | null>(null);
   const [reorderTarget, setReorderTarget] = useState<TeacherTableRow | null>(null);
   const [removeTarget, setRemoveTarget] = useState<TeacherTableRow | null>(null);
+  const [submissionTarget, setSubmissionTarget] = useState<TeacherTableRow | null>(null);
+  const [noteTarget, setNoteTarget] = useState<TeacherTableRow | null>(null);
+  const [pushModalOpen, setPushModalOpen] = useState(false);
+  const [pullModalOpen, setPullModalOpen] = useState(false);
   const [copiedLocation, setCopiedLocation] = useState(false);
   const [inlineError, setInlineError] = useState<string | null>(null);
 
-  const tableQuery = useDefenseSessionTable(session.id);
+  const tableQuery = useDefenseSessionTable(session.id, {
+    moodleToken: sessionToken,
+    moodleKey: `${moodleMode}:${tokenVersion}`,
+  });
   const liveSession = tableQuery.data?.session ?? session;
   const rows = tableQuery.data?.rows ?? [];
+  const moodleEnriched = Boolean(tableQuery.data?.moodle_enriched);
+  const moodleError = tableQuery.data?.moodle_error ?? null;
+  const moodleLinked = Boolean(liveSession.moodle_course_id);
+
+  const moodleStats = useMemo(() => {
+    let pushReady = 0;
+    let conflicts = 0;
+    let pullable = 0;
+    for (const r of rows) {
+      const m = r.moodle;
+      if (!m?.mapped) continue;
+      if (m.sync_status === 'pending' || m.sync_status === 'outdated') pushReady += 1;
+      if (m.sync_status === 'conflict') conflicts += 1;
+      if (
+        m.moodle_grade !== null &&
+        m.moodle_grade !== undefined &&
+        (r.grade === null || Math.abs(r.grade - m.moodle_grade) >= 1e-4)
+      ) {
+        pullable += 1;
+      }
+    }
+    return { pushReady, conflicts, pullable };
+  }, [rows]);
 
   const updateSessionMut = useUpdateDefenseSession();
   const updateBookingMut = useUpdateDefenseBooking();
@@ -580,7 +747,72 @@ export function TeacherQueueTable({
             )}
           </div>
         )}
+        {/* Compact Moodle Sync Toolbar */}
+        {moodleLinked && (
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-2.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <MoodleConnectionControl size="sm" />
+              {moodleEnriched && (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  className="h-7 px-2 text-[11px]"
+                  disabled={tableQuery.isFetching}
+                  onClick={() => void tableQuery.refetch()}
+                >
+                  <RefreshCw
+                    size={12}
+                    strokeWidth={1.75}
+                    className={cn(tableQuery.isFetching && 'animate-spin')}
+                  />
+                  <span>Оновити</span>
+                </Button>
+              )}
+            </div>
+
+            {moodleEnriched && (
+              <div className="flex flex-wrap items-center gap-2">
+                {moodleStats.pullable > 0 && (
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    className="h-7 px-2.5 font-mono text-[11px]"
+                    onClick={() => setPullModalOpen(true)}
+                  >
+                    <ArrowDownToLine size={12} strokeWidth={1.75} />
+                    <span>Підтягнути ({moodleStats.pullable})</span>
+                  </Button>
+                )}
+                <Button
+                  variant={moodleStats.pushReady > 0 ? 'primary' : 'secondary'}
+                  size="sm"
+                  className="h-7 px-2.5 font-mono text-[11px]"
+                  onClick={() => setPushModalOpen(true)}
+                >
+                  <ArrowUpFromLine size={12} strokeWidth={1.75} />
+                  <span>
+                    Запушити в Moodle
+                    {moodleStats.pushReady + moodleStats.conflicts > 0
+                      ? ` (${moodleStats.pushReady}${moodleStats.conflicts > 0 ? `+${moodleStats.conflicts}!` : ''})`
+                      : ''}
+                  </span>
+                </Button>
+              </div>
+            )}
+          </div>
+        )}
       </div>
+
+      {/* Moodle Upstream Warning (local queue remains fully usable) */}
+      {moodleError && (
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--status-warn-border)] border-l-[3px] border-l-[var(--status-warn-fg)] bg-[var(--status-warn-bg)] px-3 py-2 font-sans text-xs text-[var(--status-warn-fg)]">
+          <div className="flex min-w-0 items-center gap-2">
+            <AlertTriangle size={13} strokeWidth={1.75} className="shrink-0" />
+            <span>Moodle зараз недоступний: {moodleError}. Локальна черга працює.</span>
+          </div>
+          <MoodleConnectionControl size="sm" />
+        </div>
+      )}
 
       {/* Expired Open Session Notice */}
       {expired && (
@@ -617,25 +849,30 @@ export function TeacherQueueTable({
       {/* High-Density Queue Data Table */}
       <div className="flex min-w-0 flex-col overflow-hidden rounded-[10px] border border-border-glass bg-bg-surface">
         <div className="max-h-[calc(100vh-340px)] min-h-[240px] overflow-auto">
-          <table className="w-full min-w-[920px] border-collapse text-left">
+          <table
+            className={cn(
+              'w-full border-collapse text-left',
+              moodleEnriched ? 'min-w-[780px]' : 'min-w-[700px]',
+            )}
+          >
             <thead className="sticky top-0 z-10 bg-bg-panel-solid">
               <tr className="h-8 border-b border-border-glass bg-bg-panel-solid font-sans text-[11px] font-medium tracking-[0.02em] text-text-dim uppercase">
-                <th className="w-12 px-3">#</th>
-                <th className="w-16 px-3">~Час</th>
-                <th className="px-3">Студент</th>
-                <th className="px-3">Група</th>
-                <th className="px-3">Робота</th>
-                <th className="px-3">Статус</th>
-                <th className="px-3">Оцінка</th>
-                <th className="px-3">Нотатка</th>
-                <th className="px-3 text-right">Дії</th>
+                <th className="w-10 pr-1.5 pl-3">#</th>
+                <th className="w-14 px-2">~Час</th>
+                <th className="px-2">Студент</th>
+                <th className="px-2">Група</th>
+                <th className="px-2">Робота</th>
+                <th className="w-[116px] px-2">Статус</th>
+                {moodleEnriched && <th className="px-2">Сабміт</th>}
+                <th className="w-[92px] px-2">Оцінка</th>
+                <th className="pr-3 pl-1.5 text-right">Дії</th>
               </tr>
             </thead>
             <tbody>
               {tableQuery.isLoading ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={moodleEnriched ? 9 : 8}
                     className="px-4 py-10 text-center font-sans text-xs text-text-dim"
                   >
                     Завантаження черги сесії...
@@ -644,7 +881,7 @@ export function TeacherQueueTable({
               ) : tableQuery.isError ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={moodleEnriched ? 9 : 8}
                     className="px-4 py-10 text-center font-sans text-xs text-[var(--status-danger-fg)]"
                   >
                     <div className="flex flex-wrap items-center justify-center gap-2">
@@ -658,7 +895,7 @@ export function TeacherQueueTable({
               ) : rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={9}
+                    colSpan={moodleEnriched ? 9 : 8}
                     className="px-4 py-12 text-center font-sans text-xs text-text-muted"
                   >
                     <div className="flex flex-col items-center gap-2.5">
@@ -676,10 +913,12 @@ export function TeacherQueueTable({
                     key={row.id}
                     row={row}
                     busy={rowBusy}
+                    showMoodle={moodleEnriched}
                     onStatusChange={handleRowStatusChange}
                     onGradeCommit={handleRowGradeCommit}
-                    onNoteCommit={handleRowNoteCommit}
                     onValidationError={(msg) => onNotify('error', msg)}
+                    onOpenSubmission={(r) => setSubmissionTarget(r)}
+                    onOpenNote={(r) => setNoteTarget(r)}
                     onTransfer={(r) => setTransferTarget(r)}
                     onReorder={(r) => setReorderTarget(r)}
                     onRemove={(r) => setRemoveTarget(r)}
@@ -731,6 +970,43 @@ export function TeacherQueueTable({
         session={liveSession}
         booking={reorderTarget}
         rows={rows}
+        onSuccess={(msg) => onNotify('success', msg)}
+      />
+
+      <SubmissionPreviewModal
+        open={submissionTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setSubmissionTarget(null);
+        }}
+        row={submissionTarget}
+        moodleToken={sessionToken}
+      />
+
+      <TeacherNoteModal
+        open={noteTarget !== null}
+        onOpenChange={(open) => {
+          if (!open) setNoteTarget(null);
+        }}
+        row={noteTarget}
+        pending={updateBookingMut.isPending}
+        onSave={handleRowNoteCommit}
+      />
+
+      <MoodlePushModal
+        open={pushModalOpen}
+        onOpenChange={setPushModalOpen}
+        sessionId={liveSession.id}
+        rows={rows}
+        moodleToken={sessionToken}
+        onSuccess={(msg) => onNotify('success', msg)}
+      />
+
+      <MoodlePullModal
+        open={pullModalOpen}
+        onOpenChange={setPullModalOpen}
+        sessionId={liveSession.id}
+        rows={rows}
+        moodleToken={sessionToken}
         onSuccess={(msg) => onNotify('success', msg)}
       />
 

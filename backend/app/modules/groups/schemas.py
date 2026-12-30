@@ -53,6 +53,7 @@ class StreamResponse(BaseModel):
     name: str
     academic_term: str
     content_slug: str | None
+    moodle_course_id: int | None = None
     is_archived: bool
     created_at: datetime
     groups_count: int
@@ -72,6 +73,7 @@ class StreamCreateRequest(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     academic_term: str = Field(min_length=1, max_length=50)
     content_slug: str | None = Field(default=None, max_length=50)
+    moodle_course_id: int | None = Field(default=None, gt=0)
 
     @field_validator("code", "name", "academic_term")
     @classmethod
@@ -94,6 +96,7 @@ class StreamUpdateRequest(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     academic_term: str | None = Field(default=None, min_length=1, max_length=50)
     content_slug: str | None = Field(default=None, max_length=50)
+    moodle_course_id: int | None = Field(default=None, gt=0)
     is_archived: bool | None = None
 
     @field_validator("code", "name", "academic_term")
@@ -141,6 +144,55 @@ class StreamAssignmentResponse(BaseModel):
 class StreamAssignmentListResponse(BaseModel):
     """Response contract for GET /api/v1/streams/{stream_id}/assignments."""
 
+    assignments: list[StreamAssignmentResponse]
+
+
+class MoodleAssignmentSyncItem(BaseModel):
+    """Single Moodle assignment to link or create inside a stream."""
+
+    moodle_assignment_id: int = Field(gt=0)
+    title: str = Field(min_length=1, max_length=250)
+    work_type: str = Field(default="Assignment", min_length=1, max_length=50)
+    max_grade: float = Field(default=100.0, gt=0, le=9999.99)
+    target_assignment_id: UUID | None = None
+
+    @field_validator("title", "work_type")
+    @classmethod
+    def validate_required_text(cls, value: str, info: Any) -> str:
+        return _strip_required(value, str(info.field_name))
+
+
+class MoodleAssignmentSyncRequest(BaseModel):
+    """Request contract for POST /api/v1/streams/{stream_id}/assignments/sync-moodle."""
+
+    items: list[MoodleAssignmentSyncItem] = Field(min_length=1, max_length=100)
+
+    @field_validator("items")
+    @classmethod
+    def validate_unique_targets(
+        cls,
+        values: list[MoodleAssignmentSyncItem],
+    ) -> list[MoodleAssignmentSyncItem]:
+        seen_moodle: set[int] = set()
+        seen_targets: set[UUID] = set()
+        for item in values:
+            if item.moodle_assignment_id in seen_moodle:
+                raise ValueError(f"Duplicate moodle_assignment_id: {item.moodle_assignment_id}.")
+            seen_moodle.add(item.moodle_assignment_id)
+            if item.target_assignment_id is not None:
+                if item.target_assignment_id in seen_targets:
+                    raise ValueError(
+                        f"Duplicate target_assignment_id: {item.target_assignment_id}."
+                    )
+                seen_targets.add(item.target_assignment_id)
+        return values
+
+
+class MoodleAssignmentSyncResponse(BaseModel):
+    """Response contract for POST /api/v1/streams/{stream_id}/assignments/sync-moodle."""
+
+    created_count: int
+    updated_count: int
     assignments: list[StreamAssignmentResponse]
 
 

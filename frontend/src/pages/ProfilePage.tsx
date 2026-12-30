@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type AuthMe, LoginCard, type UserRole, useAuth } from '@/features/auth';
 import { StudentDefenseSummary } from '@/features/defenses';
+import { MoodleProfileCard } from '@/shared/moodle';
 import { Badge, Button, GlassPanel } from '@/shared/ui';
 
 const ROLE_LABELS: Record<UserRole, string> = {
@@ -181,12 +182,13 @@ export function ProfilePage() {
     .filter(Boolean);
 
   return (
-    <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(380px,460px)_minmax(0,1fr)]">
+    <div className="flex w-full flex-col gap-5">
+      <div className="grid w-full grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(380px,460px)_minmax(0,1fr)]">
       {/* Left column: Identity Passport Card */}
       <GlassPanel
         padding="none"
         radius="lg"
-        className="flex flex-col overflow-hidden rounded-[12px] border-border-glass"
+        className="flex min-w-0 flex-col overflow-hidden rounded-[12px] border-border-glass"
       >
         {/* Unique deterministic smooth mesh-gradient cover per user */}
         <div
@@ -454,6 +456,9 @@ export function ProfilePage() {
           )}
         </GlassPanel>
       </div>
+      </div>
+
+      {isStaff && <MoodleProfileCard />}
     </div>
   );
 }

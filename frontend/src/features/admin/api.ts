@@ -20,6 +20,8 @@ import type {
   GroupStudentListResponse,
   GroupStudentUpsertInput,
   GroupUpdateInput,
+  MoodleAssignmentSyncRequest,
+  MoodleAssignmentSyncResponse,
   Stream,
   StreamAssignment,
   StreamAssignmentCreateInput,
@@ -156,6 +158,19 @@ export function deleteStreamAssignment(assignmentId: string): Promise<void> {
   return apiFetch<void>(`/api/v1/streams/assignments/${assignmentId}`, {
     method: 'DELETE',
   });
+}
+
+export function syncStreamAssignmentsFromMoodle(
+  streamId: string,
+  body: MoodleAssignmentSyncRequest,
+): Promise<MoodleAssignmentSyncResponse> {
+  return apiFetch<MoodleAssignmentSyncResponse>(
+    `/api/v1/streams/${streamId}/assignments/sync-moodle`,
+    {
+      method: 'POST',
+      body: JSON.stringify(body),
+    },
+  );
 }
 
 /* Groups & Student Roster */

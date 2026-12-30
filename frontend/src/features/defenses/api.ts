@@ -1,4 +1,5 @@
-import { ApiError, apiFetch } from '@/shared/lib/api';
+import { API_BASE_URL, ApiError, apiFetch } from '@/shared/lib/api';
+import { supabase } from '@/shared/lib/supabase';
 import type {
   BookingReorderInput,
   BookingTransferInput,
@@ -17,6 +18,10 @@ import type {
   DefenseStudentListResponse,
   DefenseStudentOption,
   ManualBookingCreateInput,
+  MoodlePullRequest,
+  MoodlePullResponse,
+  MoodlePushRequest,
+  MoodlePushResponse,
   StudentBooking,
   StudentBookingCreateInput,
   StudentBookingCreateResponse,
@@ -65,6 +70,10 @@ export function formatDefenseError(err: unknown): string {
         return 'Твоя група не має доступу до цієї сесії захисту.';
       case 'FORBIDDEN_ROLE':
         return 'Недостатньо прав для цієї дії.';
+      case 'MOODLE_TOKEN_REQUIRED':
+        return 'Потрібен токен Moodle. Підключи його на сесію або збережи у профілі.';
+      case 'MOODLE_UPSTREAM_ERROR':
+        return err.message || 'Не вдалося звʼязатися з Moodle API.';
       case 'NOT_FOUND':
         return 'Сесію або запис не знайдено — можливо, їх уже видалили або перенесли.';
       case 'CONFLICT':
@@ -135,8 +144,82 @@ export function deleteDefenseSession(sessionId: string): Promise<void> {
   });
 }
 
-export function fetchDefenseSessionTable(sessionId: string): Promise<TeacherSessionTable> {
-  return apiFetch<TeacherSessionTable>(`/api/v1/defenses/sessions/${sessionId}/table`);
+export function fetchDefenseSessionTable(
+  sessionId: string,
+  moodleToken?: string | null,
+): Promise<TeacherSessionTable> {
+  return apiFetch<TeacherSessionTable>(`/api/v1/defenses/sessions/${sessionId}/table`, {
+    moodleToken,
+  });
+}
+
+export function pushSessionGradesToMoodle(
+  sessionId: string,
+  body: MoodlePushRequest,
+  moodleToken?: string | null,
+): Promise<MoodlePushResponse> {
+  return apiFetch<MoodlePushResponse>(`/api/v1/defenses/sessions/${sessionId}/moodle-push`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    moodleToken,
+  });
+}
+
+export function pullSessionGradesFromMoodle(
+  sessionId: string,
+  body: MoodlePullRequest,
+  moodleToken?: string | null,
+): Promise<MoodlePullResponse> {
+  return apiFetch<MoodlePullResponse>(`/api/v1/defenses/sessions/${sessionId}/moodle-pull`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    moodleToken,
+  });
+}
+
+export async function downloadMoodleSubmissionFile(
+  fileUrl: string,
+  filename: string,
+  moodleToken?: string | null,
+): Promise<void> {
+  const headers = new Headers();
+  if (supabase) {
+    const { data } = await supabase.auth.getSession();
+    const accessToken = data.session?.access_token;
+    if (accessToken) {
+      headers.set('Authorization', `Bearer ${accessToken}`);
+    }
+  }
+  if (moodleToken?.trim()) {
+    headers.set('X-Moodle-Token', moodleToken.trim());
+  }
+
+  const sp = new URLSearchParams({ url: fileUrl });
+  const response = await fetch(`${API_BASE_URL}/api/v1/defenses/moodle-file?${sp.toString()}`, {
+    headers,
+  });
+  if (!response.ok) {
+    let code = response.status === 424 ? 'MOODLE_TOKEN_REQUIRED' : 'MOODLE_UPSTREAM_ERROR';
+    let message = 'Не вдалося завантажити файл сабміту з Moodle.';
+    try {
+      const payload = (await response.json()) as { error?: { code?: string; message?: string } };
+      if (payload?.error?.code) code = payload.error.code;
+      if (payload?.error?.message) message = payload.error.message;
+    } catch {
+      // Keep fallback message for non-JSON error responses
+    }
+    throw new ApiError(response.status, code, message);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = filename || 'submission';
+  document.body.appendChild(link);
+  link.click();
+  document.body.removeChild(link);
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
 }
 
 export async function bookDefenseTickets(

@@ -71,7 +71,7 @@ async def list_sessions_for_student(
     where_sql = sql.SQL(" OR ").join(conditions)
     query = sql.SQL(
         "SELECT ds.id, ds.teacher_id, t.full_name AS teacher_name, "
-        "ds.stream_id, s.code AS stream_code, s.name AS stream_name, "
+        "ds.stream_id, s.code AS stream_code, s.name AS stream_name, s.moodle_course_id, "
         "ds.title, ds.description, ds.location_or_link, "
         "ds.starts_at, ds.ends_at, ds.avg_duration_min, "
         "ds.max_tickets, ds.max_tickets_per_student, ds.status, "
@@ -120,7 +120,7 @@ async def list_sessions_for_staff(
     )
     query = sql.SQL(
         "SELECT ds.id, ds.teacher_id, t.full_name AS teacher_name, "
-        "ds.stream_id, s.code AS stream_code, s.name AS stream_name, "
+        "ds.stream_id, s.code AS stream_code, s.name AS stream_name, s.moodle_course_id, "
         "ds.title, ds.description, ds.location_or_link, "
         "ds.starts_at, ds.ends_at, ds.avg_duration_min, "
         "ds.max_tickets, ds.max_tickets_per_student, ds.status, "
@@ -150,7 +150,7 @@ async def get_session_by_id(
     async with conn.cursor() as cur:
         await cur.execute(
             "SELECT ds.id, ds.teacher_id, t.full_name AS teacher_name, "
-            "ds.stream_id, s.code AS stream_code, s.name AS stream_name, "
+            "ds.stream_id, s.code AS stream_code, s.name AS stream_name, s.moodle_course_id, "
             "ds.title, ds.description, ds.location_or_link, "
             "ds.starts_at, ds.ends_at, ds.avg_duration_min, "
             "ds.max_tickets, ds.max_tickets_per_student, ds.status, "

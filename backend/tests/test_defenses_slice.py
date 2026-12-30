@@ -536,6 +536,96 @@ def test_patch_booking_grade_auto_completes_active_ticket() -> None:
     assert "graded_at" in update_queries[0]
 
 
+def test_clearing_grade_reverts_completed_booking_to_active() -> None:
+    """Clearing a previously set grade reverts completed -> active and clears graded_at."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    student_id = uuid4()
+    assignment_id = uuid4()
+    booking_id = uuid4()
+
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    # 1. Completed booking WITH grade=90 -> PATCH {grade: null} reverts to active & graded_at=None
+    before_graded = {
+        **_booking_detail_row(
+            booking_id=booking_id,
+            session_id=session_id,
+            teacher_id=teacher_id,
+            stream_id=stream_id,
+            student_id=student_id,
+            assignment_id=assignment_id,
+            status="completed",
+        ),
+        "grade": 90.0,
+        "graded_at": datetime.now(UTC),
+    }
+    after_cleared = {**before_graded, "status": "active", "grade": None, "graded_at": None}
+    conn_revert = _FakeAsyncConnection(
+        [
+            before_graded,
+            {"id": session_id, "teacher_id": teacher_id},
+            before_graded,
+            {"id": booking_id},
+            after_cleared,
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn_revert
+    with TestClient(app) as client:
+        res_revert = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"grade": None},
+        )
+    assert res_revert.status_code == 200
+    assert res_revert.json()["status"] == "active"
+    assert res_revert.json()["grade"] is None
+    update_sql, update_params = next(
+        (q, p) for q, p in conn_revert.executed if "UPDATE public.defense_bookings" in q
+    )
+    assert "status" in update_sql
+    assert "graded_at" in update_sql
+    assert "active" in update_params
+    assert None in update_params
+
+    # 2. Explicit {status: "completed", grade: null} preserves completed (no grade required)
+    before_active = _booking_detail_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        status="active",
+    )
+    after_completed_no_grade = {**before_active, "status": "completed", "grade": None}
+    conn_explicit = _FakeAsyncConnection(
+        [
+            before_active,
+            {"id": session_id, "teacher_id": teacher_id},
+            before_active,
+            {"id": booking_id},
+            after_completed_no_grade,
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn_explicit
+    with TestClient(app) as client:
+        res_explicit = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"status": "completed", "grade": None},
+        )
+    assert res_explicit.status_code == 200
+    assert res_explicit.json()["status"] == "completed"
+    exp_sql, exp_params = next(
+        (q, p) for q, p in conn_explicit.executed if "UPDATE public.defense_bookings" in q
+    )
+    assert "completed" in exp_params
+    assert "active" not in exp_params
+    assert "graded_at" in exp_sql
+
+
 def test_manual_transfer_and_reorder_swap() -> None:
     """Staff can manually add beyond per-student limit, transfer atomically, and swap slots."""
     app = create_app(settings=_make_settings())

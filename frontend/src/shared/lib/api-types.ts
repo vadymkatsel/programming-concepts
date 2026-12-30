@@ -185,9 +185,69 @@ export interface paths {
         };
         /**
          * Get Session Table
-         * @description Fetch the teacher defense queue table for a session.
+         * @description Fetch the teacher defense queue table (best-effort Moodle enrichment when linked).
          */
         get: operations["get_session_table_api_v1_defenses_sessions__session_id__table_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/moodle-push": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Push Session Grades To Moodle
+         * @description Batch-push selected completed grades to Moodle (`mod_assign_save_grades`).
+         */
+        post: operations["push_session_grades_to_moodle_api_v1_defenses_sessions__session_id__moodle_push_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/sessions/{session_id}/moodle-pull": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Pull Session Grades From Moodle
+         * @description Pull grades from Moodle into defense_bookings and record sync metadata.
+         */
+        post: operations["pull_session_grades_from_moodle_api_v1_defenses_sessions__session_id__moodle_pull_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/defenses/moodle-file": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download Moodle File
+         * @description SSRF-safe authenticated proxy for downloading Moodle submission files.
+         */
+        get: operations["download_moodle_file_api_v1_defenses_moodle_file_get"];
         put?: never;
         post?: never;
         delete?: never;
@@ -250,6 +310,110 @@ export interface paths {
          * @description Atomically move an active booking to a free slot or swap with another active booking.
          */
         post: operations["reorder_booking_api_v1_defenses_sessions__session_id__bookings_reorder_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grading/token/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Get Token Status
+         * @description Return metadata for the current user's optional encrypted Moodle token.
+         */
+        get: operations["get_token_status_api_v1_grading_token_status_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grading/token/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Verify Token
+         * @description Verify the X-Moodle-Token header or saved token against Moodle site info.
+         */
+        post: operations["verify_token_api_v1_grading_token_verify_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grading/token": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Save Token
+         * @description Verify, encrypt (Fernet), and store a teacher's Moodle token after opt-in consent.
+         */
+        post: operations["save_token_api_v1_grading_token_post"];
+        /**
+         * Delete Token
+         * @description Remove the current user's stored encrypted Moodle token.
+         */
+        delete: operations["delete_token_api_v1_grading_token_delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grading/moodle/courses": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Moodle Courses
+         * @description List Moodle courses accessible to the resolved Moodle token.
+         */
+        get: operations["list_moodle_courses_api_v1_grading_moodle_courses_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/grading/moodle/courses/{course_id}/assignments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List Moodle Course Assignments
+         * @description List Moodle `mod_assign` activities for the specified course ID.
+         */
+        get: operations["list_moodle_course_assignments_api_v1_grading_moodle_courses__course_id__assignments_get"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -342,6 +506,26 @@ export interface paths {
          * @description Create a new assignment within a stream.
          */
         post: operations["create_stream_assignment_api_v1_streams__stream_id__assignments_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/streams/{stream_id}/assignments/sync-moodle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Sync Stream Assignments From Moodle
+         * @description Batch-create or map selected Moodle assignments inside a stream.
+         */
+        post: operations["sync_stream_assignments_from_moodle_api_v1_streams__stream_id__assignments_sync_moodle_post"];
         delete?: never;
         options?: never;
         head?: never;
@@ -878,6 +1062,8 @@ export interface components {
             title: string;
             /** Max Grade */
             max_grade: number;
+            /** Moodle Assignment Id */
+            moodle_assignment_id?: number | null;
         };
         /**
          * DefenseGroupRef
@@ -973,6 +1159,8 @@ export interface components {
             stream_code: string;
             /** Stream Name */
             stream_name: string;
+            /** Moodle Course Id */
+            moodle_course_id?: number | null;
             /** Title */
             title: string;
             /** Description */
@@ -1249,6 +1437,274 @@ export interface components {
             teacher_note?: string;
         };
         /**
+         * MoodleAssignmentItem
+         * @description Minimal Moodle assignment metadata (`mod_assign`).
+         */
+        MoodleAssignmentItem: {
+            /** Id */
+            id: number;
+            /** Cmid */
+            cmid: number;
+            /** Name */
+            name: string;
+            /** Max Grade */
+            max_grade: number;
+            /** Duedate */
+            duedate?: string | null;
+        };
+        /**
+         * MoodleAssignmentListResponse
+         * @description Response contract for GET /api/v1/grading/moodle/courses/{course_id}/assignments.
+         */
+        MoodleAssignmentListResponse: {
+            /** Course Id */
+            course_id: number;
+            /** Assignments */
+            assignments: components["schemas"]["MoodleAssignmentItem"][];
+        };
+        /**
+         * MoodleAssignmentSyncItem
+         * @description Single Moodle assignment to link or create inside a stream.
+         */
+        MoodleAssignmentSyncItem: {
+            /** Moodle Assignment Id */
+            moodle_assignment_id: number;
+            /** Title */
+            title: string;
+            /**
+             * Work Type
+             * @default Assignment
+             */
+            work_type?: string;
+            /**
+             * Max Grade
+             * @default 100
+             */
+            max_grade?: number;
+            /** Target Assignment Id */
+            target_assignment_id?: string | null;
+        };
+        /**
+         * MoodleAssignmentSyncRequest
+         * @description Request contract for POST /api/v1/streams/{stream_id}/assignments/sync-moodle.
+         */
+        MoodleAssignmentSyncRequest: {
+            /** Items */
+            items: components["schemas"]["MoodleAssignmentSyncItem"][];
+        };
+        /**
+         * MoodleAssignmentSyncResponse
+         * @description Response contract for POST /api/v1/streams/{stream_id}/assignments/sync-moodle.
+         */
+        MoodleAssignmentSyncResponse: {
+            /** Created Count */
+            created_count: number;
+            /** Updated Count */
+            updated_count: number;
+            /** Assignments */
+            assignments: components["schemas"]["StreamAssignmentResponse"][];
+        };
+        /**
+         * MoodleCourseItem
+         * @description Minimal Moodle course metadata returned for stream linking.
+         */
+        MoodleCourseItem: {
+            /** Id */
+            id: number;
+            /** Shortname */
+            shortname: string;
+            /** Fullname */
+            fullname: string;
+            /** Visible */
+            visible: boolean;
+        };
+        /**
+         * MoodleCourseListResponse
+         * @description Response contract for GET /api/v1/grading/moodle/courses.
+         */
+        MoodleCourseListResponse: {
+            /** Courses */
+            courses: components["schemas"]["MoodleCourseItem"][];
+        };
+        /**
+         * MoodlePullRequest
+         * @description Request contract for POST /api/v1/defenses/sessions/{session_id}/moodle-pull.
+         */
+        MoodlePullRequest: {
+            /** Booking Ids */
+            booking_ids: string[];
+        };
+        /**
+         * MoodlePullResponse
+         * @description Response contract for POST /api/v1/defenses/sessions/{session_id}/moodle-pull.
+         */
+        MoodlePullResponse: {
+            /** Pulled Count */
+            pulled_count: number;
+            /** Pulled Booking Ids */
+            pulled_booking_ids: string[];
+            /** Skipped */
+            skipped: components["schemas"]["MoodleSyncSkippedItem"][];
+        };
+        /**
+         * MoodlePushRequest
+         * @description Request contract for POST /api/v1/defenses/sessions/{session_id}/moodle-push.
+         */
+        MoodlePushRequest: {
+            /** Booking Ids */
+            booking_ids: string[];
+            /**
+             * Include Comments
+             * @default false
+             */
+            include_comments?: boolean;
+            /**
+             * Overwrite Conflicts
+             * @default false
+             */
+            overwrite_conflicts?: boolean;
+        };
+        /**
+         * MoodlePushResponse
+         * @description Response contract for POST /api/v1/defenses/sessions/{session_id}/moodle-push.
+         */
+        MoodlePushResponse: {
+            /** Pushed Count */
+            pushed_count: number;
+            /** Pushed Booking Ids */
+            pushed_booking_ids: string[];
+            /** Skipped */
+            skipped: components["schemas"]["MoodleSyncSkippedItem"][];
+        };
+        /**
+         * MoodleSubmissionFile
+         * @description Attached file metadata from a Moodle submission (no token embedded).
+         */
+        MoodleSubmissionFile: {
+            /** Filename */
+            filename: string;
+            /** Mimetype */
+            mimetype: string;
+            /** Filesize */
+            filesize: number;
+            /** File Url */
+            file_url: string;
+        };
+        /**
+         * MoodleSubmissionLink
+         * @description Parsed external link extracted from a Moodle online text submission.
+         */
+        MoodleSubmissionLink: {
+            /**
+             * Kind
+             * @enum {string}
+             */
+            kind: "gdoc" | "colab" | "github" | "eolymp" | "link";
+            /** Label */
+            label: string;
+            /** Url */
+            url: string;
+        };
+        /**
+         * MoodleSyncSkippedItem
+         * @description Row skipped during Moodle push or pull with a human-readable reason.
+         */
+        MoodleSyncSkippedItem: {
+            /**
+             * Booking Id
+             * Format: uuid
+             */
+            booking_id: string;
+            /** Student Name */
+            student_name: string;
+            /** Reason */
+            reason: string;
+        };
+        /**
+         * MoodleTokenSaveRequest
+         * @description Request contract for POST /api/v1/grading/token (requires explicit opt-in consent).
+         */
+        MoodleTokenSaveRequest: {
+            /** Token */
+            token: string;
+            /**
+             * Consent Accepted
+             * @constant
+             */
+            consent_accepted: true;
+            /**
+             * Consent Version
+             * @default v1
+             */
+            consent_version?: string;
+        };
+        /**
+         * MoodleTokenSaveResponse
+         * @description Response contract for POST /api/v1/grading/token (never echoes raw token).
+         */
+        MoodleTokenSaveResponse: {
+            /**
+             * Configured
+             * @default true
+             * @constant
+             */
+            configured?: true;
+            /** Consent Version */
+            consent_version: string;
+            /**
+             * Updated At
+             * Format: date-time
+             */
+            updated_at: string;
+            /** Moodle User Id */
+            moodle_user_id: number;
+            /** Fullname */
+            fullname: string;
+            /** Username */
+            username: string;
+            /** Sitename */
+            sitename: string;
+        };
+        /**
+         * MoodleTokenStatusResponse
+         * @description Metadata-only status for a teacher's optional encrypted Moodle token.
+         */
+        MoodleTokenStatusResponse: {
+            /** Configured */
+            configured: boolean;
+            /** Encryption Available */
+            encryption_available: boolean;
+            /** Consent Version */
+            consent_version?: string | null;
+            /** Updated At */
+            updated_at?: string | null;
+        };
+        /**
+         * MoodleTokenVerifyResponse
+         * @description Response contract for POST /api/v1/grading/token/verify.
+         */
+        MoodleTokenVerifyResponse: {
+            /**
+             * Ok
+             * @default true
+             * @constant
+             */
+            ok?: true;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "header" | "saved";
+            /** Moodle User Id */
+            moodle_user_id: number;
+            /** Fullname */
+            fullname: string;
+            /** Username */
+            username: string;
+            /** Sitename */
+            sitename: string;
+        };
+        /**
          * StreamAssignmentCreateRequest
          * @description Request contract for POST /api/v1/streams/{stream_id}/assignments.
          */
@@ -1354,6 +1810,8 @@ export interface components {
             academic_term: string;
             /** Content Slug */
             content_slug?: string | null;
+            /** Moodle Course Id */
+            moodle_course_id?: number | null;
         };
         /**
          * StreamListResponse
@@ -1381,6 +1839,8 @@ export interface components {
             academic_term: string;
             /** Content Slug */
             content_slug: string | null;
+            /** Moodle Course Id */
+            moodle_course_id?: number | null;
             /** Is Archived */
             is_archived: boolean;
             /**
@@ -1406,6 +1866,8 @@ export interface components {
             academic_term?: string | null;
             /** Content Slug */
             content_slug?: string | null;
+            /** Moodle Course Id */
+            moodle_course_id?: number | null;
             /** Is Archived */
             is_archived?: boolean | null;
         };
@@ -1472,6 +1934,43 @@ export interface components {
             email: string;
         };
         /**
+         * TeacherRowMoodleInfo
+         * @description Ephemeral Moodle submission & grade sync state for one queue row.
+         */
+        TeacherRowMoodleInfo: {
+            /** Mapped */
+            mapped: boolean;
+            /** Moodle User Id */
+            moodle_user_id?: number | null;
+            /**
+             * Submission Status
+             * @default new
+             * @enum {string}
+             */
+            submission_status?: "submitted" | "draft" | "new";
+            /** Submitted At */
+            submitted_at?: string | null;
+            /** Links */
+            links?: components["schemas"]["MoodleSubmissionLink"][];
+            /** Files */
+            files?: components["schemas"]["MoodleSubmissionFile"][];
+            /**
+             * Text Preview
+             * @default
+             */
+            text_preview?: string;
+            /** Moodle Grade */
+            moodle_grade?: number | null;
+            /** Grader Url */
+            grader_url?: string | null;
+            /**
+             * Sync Status
+             * @default not_linked
+             * @enum {string}
+             */
+            sync_status?: "not_linked" | "ungraded" | "pending" | "outdated" | "synced" | "conflict";
+        };
+        /**
          * TeacherSessionTableResponse
          * @description Response contract for GET /api/v1/defenses/sessions/{session_id}/table.
          */
@@ -1479,6 +1978,8 @@ export interface components {
             session: components["schemas"]["DefenseSessionResponse"];
             /** Moodle Enriched */
             moodle_enriched: boolean;
+            /** Moodle Error */
+            moodle_error?: string | null;
             /** Rows */
             rows: components["schemas"]["TeacherTableRowResponse"][];
         };
@@ -1542,6 +2043,11 @@ export interface components {
             graded_at: string | null;
             /** Teacher Note */
             teacher_note: string;
+            /** Moodle Synced Grade */
+            moodle_synced_grade?: number | null;
+            /** Moodle Synced At */
+            moodle_synced_at?: string | null;
+            moodle?: components["schemas"]["TeacherRowMoodleInfo"] | null;
             /**
              * Created At
              * Format: date-time
@@ -1982,7 +2488,9 @@ export interface operations {
     get_session_table_api_v1_defenses_sessions__session_id__table_get: {
         parameters: {
             query?: never;
-            header?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
             path: {
                 session_id: string;
             };
@@ -1997,6 +2505,113 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeacherSessionTableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    push_session_grades_to_moodle_api_v1_defenses_sessions__session_id__moodle_push_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodlePushRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodlePushResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    pull_session_grades_from_moodle_api_v1_defenses_sessions__session_id__moodle_pull_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path: {
+                session_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodlePullRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodlePullResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    download_moodle_file_api_v1_defenses_moodle_file_get: {
+        parameters: {
+            query: {
+                url: string;
+            };
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": unknown;
                 };
             };
             /** @description Validation Error */
@@ -2102,6 +2717,172 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["TeacherSessionTableResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    get_token_status_api_v1_grading_token_status_get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleTokenStatusResponse"];
+                };
+            };
+        };
+    };
+    verify_token_api_v1_grading_token_verify_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleTokenVerifyResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    save_token_api_v1_grading_token_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodleTokenSaveRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleTokenSaveResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    delete_token_api_v1_grading_token_delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    list_moodle_courses_api_v1_grading_moodle_courses_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleCourseListResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    list_moodle_course_assignments_api_v1_grading_moodle_courses__course_id__assignments_get: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path: {
+                course_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleAssignmentListResponse"];
                 };
             };
             /** @description Validation Error */
@@ -2333,6 +3114,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["StreamAssignmentResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    sync_stream_assignments_from_moodle_api_v1_streams__stream_id__assignments_sync_moodle_post: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodleAssignmentSyncRequest"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["MoodleAssignmentSyncResponse"];
                 };
             };
             /** @description Validation Error */

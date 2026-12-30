@@ -7,6 +7,7 @@ from uuid import UUID
 from psycopg.errors import UniqueViolation
 
 from app.infra.auth import CurrentUser
+from app.infra.config import Settings
 from app.infra.db import DbConn
 from app.infra.errors import ErrorCode, bad_request, conflict, forbidden, not_found
 from app.modules.defenses.repositories import bookings as bookings_repo
@@ -22,6 +23,7 @@ from app.modules.defenses.schemas import (
     TeacherSessionTableResponse,
     TeacherTableRowResponse,
 )
+from app.modules.defenses.services import moodle_sync
 from app.modules.defenses.services.sessions import (
     ensure_session_owner,
     estimated_start,
@@ -57,10 +59,17 @@ def _to_table_row(
             work_type=str(row["work_type"]),
             title=str(row["assignment_title"]),
             max_grade=float(row["max_grade"]),
+            moodle_assignment_id=row.get("moodle_assignment_id"),
         ),
         grade=float(row["grade"]) if row["grade"] is not None else None,
         graded_at=row["graded_at"],
         teacher_note=str(row["teacher_note"]),
+        moodle_synced_grade=(
+            float(row["moodle_synced_grade"])
+            if row.get("moodle_synced_grade") is not None
+            else None
+        ),
+        moodle_synced_at=row.get("moodle_synced_at"),
         created_at=row["created_at"],
         updated_at=row["updated_at"],
     )
@@ -317,6 +326,9 @@ async def get_session_table(
     conn: DbConn,
     user: CurrentUser,
     session_id: UUID,
+    *,
+    settings: Settings | None = None,
+    x_moodle_token: str | None = None,
 ) -> TeacherSessionTableResponse:
     session = await sessions_repo.get_session_by_id(conn, session_id)
     if session is None:
@@ -326,13 +338,26 @@ async def get_session_table(
     rows = await bookings_repo.list_session_table_rows(conn, session_id)
     starts_at = session["starts_at"]
     avg_duration_min = int(session["avg_duration_min"])
+    table_rows = [
+        _to_table_row(row, starts_at=starts_at, avg_duration_min=avg_duration_min)
+        for row in rows
+    ]
+    moodle_enriched = False
+    moodle_error: str | None = None
+    if settings is not None:
+        moodle_enriched, moodle_error, table_rows = await moodle_sync.enrich_session_table(
+            conn,
+            settings,
+            user,
+            session,
+            table_rows,
+            x_moodle_token,
+        )
     return TeacherSessionTableResponse(
         session=to_session_response(session),
-        moodle_enriched=False,
-        rows=[
-            _to_table_row(row, starts_at=starts_at, avg_duration_min=avg_duration_min)
-            for row in rows
-        ],
+        moodle_enriched=moodle_enriched,
+        moodle_error=moodle_error,
+        rows=table_rows,
     )
 
 
@@ -367,6 +392,14 @@ async def update_booking(
                 # Grading an active ticket automatically completes it (P1 Moodle-ready behavior)
                 if "status" not in updates and locked_booking["status"] == "active":
                     updates["status"] = "completed"
+            elif "grade" in updates and body.grade is None:
+                updates["graded_at"] = None
+                if (
+                    "status" not in updates
+                    and locked_booking["status"] == "completed"
+                    and locked_booking["grade"] is not None
+                ):
+                    updates["status"] = "active"
 
             if updates.get("status") == "cancelled":
                 updates["cancelled_at"] = _utcnow()

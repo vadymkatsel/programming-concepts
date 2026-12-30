@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
 import { AuthProvider } from '@/features/auth';
+import { MoodleTokenProvider } from '@/shared/moodle';
 import { AboutPage } from '@/pages/AboutPage';
 import { AdminPage } from '@/pages/AdminPage';
 import { CoursePage } from '@/pages/CoursePage';
@@ -25,22 +26,24 @@ export function App() {
     <QueryClientProvider client={queryClient}>
       <ThemeProvider>
         <AuthProvider>
-          <BrowserRouter basename={import.meta.env.BASE_URL}>
-            <Routes>
-              <Route element={<AppShell />}>
-                <Route path="/" element={<HomePage />} />
-                <Route path="/courses/:slug" element={<CoursePage />} />
-                <Route path="/courses/:slug/*" element={<CoursePage />} />
-                <Route path="/defenses" element={<DefensesPage />} />
-                <Route path="/profile" element={<ProfilePage />} />
-                <Route path="/admin" element={<AdminPage />} />
-                <Route path="/admin/*" element={<AdminPage />} />
-                <Route path="/about" element={<AboutPage />} />
-                <Route path="/authors" element={<Navigate to="/about" replace />} />
-                <Route path="*" element={<Navigate to="/" replace />} />
-              </Route>
-            </Routes>
-          </BrowserRouter>
+          <MoodleTokenProvider>
+            <BrowserRouter basename={import.meta.env.BASE_URL}>
+              <Routes>
+                <Route element={<AppShell />}>
+                  <Route path="/" element={<HomePage />} />
+                  <Route path="/courses/:slug" element={<CoursePage />} />
+                  <Route path="/courses/:slug/*" element={<CoursePage />} />
+                  <Route path="/defenses" element={<DefensesPage />} />
+                  <Route path="/profile" element={<ProfilePage />} />
+                  <Route path="/admin" element={<AdminPage />} />
+                  <Route path="/admin/*" element={<AdminPage />} />
+                  <Route path="/about" element={<AboutPage />} />
+                  <Route path="/authors" element={<Navigate to="/about" replace />} />
+                  <Route path="*" element={<Navigate to="/" replace />} />
+                </Route>
+              </Routes>
+            </BrowserRouter>
+          </MoodleTokenProvider>
         </AuthProvider>
       </ThemeProvider>
     </QueryClientProvider>

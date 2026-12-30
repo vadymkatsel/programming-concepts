@@ -197,7 +197,7 @@ export function TeacherDefensesWorkspace() {
       )}
 
       {/* Responsive Master-Detail Body */}
-      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-[332px_minmax(0,1fr)]">
+      <div className="grid min-h-0 min-w-0 flex-1 grid-cols-1 lg:grid-cols-[264px_minmax(0,1fr)] xl:grid-cols-[276px_minmax(0,1fr)]">
         {/* Left / Top Sessions Sidebar */}
         <aside className="flex min-w-0 flex-col border-b border-border-glass bg-bg-surface/40 lg:border-r lg:border-b-0">
           {/* Filter Bar */}
@@ -512,7 +512,7 @@ export function TeacherDefensesWorkspace() {
         </aside>
 
         {/* Right / Main Queue Area */}
-        <main className="flex min-w-0 flex-col p-4 sm:p-5">
+        <main className="flex min-w-0 flex-col p-3.5 sm:p-4">
           {activeSession ? (
             <TeacherQueueTable
               session={activeSession}
