@@ -6,13 +6,18 @@ from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
+import pytest
 from fastapi.testclient import TestClient
 
 from app.infra.auth import CurrentUser, get_current_user
 from app.infra.config import Settings
 from app.infra.db import get_db_conn
-from app.infra.errors import ErrorCode
+from app.infra.errors import AppError, ErrorCode
+from app.infra.moodle import MoodleClient
+from app.infra.permissions import ROLE_PERMISSIONS, Permission
 from app.main import create_app
+from app.modules.groups.roster_import.moodle_parser import parse_moodle_enrolled_users
+from app.modules.groups.roster_import.types import MAX_CSV_ROWS
 
 
 class _FakeCursor:
@@ -390,3 +395,300 @@ def test_sync_moodle_assignments_rejects_overlapping_target_and_moodle_id_collis
         )
     assert res_collide.status_code == 409
     assert res_collide.json()["error"]["code"] == ErrorCode.CONFLICT
+
+
+def test_parse_moodle_enrolled_users_filters_staff_and_suspended() -> None:
+    """Adapter keeps active students only, deduplicates groups, and rejects empty/staff-only."""
+    raw_users = [
+        {
+            "email": "teacher@kse.org.ua",
+            "firstname": "Vadym",
+            "lastname": "Katsel",
+            "roles": [{"shortname": "editingteacher"}, {"shortname": "student"}],
+            "groups": [{"name": "G1"}],
+        },
+        {
+            "email": "assistant@kse.org.ua",
+            "firstname": "TA",
+            "lastname": "One",
+            "roles": [{"shortname": "teacher"}],
+            "groups": [],
+        },
+        {
+            "email": "mgr@kse.org.ua",
+            "fullname": "Course Manager",
+            "roles": [{"shortname": "manager"}],
+            "groups": [],
+        },
+        {
+            "email": "creator@kse.org.ua",
+            "fullname": "Course Creator",
+            "roles": [{"shortname": "coursecreator"}],
+            "groups": [],
+        },
+        {
+            "email": "observer@kse.org.ua",
+            "fullname": "Guest Observer",
+            "roles": [{"shortname": "observer"}],
+            "groups": [],
+        },
+        {
+            "email": "suspended@kse.org.ua",
+            "firstname": "Old",
+            "lastname": "Student",
+            "suspended": True,
+            "roles": [{"shortname": "student"}],
+            "groups": [{"name": "G1"}],
+        },
+        {
+            "email": "  Alice@KSE.org.ua ",
+            "firstname": "Alice",
+            "lastname": "Smith",
+            "roles": [{"shortname": "student"}],
+            "groups": [{"name": "G1"}, {"name": "g1"}, {"name": "G2"}],
+        },
+        {
+            "email": "bob@kse.org.ua",
+            "fullname": "Bob Jones",
+            "roles": [{"shortname": "student"}],
+            "groups": [],
+        },
+    ]
+
+    parsed = parse_moodle_enrolled_users(raw_users)
+    assert len(parsed) == 2
+    assert parsed[0].email == "alice@kse.org.ua"
+    assert parsed[0].full_name == "Alice Smith"
+    assert parsed[0].group_names == ("G1", "G2")
+    assert parsed[0].raw_group == "G1, G2"
+    assert parsed[1].email == "bob@kse.org.ua"
+    assert parsed[1].full_name == "Bob Jones"
+    assert parsed[1].group_names == ()
+
+    with pytest.raises(AppError) as exc_empty:
+        parse_moodle_enrolled_users([raw_users[0], raw_users[5]])
+    assert exc_empty.value.status_code == 400
+
+    # suspended="0" is active; malformed non-list roles/groups do not crash
+    edge_users = [
+        {
+            "email": "edge@kse.org.ua",
+            "firstname": "Edge",
+            "lastname": "User",
+            "suspended": "0",
+            "roles": "invalid-not-a-list",
+            "groups": {"unexpected": "dict"},
+        }
+    ]
+    edge_parsed = parse_moodle_enrolled_users(edge_users)
+    assert len(edge_parsed) == 1
+    assert edge_parsed[0].email == "edge@kse.org.ua"
+    assert edge_parsed[0].group_names == ()
+
+    # > MAX_CSV_ROWS raises 400
+    too_many = [
+        {
+            "email": f"s{i}@kse.org.ua",
+            "firstname": "S",
+            "lastname": str(i),
+            "roles": [{"shortname": "student"}],
+            "groups": [{"name": "G1"}],
+        }
+        for i in range(MAX_CSV_ROWS + 1)
+    ]
+    with pytest.raises(AppError) as exc_many:
+        parse_moodle_enrolled_users(too_many)
+    assert exc_many.value.status_code == 400
+
+
+def test_import_stream_moodle_rbac_and_dry_run_and_commit(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """POST /streams/{id}/import-moodle enforces RBAC, filters staff, previews and commits."""
+    app = create_app(settings=_make_settings())
+    stream_id = uuid4()
+    other_stream_id = uuid4()
+    g1_id = uuid4()
+    new_group_id = uuid4()
+
+    # 1. Student -> 403
+    app.dependency_overrides[get_current_user] = lambda: _make_user("student")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                f"/api/v1/streams/{stream_id}/import-moodle",
+                json={"dry_run": True},
+            ).status_code
+            == 403
+        )
+
+    # 2. Teacher on foreign stream -> 403
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [[{"stream_id": other_stream_id}]]
+    )
+    with TestClient(app) as client:
+        assert (
+            client.post(
+                f"/api/v1/streams/{stream_id}/import-moodle",
+                json={"dry_run": True},
+            ).status_code
+            == 403
+        )
+
+    # 3. Unlinked stream (moodle_course_id is None) -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            [{"stream_id": stream_id}],
+            {"id": stream_id, "moodle_course_id": None},
+        ]
+    )
+    with TestClient(app) as client:
+        res_unlinked = client.post(
+            f"/api/v1/streams/{stream_id}/import-moodle",
+            json={"dry_run": True},
+        )
+    assert res_unlinked.status_code == 400
+
+    # Mock Moodle enrolled users
+    enrolled = [
+        {
+            "email": "teacher@kse.org.ua",
+            "firstname": "T",
+            "lastname": "One",
+            "roles": [{"shortname": "editingteacher"}],
+            "groups": [{"name": "G1"}],
+        },
+        {
+            "email": "s1@kse.org.ua",
+            "firstname": "Ivan",
+            "lastname": "One",
+            "roles": [{"shortname": "student"}],
+            "groups": [{"name": "G-New"}],
+        },
+        {
+            "email": "s2@kse.org.ua",
+            "firstname": "Olena",
+            "lastname": "Two",
+            "roles": [{"shortname": "student"}],
+            "groups": [],
+        },
+        {
+            "email": "s3@kse.org.ua",
+            "firstname": "Petro",
+            "lastname": "Three",
+            "roles": [{"shortname": "student"}],
+            "groups": [{"name": "G1"}, {"name": "G-New"}],
+        },
+    ]
+
+    async def _fake_enrolled(
+        self: MoodleClient, token: str, course_id: int
+    ) -> list[dict[str, Any]]:
+        assert course_id == 4338
+        return enrolled
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_enrolled)
+
+    # 4. dry_run=True -> detects G-New, reports MISSING_GROUP and MULTIPLE_GROUPS, no-store header
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            [{"stream_id": stream_id}],  # ensure_stream_access
+            {"id": stream_id, "moodle_course_id": 4338},  # get_stream_moodle_link
+            [{"id": g1_id, "name": "G1", "is_active": True}],  # list_stream_groups_minimal
+            [{"stream_id": stream_id}],  # get_teacher_stream_ids (students_manage)
+            [{"id": g1_id}],  # accessible groups in stream
+            [],  # get_profiles_by_emails
+            [],  # get_preassigned_by_emails
+        ]
+    )
+    with TestClient(app) as client:
+        res_dry = client.post(
+            f"/api/v1/streams/{stream_id}/import-moodle",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"dry_run": True},
+        )
+    assert res_dry.status_code == 200
+    assert res_dry.headers["cache-control"] == "private, no-store"
+    p_dry = res_dry.json()
+    assert p_dry["total_rows"] == 3
+    assert p_dry["valid_rows"] == 1
+    assert p_dry["created_count"] == 1
+    assert [(dg["csv_name"], dg["action"]) for dg in p_dry["detected_groups"]] == [
+        ("G-New", "create")
+    ]
+    assert {i["code"] for i in p_dry["issues"]} == {
+        "MISSING_GROUP",
+        "MULTIPLE_GROUPS",
+    }
+
+    # 5. dry_run=False with empty group_mapping -> auto-creates G-New and bulk-upserts s1
+    conn_commit = _FakeAsyncConnection(
+        [
+            [{"stream_id": stream_id}],  # ensure_stream_access
+            {"id": stream_id, "moodle_course_id": 4338},  # get_stream_moodle_link
+            [{"id": g1_id, "name": "G1", "is_active": True}],  # list_stream_groups_minimal
+            [{"stream_id": stream_id}],  # get_teacher_stream_ids (students_manage)
+            [{"id": g1_id}],  # accessible groups in stream
+            [],  # get_profiles_by_emails
+            [],  # get_preassigned_by_emails
+            None,  # create_group_if_missing SELECT existing -> absent
+            {"id": new_group_id},  # create_group_if_missing INSERT groups
+            None,  # create_group_if_missing INSERT teacher_groups
+            None,  # bulk_upsert_preassigned_students
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn_commit
+    with TestClient(app) as client:
+        res_commit = client.post(
+            f"/api/v1/streams/{stream_id}/import-moodle",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"dry_run": False},
+        )
+    assert res_commit.status_code == 200
+    p_commit = res_commit.json()
+    assert p_commit["created_groups"] == ["G-New"]
+    assert p_commit["created_count"] == 1
+    assert p_commit["skipped_count"] == 2
+    assert any("INSERT INTO public.preassigned_students" in q for q, _ in conn_commit.executed)
+
+    # 6. Missing Moodle token (no header, no saved credential) -> 424 MOODLE_TOKEN_REQUIRED
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            [{"stream_id": stream_id}],  # ensure_stream_access
+            {"id": stream_id, "moodle_course_id": 4338},  # get_stream_moodle_link
+            None,  # resolve_moodle_token SELECT -> none
+        ]
+    )
+    with TestClient(app) as client:
+        res_notok = client.post(
+            f"/api/v1/streams/{stream_id}/import-moodle",
+            json={"dry_run": True},
+        )
+    assert res_notok.status_code == 424
+    assert res_notok.json()["error"]["code"] == ErrorCode.MOODLE_TOKEN_REQUIRED
+
+    # 7. Teacher without CSV_CREATE_GROUPS attempting __create__ -> 403
+    monkeypatch.setitem(
+        ROLE_PERMISSIONS,
+        "teacher",
+        ROLE_PERMISSIONS["teacher"] - {Permission.CSV_CREATE_GROUPS},
+    )
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            [{"stream_id": stream_id}],  # ensure_stream_access
+            {"id": stream_id, "moodle_course_id": 4338},  # get_stream_moodle_link
+            [{"id": g1_id, "name": "G1", "is_active": True}],  # list_stream_groups_minimal
+            [{"stream_id": stream_id}],  # get_teacher_stream_ids
+            [{"id": g1_id}],  # accessible groups
+        ]
+    )
+    with TestClient(app) as client:
+        res_nocreate = client.post(
+            f"/api/v1/streams/{stream_id}/import-moodle",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"dry_run": True, "group_mapping": {"G-New": "__create__"}},
+        )
+    assert res_nocreate.status_code == 403
+    assert res_nocreate.json()["error"]["code"] == ErrorCode.FORBIDDEN_ROLE

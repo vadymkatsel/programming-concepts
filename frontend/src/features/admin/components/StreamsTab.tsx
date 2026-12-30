@@ -18,7 +18,6 @@ import { cn } from '@/shared/lib/cn';
 import {
   fetchMoodleCourses,
   formatMoodleError,
-  MoodleConnectionControl,
   type MoodleCourseItem,
   useMoodleToken,
 } from '@/shared/moodle';
@@ -426,10 +425,13 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
             </label>
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            <MoodleConnectionControl />
             <span
               className="inline-flex"
-              title={!activeStream ? 'Оберіть потік для імпорту CSV' : undefined}
+              title={
+                activeStream
+                  ? `Імпорт груп і студентів у потік ${activeStream.code}`
+                  : 'Оберіть потік для імпорту студентів'
+              }
             >
               <Button
                 variant="secondary"
@@ -438,7 +440,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                 onClick={() => setCsvModalOpen(true)}
               >
                 <Upload size={13} strokeWidth={1.75} />
-                <span>Імпорт CSV</span>
+                <span>Імпорт студентів</span>
               </Button>
             </span>
             {isSuperadmin && (
@@ -557,7 +559,11 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                               variant="ghost"
                               size="icon"
                               className="h-7 w-7"
-                              title={s.is_archived ? 'Відновити з архіву' : 'Архівувати потік'}
+                              title={
+                                s.is_archived
+                                  ? 'Відновити потік з архіву'
+                                  : 'Архівувати потік (закриття семестру — переводить групи у режим читання зі збереженням оцінок)'
+                              }
                               aria-label={s.is_archived ? 'Відновити з архіву' : 'Архівувати потік'}
                               onClick={() => void handleToggleArchive(s)}
                             >
@@ -730,7 +736,11 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
                             variant="ghost"
                             size="icon"
                             className="h-7 w-7"
-                            title={a.is_active ? 'Приховати роботу' : 'Показати роботу'}
+                            title={
+                              a.is_active
+                                ? 'Приховати роботу (новий запис закриється, виставлені оцінки збережуться)'
+                                : 'Показати роботу для запису на захисти'
+                            }
                             aria-label={a.is_active ? 'Приховати роботу' : 'Показати роботу'}
                             disabled={updateAssignmentMut.isPending}
                             onClick={() => void handleToggleAssignmentActive(a)}
@@ -1002,7 +1012,7 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         title={confirmTarget?.kind === 'stream' ? 'Видалити потік?' : 'Видалити роботу?'}
         description={
           confirmTarget?.kind === 'stream'
-            ? `Потік «${confirmTarget.item.code}» буде видалено назавжди. Це можливо лише якщо в ньому немає груп або сесій захисту.`
+            ? `Потік «${confirmTarget.item.code}» буде видалено назавжди (можливо лише без груп і сесій захисту). Для закриття завершеного семестру використовуйте «Архівувати потік».`
             : confirmTarget
               ? `Роботу «${confirmTarget.item.title}» буде видалено. Якщо на неї вже є захисти — замість видалення її можна приховати.`
               : ''
@@ -1070,12 +1080,19 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
         </div>
       </Modal>
 
-      {/* Stream CSV Import Modal */}
+      {/* Unified Stream Roster Import Modal (Moodle API | CSV) */}
       <CsvImportModal
         open={csvModalOpen}
         onOpenChange={setCsvModalOpen}
         target={
-          activeStream ? { kind: 'stream', id: activeStream.id, label: activeStream.code } : null
+          activeStream
+            ? {
+                kind: 'stream',
+                id: activeStream.id,
+                label: activeStream.code,
+                moodleCourseId: activeStream.moodle_course_id,
+              }
+            : null
         }
         isSuperadmin={isSuperadmin}
         onNotify={onNotify}

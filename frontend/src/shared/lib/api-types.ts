@@ -488,6 +488,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/streams/{stream_id}/import-moodle": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import Stream Moodle
+         * @description Preview (dry_run=true) or atomically import enrolled students from Moodle course.
+         */
+        post: operations["import_stream_moodle_api_v1_streams__stream_id__import_moodle_post"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/streams/{stream_id}/assignments": {
         parameters: {
             query?: never;
@@ -978,7 +998,7 @@ export interface components {
         };
         /**
          * CsvImportResponse
-         * @description Response contract for group and stream CSV import endpoints.
+         * @description Response contract for group and stream CSV / Moodle roster import endpoints.
          */
         CsvImportResponse: {
             /** Dry Run */
@@ -1575,6 +1595,21 @@ export interface components {
             pushed_booking_ids: string[];
             /** Skipped */
             skipped: components["schemas"]["MoodleSyncSkippedItem"][];
+        };
+        /**
+         * MoodleRosterImportRequest
+         * @description Request contract for POST /api/v1/streams/{stream_id}/import-moodle.
+         */
+        MoodleRosterImportRequest: {
+            /**
+             * Dry Run
+             * @default true
+             */
+            dry_run?: boolean;
+            /** Group Mapping */
+            group_mapping?: {
+                [key: string]: string;
+            };
         };
         /**
          * MoodleSubmissionFile
@@ -3036,6 +3071,43 @@ export interface operations {
         requestBody: {
             content: {
                 "multipart/form-data": components["schemas"]["Body_import_stream_csv_api_v1_streams__stream_id__import_csv_post"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CsvImportResponse"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    import_stream_moodle_api_v1_streams__stream_id__import_moodle_post: {
+        parameters: {
+            query?: never;
+            header?: {
+                "X-Moodle-Token"?: string | null;
+            };
+            path: {
+                stream_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MoodleRosterImportRequest"];
             };
         };
         responses: {

@@ -3,7 +3,18 @@
 from typing import Annotated, Any
 from uuid import UUID
 
-from fastapi import APIRouter, Depends, File, Form, Query, Request, Response, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Depends,
+    File,
+    Form,
+    Header,
+    Query,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from psycopg import AsyncConnection
 
 from app.infra.auth import CurrentUser, get_current_user
@@ -11,7 +22,7 @@ from app.infra.config import Settings, get_settings
 from app.infra.db import get_db_conn
 from app.infra.permissions import Permission, require_permission
 from app.modules.groups import service
-from app.modules.groups.csv_import import MAX_CSV_BYTES
+from app.modules.groups.roster_import.types import MAX_CSV_BYTES
 from app.modules.groups.schemas import (
     BulkDetachRequest,
     BulkDetachResponse,
@@ -25,6 +36,7 @@ from app.modules.groups.schemas import (
     GroupUpdateRequest,
     MoodleAssignmentSyncRequest,
     MoodleAssignmentSyncResponse,
+    MoodleRosterImportRequest,
     StreamAssignmentCreateRequest,
     StreamAssignmentListResponse,
     StreamAssignmentResponse,
@@ -102,6 +114,28 @@ async def import_stream_csv(
         dry_run=dry_run,
         group_mapping_json=group_mapping,
         settings=settings,
+    )
+
+
+@streams_router.post("/{stream_id}/import-moodle", response_model=CsvImportResponse)
+async def import_stream_moodle(
+    stream_id: UUID,
+    body: MoodleRosterImportRequest,
+    response: Response,
+    user: Annotated[CurrentUser, Depends(require_permission(Permission.STUDENTS_MANAGE))],
+    conn: Annotated[AsyncConnection[dict[str, Any]], Depends(get_db_conn)],
+    settings: Annotated[Settings, Depends(get_settings)],
+    x_moodle_token: Annotated[str | None, Header(alias="X-Moodle-Token")] = None,
+) -> CsvImportResponse:
+    """Preview (dry_run=true) or atomically import enrolled students from Moodle course."""
+    response.headers["Cache-Control"] = "private, no-store"
+    return await service.import_stream_moodle(
+        conn,
+        user,
+        stream_id,
+        body,
+        settings=settings,
+        x_moodle_token=x_moodle_token,
     )
 
 

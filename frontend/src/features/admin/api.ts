@@ -22,6 +22,7 @@ import type {
   GroupUpdateInput,
   MoodleAssignmentSyncRequest,
   MoodleAssignmentSyncResponse,
+  MoodleRosterImportRequest,
   Stream,
   StreamAssignment,
   StreamAssignmentCreateInput,
@@ -259,6 +260,18 @@ export function importStreamCsv(
   return apiFetch<CsvImportResponse>(`/api/v1/streams/${streamId}/import-csv`, {
     method: 'POST',
     body: form,
+  });
+}
+
+export function importStreamMoodle(
+  streamId: string,
+  body: MoodleRosterImportRequest,
+  moodleToken?: string | null,
+): Promise<CsvImportResponse> {
+  return apiFetch<CsvImportResponse>(`/api/v1/streams/${streamId}/import-moodle`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    moodleToken,
   });
 }
 

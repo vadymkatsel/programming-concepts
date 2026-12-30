@@ -97,7 +97,7 @@ async def _validate_groups_for_session(
     missing = [str(gid) for gid in group_ids if gid not in found]
     if missing:
         raise bad_request(
-            "All groups must exist and belong to the selected stream.",
+            "All groups must exist, be active, and belong to the selected stream.",
             details={"invalid_group_ids": missing},
         )
     if actor.role != "superadmin":

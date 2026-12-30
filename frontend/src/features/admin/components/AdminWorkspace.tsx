@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
+import { MoodleConnectionControl } from '@/shared/moodle';
 import { Badge, GlassPanel } from '@/shared/ui';
 import { AllowedEmailsTab } from './AllowedEmailsTab';
 import { CourseModulesTab } from './CourseModulesTab';
@@ -76,9 +77,12 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
             {isSuperadmin ? 'Суперадмін' : 'Викладач'}
           </Badge>
         </div>
-        <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
-          {user.email}
-        </span>
+        <div className="flex shrink-0 items-center gap-3">
+          <MoodleConnectionControl size="sm" />
+          <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
+            {user.email}
+          </span>
+        </div>
       </div>
 
       {/* Tabs Root */}

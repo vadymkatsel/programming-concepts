@@ -89,7 +89,8 @@
 ### Групи та CSV-імпорт (`/groups`)
 - `GET /groups?active=true&stream_id=` — список груп із викладачами (використовується і для онбордингу студента, і для адмінки).
 - `POST /groups` & `PATCH /groups/{group_id}` — CRUD груп і прив'язка викладачів `teacher_ids` (`superadmin`).
-- `POST /groups/{group_id}/import-csv` — батч-імпорт студентів із CSV Moodle (`superadmin`; оновлює існуючі `profiles` + робить `UPSERT` у `preassigned_students`).
+- `POST /groups/{group_id}/import-csv` — батч-імпорт студентів із CSV Moodle (`superadmin` / `teacher` у межах своїх груп; оновлює існуючі `profiles` + робить `UPSERT` у `preassigned_students`).
+- `POST /streams/{stream_id}/import-moodle` — автоімпорт груп і активних студентів із привʼязаного курсу Moodle (`core_enrol_get_enrolled_users`, фільтрує викладачів/менеджерів/`suspended`, перевикористовує `import_roster` з `dry_run`, `group_mapping` і `Cache-Control: private, no-store`).
 
 ---
 

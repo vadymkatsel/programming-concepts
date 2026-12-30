@@ -823,15 +823,21 @@ export function GroupsTab({ isSuperadmin, initialGroupId = null, onNotify }: Gro
             />
           </div>
 
-          <label className="flex cursor-pointer items-center gap-2 font-sans text-xs text-text-main">
-            <input
-              type="checkbox"
-              checked={groupActive}
-              onChange={(e) => setGroupActive(e.target.checked)}
-              className="accent-[var(--accent-color)]"
-            />
-            <span>Активна група</span>
-          </label>
+          <div className="flex flex-col gap-1">
+            <label className="flex cursor-pointer items-center gap-2 font-sans text-xs text-text-main">
+              <input
+                type="checkbox"
+                checked={groupActive}
+                onChange={(e) => setGroupActive(e.target.checked)}
+                className="accent-[var(--accent-color)]"
+              />
+              <span>Активна група</span>
+            </label>
+            <p className="m-0 pl-5 font-sans text-[11px] leading-relaxed text-text-dim">
+              Вимкнена група зникає з робочих списків і закриває новий запис на захисти, але зберігає
+              історію оцінок. У кінці семестру зручніше архівувати весь потік.
+            </p>
+          </div>
 
           <div className="flex flex-col gap-1.5">
             <span className="font-sans text-xs font-medium text-text-muted">Викладачі групи</span>
@@ -900,7 +906,7 @@ export function GroupsTab({ isSuperadmin, initialGroupId = null, onNotify }: Gro
         }
         description={
           confirmTarget?.kind === 'group'
-            ? `Групу «${confirmTarget.item.name}» буде видалено назавжди. Це можливо лише якщо немає студентів і сесій захисту.`
+            ? `Групу «${confirmTarget.item.name}» буде видалено назавжди (разом із незареєстрованими студентами в очікуванні). Якщо вже є зареєстровані студенти або сесії захисту — замість видалення вимкніть групу через редагування.`
             : confirmTarget?.kind === 'bulk-detach'
               ? `Обраних студентів (${confirmTarget.emails.length}) буде відкріплено від «${confirmTarget.groupName}» і переведено у Слухачі. Історія захистів збережеться.`
               : confirmTarget

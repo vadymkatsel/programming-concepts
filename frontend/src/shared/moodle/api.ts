@@ -144,7 +144,10 @@ export function formatMoodleError(err: unknown): string {
       return 'Потрібен токен Moodle. Підключи його на сесію або збережи у профілі.';
     }
     if (err.code === 'MOODLE_UPSTREAM_ERROR') {
-      return err.message || 'Не вдалося звʼязатися з Moodle API. Спробуй пізніше.';
+      if (!err.message || err.message === 'Failed to communicate with Moodle API.') {
+        return 'Не вдалося звʼязатися з Moodle API. Спробуй пізніше.';
+      }
+      return err.message;
     }
     if (err.status === 503) {
       return 'Серверне шифрування токенів ще не налаштоване — поки користуйся режимом «на сесію».';

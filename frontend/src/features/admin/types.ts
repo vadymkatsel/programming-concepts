@@ -25,6 +25,7 @@ export type GroupStudentListResponse = Schemas['GroupStudentListResponse'];
 export type GroupStudentUpsertInput = Schemas['GroupStudentUpsertRequest'];
 
 export type CsvImportResponse = Schemas['CsvImportResponse'];
+export type MoodleRosterImportRequest = Schemas['MoodleRosterImportRequest'];
 export type CsvDetectedGroup = Schemas['CsvDetectedGroup'];
 export type CsvRowIssue = Schemas['CsvRowIssue'];
 export type CsvRowPreview = Schemas['CsvRowPreview'];

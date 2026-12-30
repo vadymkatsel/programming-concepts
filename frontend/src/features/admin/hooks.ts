@@ -25,6 +25,7 @@ import {
   fetchUsers,
   importGroupCsv,
   importStreamCsv,
+  importStreamMoodle,
   resetCourseModuleOverrides,
   saveCourseModuleOverrides,
   syncStreamAssignmentsFromMoodle,
@@ -41,6 +42,7 @@ import type {
   GroupStudentUpsertInput,
   GroupUpdateInput,
   MoodleAssignmentSyncRequest,
+  MoodleRosterImportRequest,
   StreamAssignmentCreateInput,
   StreamAssignmentUpdateInput,
   StreamCreateInput,
@@ -272,6 +274,27 @@ export function useImportStreamCsv(streamId: string) {
     }) => importStreamCsv(streamId, file, dryRun, groupMapping),
     onSuccess: (_data, variables) => {
       if (!variables.dryRun) {
+        void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'groupStudents'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });
+        void qc.invalidateQueries({ queryKey: ['admin', 'users'] });
+      }
+    },
+  });
+}
+
+export function useImportStreamMoodle(streamId: string) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({
+      body,
+      moodleToken,
+    }: {
+      body: MoodleRosterImportRequest;
+      moodleToken?: string | null;
+    }) => importStreamMoodle(streamId, body, moodleToken),
+    onSuccess: (_data, variables) => {
+      if (!variables.body.dry_run) {
         void qc.invalidateQueries({ queryKey: ['admin', 'groups'] });
         void qc.invalidateQueries({ queryKey: ['admin', 'groupStudents'] });
         void qc.invalidateQueries({ queryKey: ['admin', 'streams'] });

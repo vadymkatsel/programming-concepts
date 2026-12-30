@@ -391,7 +391,7 @@ class CsvRowPreview(BaseModel):
 
 
 class CsvImportResponse(BaseModel):
-    """Response contract for group and stream CSV import endpoints."""
+    """Response contract for group and stream CSV / Moodle roster import endpoints."""
 
     dry_run: bool
     total_rows: int
@@ -404,6 +404,13 @@ class CsvImportResponse(BaseModel):
     detected_groups: list[CsvDetectedGroup]
     issues: list[CsvRowIssue]
     preview_rows: list[CsvRowPreview]
+
+
+class MoodleRosterImportRequest(BaseModel):
+    """Request contract for POST /api/v1/streams/{stream_id}/import-moodle."""
+
+    dry_run: bool = True
+    group_mapping: dict[str, str] = Field(default_factory=dict, max_length=100)
 
 
 class BulkDetachRequest(BaseModel):

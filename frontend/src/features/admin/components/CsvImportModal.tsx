@@ -5,19 +5,29 @@ import {
   FileSpreadsheet,
   Loader2,
   Plus,
+  RefreshCw,
   Upload,
 } from 'lucide-react';
-import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
+import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
+import { formatMoodleError, MoodleConnectionControl, useMoodleToken } from '@/shared/moodle';
 import { Badge, Button, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
-import { useCreateAllowedEmail, useGroups, useImportGroupCsv, useImportStreamCsv } from '../hooks';
+import {
+  useCreateAllowedEmail,
+  useGroups,
+  useImportGroupCsv,
+  useImportStreamCsv,
+  useImportStreamMoodle,
+} from '../hooks';
 import type { CsvImportResponse, CsvIssueCode, CsvRowAction } from '../types';
 
 const MAX_CSV_BYTES = 1_048_576;
 
 export type CsvImportTarget =
-  { kind: 'stream'; id: string; label: string } | { kind: 'group'; id: string; label: string };
+  | { kind: 'stream'; id: string; label: string; moodleCourseId?: number | null }
+  | { kind: 'group'; id: string; label: string };
 
 export interface CsvImportModalProps {
   open: boolean;
@@ -53,6 +63,16 @@ function formatFileSize(bytes: number): string {
   return `${(bytes / 1024).toFixed(1)} КБ`;
 }
 
+function formatImportError(err: unknown): string {
+  if (
+    err instanceof ApiError &&
+    (err.code === 'MOODLE_TOKEN_REQUIRED' || err.code === 'MOODLE_UPSTREAM_ERROR')
+  ) {
+    return formatMoodleError(err);
+  }
+  return formatAdminError(err);
+}
+
 export function CsvImportModal({
   open,
   onOpenChange,
@@ -75,16 +95,52 @@ export function CsvImportModal({
 
   const targetKind = target?.kind ?? null;
   const targetId = target?.id ?? '';
+  const isStreamMode = targetKind === 'stream';
+  const moodleCourseId = target?.kind === 'stream' ? (target.moodleCourseId ?? null) : null;
+  const [source, setSource] = useState<'moodle' | 'csv'>('csv');
+  const isMoodleMode = isStreamMode && source === 'moodle';
+
+  const { sessionToken, isConnected: moodleConnected, tokenVersion } = useMoodleToken();
 
   const streamGroupsQuery = useGroups(
-    { streamId: targetKind === 'stream' ? targetId : undefined, includeInactive: true },
-    open && targetKind === 'stream' && Boolean(targetId),
+    { streamId: isStreamMode ? targetId : undefined, includeInactive: true },
+    open && isStreamMode && Boolean(targetId),
   );
   const streamGroups = streamGroupsQuery.data ?? [];
 
   const importGroupMut = useImportGroupCsv(targetKind === 'group' ? targetId : '');
-  const importStreamMut = useImportStreamCsv(targetKind === 'stream' ? targetId : '');
+  const importStreamMut = useImportStreamCsv(isStreamMode ? targetId : '');
+  const importStreamMoodleMut = useImportStreamMoodle(isStreamMode ? targetId : '');
+  const moodleMutateAsyncRef = useRef(importStreamMoodleMut.mutateAsync);
+  moodleMutateAsyncRef.current = importStreamMoodleMut.mutateAsync;
   const createAllowedEmailMut = useCreateAllowedEmail();
+
+  const runMoodlePreview = useCallback(
+    async (nextMapping: Record<string, string>) => {
+      if (!isMoodleMode || !targetId || !moodleCourseId) return;
+      const seq = requestSeqRef.current + 1;
+      requestSeqRef.current = seq;
+      setIsPreviewLoading(true);
+      setError(null);
+      try {
+        const result = await moodleMutateAsyncRef.current({
+          body: { dry_run: true, group_mapping: nextMapping },
+          moodleToken: sessionToken,
+        });
+        if (requestSeqRef.current !== seq) return;
+        setPreview(result);
+      } catch (err) {
+        if (requestSeqRef.current !== seq) return;
+        setPreview(null);
+        setError(formatImportError(err));
+      } finally {
+        if (requestSeqRef.current === seq) {
+          setIsPreviewLoading(false);
+        }
+      }
+    },
+    [isMoodleMode, targetId, moodleCourseId, sessionToken],
+  );
 
   // Reset modal state on close or target switch
   useEffect(() => {
@@ -92,6 +148,7 @@ export function CsvImportModal({
     void targetKind;
     void targetId;
     requestSeqRef.current += 1;
+    setSource(targetKind === 'stream' && moodleCourseId ? 'moodle' : 'csv');
     setFile(null);
     setGroupMapping({});
     setPreview(null);
@@ -102,7 +159,37 @@ export function CsvImportModal({
     setWhitelistingEmail(null);
     setShowValidPreview(false);
     if (fileInputRef.current) fileInputRef.current.value = '';
-  }, [open, targetKind, targetId]);
+  }, [open, targetKind, targetId, moodleCourseId]);
+
+  // Auto-load Moodle roster preview when on Moodle tab or token changes
+  useEffect(() => {
+    void tokenVersion;
+    if (!open || !isMoodleMode) return;
+    if (!moodleCourseId || !moodleConnected) {
+      requestSeqRef.current += 1;
+      setGroupMapping({});
+      setPreview(null);
+      setError(null);
+      setIsPreviewLoading(false);
+      return;
+    }
+    setGroupMapping({});
+    void runMoodlePreview({});
+  }, [open, isMoodleMode, moodleCourseId, moodleConnected, tokenVersion, runMoodlePreview]);
+
+  const handleSourceChange = (nextSource: 'moodle' | 'csv') => {
+    if (nextSource === source) return;
+    requestSeqRef.current += 1;
+    setSource(nextSource);
+    setFile(null);
+    setGroupMapping({});
+    setPreview(null);
+    setError(null);
+    setIsDragging(false);
+    setIsPreviewLoading(false);
+    setShowValidPreview(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  };
 
   const runPreview = async (nextFile: File, nextMapping: Record<string, string>) => {
     if (!target) return;
@@ -175,20 +262,26 @@ export function CsvImportModal({
   };
 
   const handleMappingChange = (csvName: string, value: string) => {
-    if (!file) return;
     const nextMapping = { ...groupMapping, [csvName]: value };
     setGroupMapping(nextMapping);
+    if (isMoodleMode) {
+      void runMoodlePreview(nextMapping);
+      return;
+    }
+    if (!file) return;
     void runPreview(file, nextMapping);
   };
 
   const handleWhitelistEmail = async (email: string) => {
-    if (!file) return;
+    if (!isMoodleMode && !file) return;
     const seq = requestSeqRef.current;
     setWhitelistingEmail(email);
     try {
       await createAllowedEmailMut.mutateAsync({
         email,
-        note: target ? `CSV імпорт (${target.label})` : 'CSV імпорт',
+        note: target
+          ? `${isMoodleMode ? 'Moodle' : 'CSV'} імпорт (${target.label})`
+          : 'Імпорт ростера',
       });
     } catch (err) {
       if (requestSeqRef.current === seq) {
@@ -200,23 +293,32 @@ export function CsvImportModal({
     if (requestSeqRef.current !== seq) return;
     setWhitelistingEmail(null);
     onNotify('success', `${email} додано до whitelist. Оновлюємо превʼю...`);
-    await runPreview(file, groupMapping);
+    if (isMoodleMode) {
+      await runMoodlePreview(groupMapping);
+    } else if (file) {
+      await runPreview(file, groupMapping);
+    }
   };
 
   const handleCommit = async () => {
-    if (!target || !file || !preview) return;
+    if (!target || !preview) return;
+    if (!isMoodleMode && !file) return;
     setIsCommitting(true);
     setError(null);
     try {
-      const result =
-        target.kind === 'stream'
+      const result = isMoodleMode
+        ? await importStreamMoodleMut.mutateAsync({
+            body: { dry_run: false, group_mapping: groupMapping },
+            moodleToken: sessionToken,
+          })
+        : target.kind === 'stream'
           ? await importStreamMut.mutateAsync({
-              file,
+              file: file as File,
               dryRun: false,
               groupMapping,
             })
           : await importGroupMut.mutateAsync({
-              file,
+              file: file as File,
               dryRun: false,
             });
       const createdGroupsPart =
@@ -227,7 +329,7 @@ export function CsvImportModal({
       );
       onOpenChange(false);
     } catch (err) {
-      setError(formatAdminError(err));
+      setError(formatImportError(err));
     } finally {
       setIsCommitting(false);
     }
@@ -235,18 +337,27 @@ export function CsvImportModal({
 
   const isBusy = isPreviewLoading || isCommitting || Boolean(whitelistingEmail);
   const pendingChangesCount = preview ? preview.created_count + preview.updated_count : 0;
-  const commitDisabled = !preview || pendingChangesCount === 0 || isBusy;
-  const commitTooltip = !file
-    ? 'Спочатку оберіть CSV-файл'
-    : whitelistingEmail
-      ? 'Додаємо email до whitelist...'
-      : isPreviewLoading
-        ? 'Оновлюється превʼю...'
-        : !preview && error
-          ? 'Не вдалося побудувати превʼю'
-          : preview && pendingChangesCount === 0
-            ? 'Немає нових або змінених записів для імпорту'
-            : undefined;
+  const commitDisabled =
+    !preview ||
+    pendingChangesCount === 0 ||
+    isBusy ||
+    (isMoodleMode && (!moodleCourseId || !moodleConnected));
+  const commitTooltip =
+    isMoodleMode && !moodleCourseId
+      ? 'Спочатку привʼяжіть потік до курсу Moodle'
+      : isMoodleMode && !moodleConnected
+        ? 'Спочатку підключи токен Moodle'
+      : !isMoodleMode && !file
+        ? 'Спочатку оберіть CSV-файл'
+        : whitelistingEmail
+          ? 'Додаємо email до whitelist...'
+          : isPreviewLoading
+            ? 'Оновлюється превʼю...'
+            : !preview && error
+              ? 'Не вдалося побудувати превʼю'
+              : preview && pendingChangesCount === 0
+                ? 'Немає нових або змінених записів для імпорту'
+                : undefined;
 
   const mismatchCount = preview
     ? preview.issues.filter((item) => item.code === 'GROUP_MISMATCH').length
@@ -267,15 +378,17 @@ export function CsvImportModal({
       }}
       title={
         target?.kind === 'stream'
-          ? `Імпорт CSV у потік ${target.label}`
+          ? `Імпорт студентів у потік ${target.label}`
           : target?.kind === 'group'
-            ? `Імпорт CSV у групу ${target.label}`
-            : 'Імпорт CSV'
+            ? `Імпорт студентів у групу ${target.label}`
+            : 'Імпорт студентів'
       }
       description={
-        target?.kind === 'stream'
-          ? 'Moodle Participants (.csv з колонкою Groups, до 500 рядків)'
-          : 'Moodle Participants (.csv, до 500 рядків)'
+        isMoodleMode && moodleCourseId
+          ? `Курс Moodle #${moodleCourseId} · активні студенти (викладачі відфільтровуються автоматично)`
+          : target?.kind === 'stream'
+            ? 'Обери джерело: Moodle API або експорт Participants (.csv, до 500 рядків)'
+            : 'Moodle Participants (.csv, до 500 рядків)'
       }
       className="max-w-[780px]"
       footer={
@@ -293,85 +406,182 @@ export function CsvImportModal({
       }
     >
       <div className="flex min-w-0 flex-col gap-3">
-        {/* Hidden File Input */}
-        <input
-          ref={fileInputRef}
-          type="file"
-          accept=".csv,text/csv"
-          onChange={handleFileInputChange}
-          className="hidden"
-          tabIndex={-1}
-        />
-
-        {/* Dropzone / Flat Selected File Row */}
-        {!file ? (
-          <button
-            type="button"
-            onClick={() => fileInputRef.current?.click()}
-            onDragOver={(e) => {
-              e.preventDefault();
-              setIsDragging(true);
-            }}
-            onDragLeave={() => setIsDragging(false)}
-            onDrop={handleDrop}
-            className={cn(
-              'flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed px-4 py-8 text-center transition-colors',
-              isDragging
-                ? 'border-accent-border bg-accent-soft text-accent'
-                : 'border-border-glass bg-bg-surface text-text-muted hover:border-border-glass-hover hover:bg-bg-surface-hover',
-            )}
+        {/* Source Switcher for Stream Imports */}
+        {isStreamMode && (
+          <div
+            role="tablist"
+            aria-label="Джерело імпорту студентів"
+            className="grid grid-cols-2 gap-1 rounded-[8px] border border-border-glass bg-bg-surface p-1"
           >
-            <Upload size={20} strokeWidth={1.75} className="text-text-dim" />
-            <div className="flex flex-col gap-0.5">
-              <span className="font-sans text-xs font-medium text-text-main">
-                Перетягніть CSV-файл сюди або натисніть для вибору
-              </span>
-              <span className="font-sans text-[11px] text-text-dim">
-                UTF-8, до 1 МБ, до 500 рядків
-              </span>
-            </div>
-          </button>
-        ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <FileSpreadsheet size={16} strokeWidth={1.75} className="shrink-0 text-accent" />
-              <div className="flex min-w-0 flex-col">
-                <span className="truncate font-mono text-xs font-medium text-text-main">
-                  {file.name}
-                </span>
-                <span className="font-mono text-[11px] text-text-dim tabular-nums">
-                  {formatFileSize(file.size)}
-                  {preview ? ` · ${preview.total_rows} рядків` : ''}
-                </span>
-              </div>
-            </div>
-            <div className="flex shrink-0 items-center gap-2">
-              {isPreviewLoading && (
-                <span className="inline-flex items-center gap-1.5 font-sans text-xs text-text-muted">
-                  <Loader2 size={12} className="animate-spin" />
-                  <span>Аналіз...</span>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={source === 'moodle'}
+              onClick={() => handleSourceChange('moodle')}
+              className={cn(
+                'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border px-3 font-sans text-xs font-medium transition-colors',
+                source === 'moodle'
+                  ? 'border-accent-border bg-accent-soft text-accent'
+                  : 'border-transparent bg-transparent text-text-muted hover:text-text-main',
+              )}
+            >
+              <span>Moodle API</span>
+              {moodleCourseId && (
+                <span className="font-mono text-[10px] opacity-80 tabular-nums">
+                  #{moodleCourseId}
                 </span>
               )}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={source === 'csv'}
+              onClick={() => handleSourceChange('csv')}
+              className={cn(
+                'inline-flex h-8 cursor-pointer items-center justify-center gap-1.5 rounded-[6px] border px-3 font-sans text-xs font-medium transition-colors',
+                source === 'csv'
+                  ? 'border-accent-border bg-accent-soft text-accent'
+                  : 'border-transparent bg-transparent text-text-muted hover:text-text-main',
+              )}
+            >
+              <span>CSV-файл</span>
+            </button>
+          </div>
+        )}
+
+        {/* Source Section: Moodle API or CSV Dropzone */}
+        {isMoodleMode ? (
+          !moodleCourseId ? (
+            <div className="flex flex-col items-start gap-2 rounded-[10px] border border-border-glass bg-bg-surface p-4">
+              <p className="m-0 font-sans text-xs leading-relaxed text-text-muted">
+                Цей потік ще не привʼязано до курсу Moodle. Привʼяжи курс у налаштуваннях потоку або
+                перемкнися на вкладку <span className="font-medium text-text-main">CSV-файл</span>.
+              </p>
+            </div>
+          ) : !moodleConnected ? (
+            <div className="flex flex-col items-start gap-3 rounded-[10px] border border-border-glass bg-bg-surface p-4">
+              <p className="m-0 font-sans text-xs leading-relaxed text-text-muted">
+                Щоб завантажити список студентів і груп із Moodle курсу #{moodleCourseId}, підключи
+                токен на поточну сесію або збережи його у профілі.
+              </p>
+              <MoodleConnectionControl />
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex min-w-0 items-center gap-2.5">
+                <FileSpreadsheet size={16} strokeWidth={1.75} className="shrink-0 text-accent" />
+                <div className="flex min-w-0 flex-col">
+                  <span className="truncate font-mono text-xs font-medium text-text-main">
+                    Курс Moodle #{moodleCourseId}
+                  </span>
+                  <span className="font-mono text-[11px] text-text-dim tabular-nums">
+                    {isPreviewLoading
+                      ? 'Завантаження списку студентів...'
+                      : preview
+                        ? `${preview.total_rows} активних студентів`
+                        : 'Готово до аналізу'}
+                  </span>
+                </div>
+              </div>
               <Button
                 variant="secondary"
                 size="sm"
                 disabled={isBusy}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={() => void runMoodlePreview(groupMapping)}
               >
-                Змінити файл
+                <RefreshCw
+                  size={12}
+                  strokeWidth={1.75}
+                  className={cn(isPreviewLoading && 'animate-spin')}
+                />
+                <span>Оновити</span>
               </Button>
             </div>
-          </div>
+          )
+        ) : (
+          <>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept=".csv,text/csv"
+              onChange={handleFileInputChange}
+              className="hidden"
+              tabIndex={-1}
+            />
+
+            {!file ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                onDragOver={(e) => {
+                  e.preventDefault();
+                  setIsDragging(true);
+                }}
+                onDragLeave={() => setIsDragging(false)}
+                onDrop={handleDrop}
+                className={cn(
+                  'flex w-full cursor-pointer flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed px-4 py-8 text-center transition-colors',
+                  isDragging
+                    ? 'border-accent-border bg-accent-soft text-accent'
+                    : 'border-border-glass bg-bg-surface text-text-muted hover:border-border-glass-hover hover:bg-bg-surface-hover',
+                )}
+              >
+                <Upload size={20} strokeWidth={1.75} className="text-text-dim" />
+                <div className="flex flex-col gap-0.5">
+                  <span className="font-sans text-xs font-medium text-text-main">
+                    Перетягніть CSV-файл сюди або натисніть для вибору
+                  </span>
+                  <span className="font-sans text-[11px] text-text-dim">
+                    UTF-8, до 1 МБ, до 500 рядків
+                  </span>
+                </div>
+              </button>
+            ) : (
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex min-w-0 items-center gap-2.5">
+                  <FileSpreadsheet size={16} strokeWidth={1.75} className="shrink-0 text-accent" />
+                  <div className="flex min-w-0 flex-col">
+                    <span className="truncate font-mono text-xs font-medium text-text-main">
+                      {file.name}
+                    </span>
+                    <span className="font-mono text-[11px] text-text-dim tabular-nums">
+                      {formatFileSize(file.size)}
+                      {preview ? ` · ${preview.total_rows} рядків` : ''}
+                    </span>
+                  </div>
+                </div>
+                <div className="flex shrink-0 items-center gap-2">
+                  {isPreviewLoading && (
+                    <span className="inline-flex items-center gap-1.5 font-sans text-xs text-text-muted">
+                      <Loader2 size={12} className="animate-spin" />
+                      <span>Аналіз...</span>
+                    </span>
+                  )}
+                  <Button
+                    variant="secondary"
+                    size="sm"
+                    disabled={isBusy}
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    Змінити файл
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
 
         {/* Inline Error */}
         {error && (
           <div
             role="alert"
-            className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
+            className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
           >
-            <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span className="min-w-0">{error}</span>
+            <div className="flex min-w-0 items-start gap-2">
+              <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
+              <span className="min-w-0">{error}</span>
+            </div>
+            {isMoodleMode && <MoodleConnectionControl size="sm" />}
           </div>
         )}
 
@@ -415,10 +625,10 @@ export function CsvImportModal({
         )}
 
         {/* Stream Group Mapping (Flat, No Outer Card, No Redundant Badges) */}
-        {target?.kind === 'stream' && preview && preview.detected_groups.length > 0 && (
+        {isStreamMode && preview && preview.detected_groups.length > 0 && (
           <section className="flex min-w-0 flex-col gap-2 border-t border-border-subtle pt-3">
             <h3 className="m-0 font-sans text-[13px] font-semibold tracking-[-0.01em] text-text-main">
-              Групи з файлу{' '}
+              {isMoodleMode ? 'Групи з Moodle' : 'Групи з файлу'}{' '}
               <span className="font-mono text-xs font-normal text-text-dim tabular-nums">
                 ({preview.detected_groups.length})
               </span>

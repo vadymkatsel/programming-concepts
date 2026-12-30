@@ -62,7 +62,10 @@ async def list_sessions_for_student(
             sql.SQL(
                 "(ds.status = 'open' AND ds.ends_at > now() AND s.is_archived = FALSE AND EXISTS ("
                 "  SELECT 1 FROM public.defense_session_groups AS dsg_own "
-                "  WHERE dsg_own.session_id = ds.id AND dsg_own.group_id = %s"
+                "  JOIN public.groups AS g_own ON g_own.id = dsg_own.group_id "
+                "  WHERE dsg_own.session_id = ds.id "
+                "    AND dsg_own.group_id = %s "
+                "    AND g_own.is_active = TRUE"
                 "))"
             )
         )
@@ -233,7 +236,8 @@ async def fetch_groups_in_stream(
         return set()
     async with conn.cursor() as cur:
         await cur.execute(
-            "SELECT id FROM public.groups WHERE stream_id = %s AND id = ANY(%s)",
+            "SELECT id FROM public.groups "
+            "WHERE stream_id = %s AND id = ANY(%s) AND is_active = TRUE",
             (stream_id, group_ids),
         )
         rows = await cur.fetchall()
@@ -266,8 +270,9 @@ async def is_group_linked_to_session(
     async with conn.cursor() as cur:
         await cur.execute(
             "SELECT EXISTS ("
-            "  SELECT 1 FROM public.defense_session_groups "
-            "  WHERE session_id = %s AND group_id = %s"
+            "  SELECT 1 FROM public.defense_session_groups AS dsg "
+            "  JOIN public.groups AS g ON g.id = dsg.group_id "
+            "  WHERE dsg.session_id = %s AND dsg.group_id = %s AND g.is_active = TRUE"
             ") AS ok",
             (session_id, group_id),
         )

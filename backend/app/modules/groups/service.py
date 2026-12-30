@@ -10,6 +10,7 @@ from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from app.infra.auth import CurrentUser, is_email_domain_allowed
 from app.infra.config import Settings
 from app.infra.errors import ErrorCode, bad_request, conflict, forbidden, not_found
+from app.infra.moodle import MoodleClient, require_resolved_moodle_token
 from app.infra.permissions import (
     ensure_can_manage_student,
     ensure_group_access,
@@ -17,7 +18,6 @@ from app.infra.permissions import (
     get_accessible_group_ids,
     get_teacher_stream_ids,
 )
-from app.modules.groups.csv_import import import_roster, parse_moodle_csv
 from app.modules.groups.repositories import (
     assignments as assignments_repo,
 )
@@ -30,6 +30,9 @@ from app.modules.groups.repositories import (
 from app.modules.groups.repositories import (
     streams as streams_repo,
 )
+from app.modules.groups.roster_import.csv_parser import parse_moodle_csv
+from app.modules.groups.roster_import.engine import import_roster
+from app.modules.groups.roster_import.moodle_parser import parse_moodle_enrolled_users
 from app.modules.groups.schemas import (
     BulkDetachRequest,
     BulkDetachResponse,
@@ -42,6 +45,7 @@ from app.modules.groups.schemas import (
     GroupUpdateRequest,
     MoodleAssignmentSyncRequest,
     MoodleAssignmentSyncResponse,
+    MoodleRosterImportRequest,
     StreamAssignmentCreateRequest,
     StreamAssignmentResponse,
     StreamAssignmentUpdateRequest,
@@ -648,6 +652,41 @@ async def import_stream_csv(
         fixed_group_id=None,
         group_mapping=mapping,
         dry_run=dry_run,
+    )
+
+
+async def import_stream_moodle(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    stream_id: UUID,
+    body: MoodleRosterImportRequest,
+    *,
+    settings: Settings,
+    x_moodle_token: str | None,
+) -> CsvImportResponse:
+    """Fetch enrolled students from Moodle course and reuse import_roster (dry_run or commit)."""
+    await ensure_stream_access(conn, user, stream_id, policy_key="students_manage")
+    stream = await streams_repo.get_stream_moodle_link(conn, stream_id)
+    if stream is None:
+        raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
+    if stream["moodle_course_id"] is None:
+        raise bad_request("Потік не привʼязано до курсу Moodle.")
+
+    token, _ = await require_resolved_moodle_token(conn, settings, user.id, x_moodle_token)
+    enrolled_users = await MoodleClient(settings.moodle_base_url).get_enrolled_users(
+        token,
+        int(stream["moodle_course_id"]),
+    )
+    rows = parse_moodle_enrolled_users(enrolled_users)
+    return await import_roster(
+        conn,
+        user,
+        settings,
+        rows,
+        stream_id=stream_id,
+        fixed_group_id=None,
+        group_mapping=body.group_mapping,
+        dry_run=body.dry_run,
     )
 
 
