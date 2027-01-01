@@ -120,7 +120,7 @@ async def get_student_profile_with_stream(
     async with conn.cursor() as cur:
         await cur.execute(
             "SELECT p.id, p.full_name, p.email, p.role, p.group_id, g.name AS group_name, "
-            "g.stream_id "
+            "g.stream_id, g.is_active AS group_is_active "
             "FROM public.profiles AS p "
             "LEFT JOIN public.groups AS g ON g.id = p.group_id "
             "WHERE p.id = %s",

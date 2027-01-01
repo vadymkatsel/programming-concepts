@@ -697,7 +697,9 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
         status_code: int,
         headers: dict[str, str],
         chunks: list[bytes],
-    ) -> type:
+    ) -> tuple[type, list[str]]:
+        closed_events: list[str] = []
+
         class _FakeStreamResp:
             def __init__(self) -> None:
                 self.status_code = status_code
@@ -707,38 +709,41 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
                 for ch in chunks:
                     yield ch
 
+            async def aclose(self) -> None:
+                closed_events.append("upstream")
+
         class _FakeAsyncClient:
             def __init__(self, **kwargs: Any) -> None:
                 assert kwargs.get("follow_redirects") is False
 
-            async def __aenter__(self) -> "_FakeAsyncClient":
-                return self
-
-            async def __aexit__(self, *args: Any) -> None:
-                pass
-
-            @asynccontextmanager
-            async def stream(self, method: str, url: str) -> AsyncIterator[_FakeStreamResp]:
+            def build_request(self, method: str, url: str) -> tuple[str, str]:
                 assert method == "GET"
                 assert "token=my_secret_tok" in url
-                yield _FakeStreamResp()
+                return (method, url)
 
-        return _FakeAsyncClient
+            async def send(
+                self, request: tuple[str, str], *, stream: bool = False
+            ) -> _FakeStreamResp:
+                assert stream is True
+                assert request[0] == "GET"
+                return _FakeStreamResp()
+
+            async def aclose(self) -> None:
+                closed_events.append("client")
+
+        return _FakeAsyncClient, closed_events
 
     app = create_app(settings=_make_settings())
     app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
     app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
 
     # 1. Valid HTML submission -> coerced to octet-stream + nosniff + private, no-store
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(
-            200,
-            {"content-type": "text/html; charset=utf-8", "content-length": "13"},
-            [b"<h1>Test</h1>"],
-        ),
+    fake_cls, closed_ok = _make_fake_client(
+        200,
+        {"content-type": "text/html; charset=utf-8", "content-length": "13"},
+        [b"<h1>Test</h1>"],
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
         res = client.get(
             "/api/v1/defenses/moodle-file",
@@ -746,18 +751,19 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
     assert res.status_code == 200
+    assert res.content == b"<h1>Test</h1>"
     assert res.headers["content-type"] == "application/octet-stream"
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["cache-control"] == "private, no-store"
     assert 'filename="report.html"' in res.headers["content-disposition"]
     assert "my_secret_tok" not in str(res.headers)
+    assert closed_ok == ["upstream", "client"]
 
-    # 2. Upstream 302 redirect -> rejected with 502
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(302, {"location": "https://evil.com/steal"}, []),
+    # 2. Upstream 302 redirect -> rejected with 502 and closes resources
+    fake_cls, closed_redir = _make_fake_client(
+        302, {"location": "https://evil.com/steal"}, []
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
         res_redir = client.get(
             "/api/v1/defenses/moodle-file",
@@ -765,21 +771,107 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
     assert res_redir.status_code == 502
+    assert closed_redir == ["upstream", "client"]
 
-    # 3. Stream exceeding 25 MB without Content-Length -> aborted with 502
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(
-            200,
-            {"content-type": "application/octet-stream"},
-            [b"x" * (13 * 1024 * 1024), b"y" * (13 * 1024 * 1024)],
-        ),
+    # 3. Content-Length > 25 MB -> rejected with 502 before streaming and closes resources
+    fake_cls, closed_cl = _make_fake_client(
+        200,
+        {"content-type": "application/octet-stream", "content-length": str(26 * 1024 * 1024)},
+        [],
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
-        res_big = client.get(
+        res_cl = client.get(
             "/api/v1/defenses/moodle-file",
             params={"url": valid_url},
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
-    assert res_big.status_code == 502
+    assert res_cl.status_code == 502
+    assert closed_cl == ["upstream", "client"]
+
+    # 4. Stream exceeding 25 MB without Content-Length -> aborts mid-stream & closes resources
+    fake_cls, closed_big = _make_fake_client(
+        200,
+        {"content-type": "application/octet-stream"},
+        [b"x" * (13 * 1024 * 1024), b"y" * (13 * 1024 * 1024)],
+    )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
+    with TestClient(app) as client, pytest.raises(RuntimeError, match="25 MB"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_big == ["upstream", "client"]
+
+
+def test_moodle_file_proxy_closes_client_when_upstream_aclose_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """download_moodle_file must still close httpx.AsyncClient if upstream.aclose() raises."""
+    valid_url = (
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+        "10/assignsubmission_file/submission_files/5/report.pdf"
+    )
+    closed_events: list[str] = []
+
+    class _ExplodingUpstream:
+        status_code = 200
+        headers = {"content-type": "application/pdf", "content-length": "5"}
+
+        async def aiter_bytes(self) -> AsyncIterator[bytes]:
+            yield b"hello"
+
+        async def aclose(self) -> None:
+            closed_events.append("upstream_raise")
+            raise OSError("broken pipe on close")
+
+    class _TrackingClient:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        def build_request(self, method: str, url: str) -> tuple[str, str]:
+            return (method, url)
+
+        async def send(
+            self, request: tuple[str, str], *, stream: bool = False
+        ) -> _ExplodingUpstream:
+            return _ExplodingUpstream()
+
+        async def aclose(self) -> None:
+            closed_events.append("client_closed")
+
+    app = create_app(settings=_make_settings())
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    monkeypatch.setattr(httpx, "AsyncClient", _TrackingClient)
+
+    with TestClient(app) as client, pytest.raises(OSError, match="broken pipe"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_events == ["upstream_raise", "client_closed"]
+
+    # Also verify pre-stream error path (e.g. 302 redirect) still closes client.
+    closed_events.clear()
+
+    class _RedirectUpstream(_ExplodingUpstream):
+        status_code = 302
+        headers = {"location": "https://evil.example/file"}
+
+    class _RedirectClient(_TrackingClient):
+        async def send(
+            self, request: tuple[str, str], *, stream: bool = False
+        ) -> _RedirectUpstream:
+            return _RedirectUpstream()
+
+    monkeypatch.setattr(httpx, "AsyncClient", _RedirectClient)
+    with TestClient(app) as client, pytest.raises(OSError, match="broken pipe"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_events == ["upstream_raise", "client_closed"]

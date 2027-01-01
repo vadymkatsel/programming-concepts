@@ -3602,6 +3602,7 @@ export interface operations {
                 stream_id?: string | null;
                 q?: string | null;
                 unassigned_only?: boolean;
+                limit?: number;
             };
             header?: never;
             path?: never;

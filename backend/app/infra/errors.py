@@ -202,6 +202,8 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
     headers: dict[str, str] = {}
+    if request.url.path.startswith("/api/v1/"):
+        headers["Cache-Control"] = "private, no-store"
     origin = request.headers.get("origin")
     settings = getattr(request.app.state, "settings", None)
     allowed_origins: list[str] = getattr(settings, "cors_origins_list", [])

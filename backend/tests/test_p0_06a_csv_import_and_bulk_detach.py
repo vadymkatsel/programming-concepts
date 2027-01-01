@@ -518,6 +518,40 @@ def test_bulk_assign_profiles_sql_guards_student_role() -> None:
     assert "AND p.role = 'student'" in query
 
 
+def test_bulk_upsert_preassigned_scopes_update_when_accessible_groups_set() -> None:
+    """bulk_upsert_preassigned_students guards DO UPDATE against out-of-scope moves."""
+    group_id = uuid4()
+    scoped_ids = {group_id}
+
+    conn_scoped = _FakeAsyncConnection([])
+    asyncio.run(
+        roster_repo.bulk_upsert_preassigned_students(
+            conn_scoped,  # type: ignore[arg-type]
+            [("student@kse.org.ua", "Student One", group_id)],
+            accessible_group_ids=scoped_ids,
+        )
+    )
+    assert len(conn_scoped.executed) == 1
+    query_scoped, params_scoped = conn_scoped.executed[0]
+    assert "ON CONFLICT (email) DO UPDATE SET" in query_scoped
+    assert "WHERE public.preassigned_students.group_id IS NULL" in query_scoped
+    assert "OR public.preassigned_students.group_id = ANY(%s)" in query_scoped
+    assert params_scoped[3] == [group_id]
+
+    conn_admin = _FakeAsyncConnection([])
+    asyncio.run(
+        roster_repo.bulk_upsert_preassigned_students(
+            conn_admin,  # type: ignore[arg-type]
+            [("student@kse.org.ua", "Student One", group_id)],
+            accessible_group_ids=None,
+        )
+    )
+    assert len(conn_admin.executed) == 1
+    query_admin, params_admin = conn_admin.executed[0]
+    assert "WHERE public.preassigned_students.group_id" not in query_admin
+    assert len(params_admin) == 3
+
+
 def test_stream_csv_skips_creating_empty_orphaned_group() -> None:
     """A __create__ group whose rows all fail validation must NOT be created in DB."""
     app = create_app(settings=_make_settings())

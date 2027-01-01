@@ -86,6 +86,8 @@ def test_decode_supabase_jwt_valid_hs256() -> None:
         {
             "sub": str(user_id),
             "email": "student@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
             "exp": datetime.now(UTC) + timedelta(minutes=15),
         },
         TEST_JWT_SECRET,
@@ -99,7 +101,7 @@ def test_decode_supabase_jwt_valid_hs256() -> None:
 
 
 def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
-    """Expired, wrong-secret, or malformed JWTs raise 401 UNAUTHORIZED."""
+    """Expired, wrong-secret, bad-aud, or malformed JWTs raise 401 UNAUTHORIZED."""
     settings = _make_settings()
     user_id = str(uuid4())
 
@@ -107,6 +109,8 @@ def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
         {
             "sub": user_id,
             "email": "student@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
             "exp": datetime.now(UTC) - timedelta(minutes=5),
         },
         TEST_JWT_SECRET,
@@ -116,17 +120,73 @@ def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
         {
             "sub": user_id,
             "email": "student@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
             "exp": datetime.now(UTC) + timedelta(minutes=15),
         },
         "completely-different-secret-key-32-bytes",
         algorithm="HS256",
     )
+    missing_aud_token = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "student@kse.org.ua",
+            "iss": "https://example.supabase.co/auth/v1",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    wrong_aud_token = jwt.encode(
+        {
+            "sub": user_id,
+            "email": "student@kse.org.ua",
+            "aud": "anon",
+            "iss": "https://example.supabase.co/auth/v1",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
 
-    for bad_token in (expired_token, wrong_secret_token, "not-a-jwt"):
+    for bad_token in (
+        expired_token,
+        wrong_secret_token,
+        missing_aud_token,
+        wrong_aud_token,
+        "not-a-jwt",
+    ):
         with pytest.raises(AppError) as exc_info:
             decode_supabase_jwt(bad_token, settings)
         assert exc_info.value.status_code == 401
         assert exc_info.value.code == ErrorCode.UNAUTHORIZED
+
+
+@pytest.mark.parametrize("env_name", ["production", "staging"])
+def test_decode_supabase_jwt_rejects_hs256_in_prod_and_staging(env_name: str) -> None:
+    """HS256 tokens are rejected in production and staging environments."""
+    settings = Settings(
+        _env_file=None,
+        app_env=env_name,
+        database_url="",
+        supabase_jwt_secret=TEST_JWT_SECRET,
+        supabase_url="https://example.supabase.co",
+    )
+    token = jwt.encode(
+        {
+            "sub": str(uuid4()),
+            "email": "student@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
+            "exp": datetime.now(UTC) + timedelta(minutes=15),
+        },
+        TEST_JWT_SECRET,
+        algorithm="HS256",
+    )
+    with pytest.raises(AppError) as exc_info:
+        decode_supabase_jwt(token, settings)
+    assert exc_info.value.status_code == 401
+    assert exc_info.value.code == ErrorCode.UNAUTHORIZED
 
 
 def test_email_domain_guard() -> None:
@@ -189,6 +249,7 @@ def test_create_db_pool_hardening_options() -> None:
     assert pool._check is AsyncConnectionPool.check_connection
     assert pool.max_idle == 60
     assert pool.max_lifetime == 300
+    assert pool.kwargs["autocommit"] is True
     assert pool.kwargs["prepare_threshold"] is None
     assert pool.kwargs["keepalives"] == 1
     assert pool.kwargs["keepalives_idle"] == 30
@@ -212,6 +273,7 @@ def test_unhandled_500_returns_error_envelope_with_cors_for_allowed_origin() -> 
         assert allowed_res.status_code == 500
         assert allowed_res.json()["error"]["code"] == "INTERNAL_SERVER_ERROR"
         assert "sensitive db traceback" not in allowed_res.text
+        assert allowed_res.headers.get("cache-control") == "private, no-store"
         assert allowed_res.headers.get("access-control-allow-origin") == "http://localhost:5173"
         assert allowed_res.headers.get("access-control-allow-credentials") == "true"
 
@@ -220,4 +282,53 @@ def test_unhandled_500_returns_error_envelope_with_cors_for_allowed_origin() -> 
             headers={"Origin": "https://evil.example"},
         )
         assert evil_res.status_code == 500
+        assert evil_res.headers.get("cache-control") == "private, no-store"
         assert "access-control-allow-origin" not in evil_res.headers
+
+
+def test_cache_control_middleware_defaults_private_no_store_and_preserves_public() -> None:
+    """Middleware sets private, no-store on /api/v1/* without overriding public course cache."""
+    from collections.abc import AsyncIterator
+    from contextlib import asynccontextmanager
+
+    from app.infra.db import get_db_conn
+
+    class _EmptyCursor:
+        async def execute(self, *_args: object, **_kwargs: object) -> None:
+            pass
+
+        async def fetchone(self) -> None:
+            return None
+
+        async def fetchall(self) -> list[dict[str, object]]:
+            return []
+
+    class _EmptyConn:
+        @asynccontextmanager
+        async def cursor(self) -> AsyncIterator[_EmptyCursor]:
+            yield _EmptyCursor()
+
+    app = create_app(settings=_make_settings())
+    admin = CurrentUser(
+        id=uuid4(),
+        email="admin@kse.org.ua",
+        full_name="Admin",
+        role="superadmin",
+    )
+    app.dependency_overrides[get_current_user] = lambda: admin
+    app.dependency_overrides[get_db_conn] = lambda: _EmptyConn()
+
+    with TestClient(app) as client:
+        res_me = client.get("/api/v1/auth/me")
+        res_users = client.get("/api/v1/users")
+        res_courses = client.get("/api/v1/courses/be/modules")
+
+    assert res_me.status_code == 200
+    assert res_me.headers["cache-control"] == "private, no-store"
+    assert res_users.status_code == 200
+    assert res_users.headers["cache-control"] == "private, no-store"
+    assert res_courses.status_code == 200
+    assert (
+        res_courses.headers["cache-control"]
+        == "public, s-maxage=120, stale-while-revalidate=300"
+    )

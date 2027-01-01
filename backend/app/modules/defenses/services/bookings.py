@@ -388,6 +388,12 @@ async def update_booking(
 
             updates: dict[str, Any] = body.model_dump(exclude_unset=True)
             if "grade" in updates and body.grade is not None:
+                max_grade = float(locked_booking["max_grade"])
+                if body.grade > max_grade:
+                    raise bad_request(
+                        f"Grade cannot exceed assignment max_grade ({max_grade:g}).",
+                        details={"grade": body.grade, "max_grade": max_grade},
+                    )
                 updates["graded_at"] = _utcnow()
                 # Grading an active ticket automatically completes it (P1 Moodle-ready behavior)
                 if "status" not in updates and locked_booking["status"] == "active":
@@ -403,11 +409,22 @@ async def update_booking(
 
             if updates.get("status") == "cancelled":
                 updates["cancelled_at"] = _utcnow()
+            elif (
+                locked_booking["status"] == "cancelled"
+                and updates.get("status") in {"active", "completed", "failed"}
+            ):
+                updates["cancelled_at"] = None
 
             updated = await bookings_repo.update_booking(conn, booking_id, updates)
             if not updated:
                 raise not_found("Booking not found.", details={"booking_id": str(booking_id)})
     except UniqueViolation as exc:
+        constraint = getattr(getattr(exc, "diag", None), "constraint_name", None)
+        if constraint == "uq_occupied_queue_position":
+            raise conflict(
+                "This queue slot is already occupied by another booking.",
+                code=ErrorCode.CONFLICT,
+            ) from exc
         raise conflict(
             "Student already has an active or completed booking for this assignment.",
             code=ErrorCode.ASSIGNMENT_ALREADY_BOOKED,
@@ -444,7 +461,7 @@ async def create_manual_booking(
                     details={"session_id": str(session_id)},
                 )
             ensure_session_owner(user, session["teacher_id"])
-            if student["stream_id"] != session["stream_id"]:
+            if student["stream_id"] != session["stream_id"] or not student["group_is_active"]:
                 raise bad_request(
                     "Student must belong to an active group in this session's stream.",
                     details={

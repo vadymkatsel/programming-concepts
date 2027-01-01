@@ -4,7 +4,7 @@ from typing import Any
 from uuid import UUID
 
 from psycopg import AsyncConnection
-from psycopg.errors import UniqueViolation
+from psycopg.errors import ForeignKeyViolation, UniqueViolation
 
 from app.infra.auth import CurrentUser, UserRole
 from app.infra.errors import ErrorCode, bad_request, conflict, forbidden, not_found
@@ -42,6 +42,7 @@ async def list_users_for_caller(
     stream_id: UUID | None,
     q: str | None,
     unassigned_only: bool,
+    limit: int = 500,
 ) -> list[UserAdminResponse]:
     allowed_group_ids: set[UUID] | None = None
     effective_role: str | None = role
@@ -72,6 +73,7 @@ async def list_users_for_caller(
         search=q.strip() if q and q.strip() else None,
         unassigned_only=unassigned_only,
         allowed_group_ids=allowed_group_ids,
+        limit=limit,
     )
 
 
@@ -103,40 +105,49 @@ async def update_user(
             code=ErrorCode.FORBIDDEN_ROLE,
         )
 
-    target = await repository.get_user_by_id(conn, user_id)
-    if target is None:
-        raise not_found("User not found.", details={"user_id": str(user_id)})
+    try:
+        async with conn.transaction():
+            target = await repository.get_user_by_id(conn, user_id, for_update=True)
+            if target is None:
+                raise not_found("User not found.", details={"user_id": str(user_id)})
 
-    if wants_student_fields:
-        preassigned_group_id: UUID | None = None
-        if current_user.role != "superadmin" and "group_id" in updates:
-            preassigned_group_id = await repository.get_preassigned_group_id_by_email(
-                conn,
-                target.email,
-            )
-        await ensure_can_manage_student(
-            conn,
-            current_user,
-            target_role=target.role,
-            current_group_id=target.group_id,
-            new_group_id=body.group_id,
-            changing_group="group_id" in updates,
-            preassigned_group_id=preassigned_group_id,
-        )
+            if wants_student_fields:
+                preassigned_group_id: UUID | None = None
+                if current_user.role != "superadmin" and "group_id" in updates:
+                    preassigned_group_id = await repository.get_preassigned_group_id_by_email(
+                        conn,
+                        target.email,
+                    )
+                await ensure_can_manage_student(
+                    conn,
+                    current_user,
+                    target_role=target.role,
+                    current_group_id=target.group_id,
+                    new_group_id=body.group_id,
+                    changing_group="group_id" in updates,
+                    preassigned_group_id=preassigned_group_id,
+                )
 
-    if "group_id" in updates and body.group_id is not None:
-        if not await repository.group_exists(conn, body.group_id):
-            raise not_found("Target group not found.", details={"group_id": str(body.group_id)})
+            if "group_id" in updates and body.group_id is not None:
+                if not await repository.group_exists(conn, body.group_id):
+                    raise not_found(
+                        "Target group not found.",
+                        details={"group_id": str(body.group_id)},
+                    )
 
-    async with conn.transaction():
-        await repository.update_user_profile(conn, user_id, updates)
-        if "group_id" in updates:
-            await repository.sync_preassigned_group(
-                conn,
-                email=target.email,
-                full_name=updates.get("full_name", target.full_name),
-                group_id=body.group_id,
-            )
+            await repository.update_user_profile(conn, user_id, updates)
+            if "group_id" in updates:
+                await repository.sync_preassigned_group(
+                    conn,
+                    email=target.email,
+                    full_name=updates.get("full_name", target.full_name),
+                    group_id=body.group_id,
+                )
+    except ForeignKeyViolation as exc:
+        raise not_found(
+            "Target group not found.",
+            details={"group_id": str(body.group_id)} if body.group_id is not None else None,
+        ) from exc
 
     updated = await repository.get_user_by_id(conn, user_id)
     assert updated is not None

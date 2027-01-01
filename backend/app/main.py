@@ -10,6 +10,7 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from app.infra.config import Settings, get_settings
 from app.infra.db import create_db_pool
@@ -36,6 +37,28 @@ class HealthResponse(BaseModel):
     status: Literal["ok"]
     env: str
     db: Literal["connected", "not_configured", "error"]
+
+
+class DefaultNoStoreCacheMiddleware:
+    """Pure ASGI middleware setting private, no-store on /api/v1/* unless already specified."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if scope["type"] != "http" or not scope["path"].startswith("/api/v1/"):
+            await self.app(scope, receive, send)
+            return
+
+        async def _send_with_cache_control(message: Message) -> None:
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers", []))
+                if not any(k.lower() == b"cache-control" for k, _ in headers):
+                    headers.append((b"cache-control", b"private, no-store"))
+                    message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, _send_with_cache_control)
 
 
 def create_app(settings: Settings | None = None) -> FastAPI:
@@ -67,6 +90,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     )
     application.state.settings = resolved_settings
     application.state.db_pool = None
+
+    application.add_middleware(DefaultNoStoreCacheMiddleware)
 
     application.add_middleware(
         CORSMiddleware,

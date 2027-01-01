@@ -235,6 +235,8 @@ async def update_session(
             raise bad_request("ends_at must be strictly after starts_at.")
 
         next_status = body.status if body.status is not None else locked["status"]
+        if next_status == "open" and locked["stream_is_archived"] and locked["status"] != "open":
+            raise bad_request("Cannot open a defense session in an archived stream.")
         now = datetime.now(UTC)
         if next_status == "open" and next_ends <= now:
             raise bad_request("Cannot open a defense session that has already ended.")

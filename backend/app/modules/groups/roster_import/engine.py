@@ -568,8 +568,16 @@ async def import_roster(
                 if item.existing_profile is not None:
                     profile_rows.append((item.existing_profile["id"], gid, item.row.full_name))
 
-            await roster_repo.bulk_upsert_preassigned_students(conn, preassigned_rows)
-            await roster_repo.bulk_assign_profiles_to_groups(conn, profile_rows)
+            await roster_repo.bulk_upsert_preassigned_students(
+                conn,
+                preassigned_rows,
+                accessible_group_ids=accessible_group_ids,
+            )
+            await roster_repo.bulk_assign_profiles_to_groups(
+                conn,
+                profile_rows,
+                accessible_group_ids=accessible_group_ids,
+            )
 
     preview_rows = (
         [

@@ -2,8 +2,10 @@
 
 import asyncio
 import html
+import logging
 import re
 from collections import defaultdict
+from collections.abc import AsyncIterator
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -11,7 +13,8 @@ from urllib.parse import parse_qsl, unquote, urlencode, urlparse, urlunparse
 from uuid import UUID
 
 import httpx
-from fastapi import Response, status
+from fastapi import status
+from fastapi.responses import StreamingResponse
 from psycopg.errors import UniqueViolation
 
 from app.infra.auth import CurrentUser
@@ -36,6 +39,8 @@ from app.modules.defenses.schemas import (
     TeacherTableRowResponse,
 )
 from app.modules.defenses.services.sessions import ensure_session_owner
+
+logger = logging.getLogger(__name__)
 
 _GRADE_EPS = 1e-4
 _MAX_FILE_BYTES = 25 * 1024 * 1024
@@ -628,8 +633,11 @@ async def download_moodle_file(
     user: CurrentUser,
     file_url: str,
     x_moodle_token: str | None,
-) -> Response:
-    """SSRF-safe authenticated proxy for Moodle submission files (never leaks token)."""
+) -> StreamingResponse:
+    """SSRF-safe authenticated streaming proxy for Moodle submission files (never leaks token).
+
+    Pooled connections use autocommit=True, so no idle-in-transaction slot is held while streaming.
+    """
     clean_url = validate_moodle_file_url(file_url, settings.moodle_base_url)
     token, _ = await require_resolved_moodle_token(conn, settings, user.id, x_moodle_token)
 
@@ -638,52 +646,53 @@ async def download_moodle_file(
     query_params["token"] = token
     authed_url = urlunparse(parsed._replace(query=urlencode(query_params)))
 
-    buf = bytearray()
+    client = httpx.AsyncClient(follow_redirects=False, timeout=25.0)
+    upstream: httpx.Response | None = None
     raw_ctype = "application/octet-stream"
     try:
-        async with (
-            httpx.AsyncClient(follow_redirects=False, timeout=25.0) as client,
-            client.stream("GET", authed_url) as upstream,
-        ):
-            if upstream.status_code in (301, 302, 303, 307, 308):
-                raise AppError(
-                    code=ErrorCode.MOODLE_UPSTREAM_ERROR,
-                    message="Unexpected redirect while fetching Moodle file.",
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                )
-            if upstream.status_code != 200:
-                raise AppError(
-                    code=ErrorCode.MOODLE_UPSTREAM_ERROR,
-                    message="Failed to download submission file from Moodle.",
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                )
+        upstream = await client.send(client.build_request("GET", authed_url), stream=True)
+        if upstream.status_code in (301, 302, 303, 307, 308):
+            raise AppError(
+                code=ErrorCode.MOODLE_UPSTREAM_ERROR,
+                message="Unexpected redirect while fetching Moodle file.",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            )
+        if upstream.status_code != 200:
+            raise AppError(
+                code=ErrorCode.MOODLE_UPSTREAM_ERROR,
+                message="Failed to download submission file from Moodle.",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            )
 
-            raw_length = upstream.headers.get("content-length")
-            if raw_length and raw_length.isdigit() and int(raw_length) > _MAX_FILE_BYTES:
-                raise AppError(
-                    code=ErrorCode.MOODLE_UPSTREAM_ERROR,
-                    message="Submission file exceeds the 25 MB proxy limit.",
-                    status_code=status.HTTP_502_BAD_GATEWAY,
-                )
+        raw_length = upstream.headers.get("content-length")
+        if raw_length and raw_length.isdigit() and int(raw_length) > _MAX_FILE_BYTES:
+            raise AppError(
+                code=ErrorCode.MOODLE_UPSTREAM_ERROR,
+                message="Submission file exceeds the 25 MB proxy limit.",
+                status_code=status.HTTP_502_BAD_GATEWAY,
+            )
 
-            raw_ctype = (
-                upstream.headers.get("content-type") or "application/octet-stream"
-            ).split(";")[0]
-
-            async for chunk in upstream.aiter_bytes():
-                if len(buf) + len(chunk) > _MAX_FILE_BYTES:
-                    raise AppError(
-                        code=ErrorCode.MOODLE_UPSTREAM_ERROR,
-                        message="Submission file exceeds the 25 MB proxy limit.",
-                        status_code=status.HTTP_502_BAD_GATEWAY,
-                    )
-                buf.extend(chunk)
+        raw_ctype = (
+            upstream.headers.get("content-type") or "application/octet-stream"
+        ).split(";")[0].strip() or "application/octet-stream"
     except httpx.HTTPError as exc:
+        try:
+            if upstream is not None:
+                await upstream.aclose()
+        finally:
+            await client.aclose()
         raise AppError(
             code=ErrorCode.MOODLE_UPSTREAM_ERROR,
             message="Failed to download submission file from Moodle.",
             status_code=status.HTTP_502_BAD_GATEWAY,
         ) from exc
+    except BaseException:
+        try:
+            if upstream is not None:
+                await upstream.aclose()
+        finally:
+            await client.aclose()
+        raise
 
     safe_ctype = (
         "application/octet-stream"
@@ -691,8 +700,29 @@ async def download_moodle_file(
         else raw_ctype
     )
     filename = _sanitize_download_filename(unquote(Path(parsed.path).name))
-    return Response(
-        content=bytes(buf),
+    assert upstream is not None
+
+    async def _iter_stream() -> AsyncIterator[bytes]:
+        total = 0
+        try:
+            async for chunk in upstream.aiter_bytes():
+                total += len(chunk)
+                if total > _MAX_FILE_BYTES:
+                    logger.warning(
+                        "Aborting Moodle file stream exceeding %d bytes (filename=%s)",
+                        _MAX_FILE_BYTES,
+                        filename,
+                    )
+                    raise RuntimeError("Submission file exceeds the 25 MB proxy limit.")
+                yield chunk
+        finally:
+            try:
+                await upstream.aclose()
+            finally:
+                await client.aclose()
+
+    return StreamingResponse(
+        _iter_stream(),
         media_type=safe_ctype,
         headers={
             "Content-Disposition": f'attachment; filename="{filename}"',

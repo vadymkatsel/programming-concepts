@@ -651,7 +651,7 @@ def test_manual_transfer_and_reorder_swap() -> None:
     }
     app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
         [
-            {"id": student_id, "role": "student", "stream_id": stream_id},
+            {"id": student_id, "role": "student", "stream_id": stream_id, "group_is_active": True},
             full_session,
             [
                 {
@@ -1075,6 +1075,8 @@ def test_update_session_past_window_rules() -> None:
         status: str,
         starts_at: datetime = past_start,
         ends_at: datetime = past_end,
+        *,
+        stream_is_archived: bool = False,
     ) -> dict[str, Any]:
         return {
             "id": session_id,
@@ -1089,6 +1091,7 @@ def test_update_session_past_window_rules() -> None:
             "max_tickets": 8,
             "max_tickets_per_student": 2,
             "status": status,
+            "stream_is_archived": stream_is_archived,
         }
 
     # 1. Reopening an already-ended closed session -> 400
@@ -1172,3 +1175,200 @@ def test_update_session_past_window_rules() -> None:
     assert res_note.status_code == 200
     assert res_note.json()["title"] == "Оновлена назва"
     assert res_note.json()["description"] == "Нотатка"
+
+    # 6. Opening a session on an archived stream -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            _locked(
+                "closed",
+                starts_at=now + timedelta(hours=1),
+                ends_at=now + timedelta(hours=3),
+                stream_is_archived=True,
+            )
+        ]
+    )
+    with TestClient(app) as client:
+        res_archived = client.patch(
+            f"/api/v1/defenses/sessions/{session_id}",
+            json={"status": "open"},
+        )
+    assert res_archived.status_code == 400
+    assert "archived" in res_archived.json()["error"]["message"]
+
+
+def test_booking_invariants_max_grade_restore_cancelled_and_inactive_group() -> None:
+    """Reject grade > max_grade, clear cancelled_at on recovery, block inactive group manual add."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    student_id = uuid4()
+    assignment_id = uuid4()
+    booking_id = uuid4()
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    # 1. grade > max_grade -> 400
+    active_booking = _booking_detail_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        status="active",
+    )
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            active_booking,
+            {"id": session_id, "teacher_id": teacher_id},
+            active_booking,
+        ]
+    )
+    with TestClient(app) as client:
+        res_over = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"grade": 101},
+        )
+    assert res_over.status_code == 400
+    assert "max_grade" in res_over.json()["error"]["message"]
+
+    # 2. cancelled -> active clears cancelled_at = None
+    cancelled_booking = _booking_detail_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        status="cancelled",
+    )
+    restored_booking = {**cancelled_booking, "status": "active"}
+    conn_restore = _FakeAsyncConnection(
+        [
+            cancelled_booking,
+            {"id": session_id, "teacher_id": teacher_id},
+            cancelled_booking,
+            {"id": booking_id},
+            restored_booking,
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn_restore
+    with TestClient(app) as client:
+        res_restore = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"status": "active"},
+        )
+    assert res_restore.status_code == 200
+    assert res_restore.json()["status"] == "active"
+    upd_sql, upd_params = next(
+        (q, p) for q, p in conn_restore.executed if "UPDATE public.defense_bookings" in q
+    )
+    assert "cancelled_at" in upd_sql
+    assert None in upd_params
+
+    # 3. Manual booking for student in inactive group -> 400
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [
+            {"id": student_id, "role": "student", "stream_id": stream_id, "group_is_active": False},
+            {
+                "id": session_id,
+                "teacher_id": teacher_id,
+                "stream_id": stream_id,
+                "max_tickets": 10,
+                "max_tickets_per_student": 2,
+                "status": "open",
+            },
+        ]
+    )
+    with TestClient(app) as client:
+        res_inactive = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/bookings/manual",
+            json={"student_id": str(student_id), "assignment_id": str(assignment_id)},
+        )
+    assert res_inactive.status_code == 400
+    assert "active group" in res_inactive.json()["error"]["message"]
+
+
+def test_restore_cancelled_booking_distinguishes_slot_occupied_conflict() -> None:
+    """Restoring cancelled -> active hitting uq_occupied_queue_position returns 409 CONFLICT."""
+    from types import SimpleNamespace
+
+    from psycopg.errors import UniqueViolation
+
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    student_id = uuid4()
+    assignment_id = uuid4()
+    booking_id = uuid4()
+
+    teacher = _make_user("teacher", user_id=teacher_id)
+    app.dependency_overrides[get_current_user] = lambda: teacher
+
+    cancelled_booking = _booking_detail_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        status="cancelled",
+    )
+
+    class _ConflictConn(_FakeAsyncConnection):
+        def __init__(self, script: list[Any], constraint_name: str) -> None:
+            super().__init__(script)
+            self._constraint_name = constraint_name
+
+        @asynccontextmanager
+        async def cursor(self) -> AsyncIterator[_FakeCursor]:
+            base_cur = _FakeCursor(self._script)
+            constraint_name = self._constraint_name
+
+            class _RaisingCursor:
+                async def execute(self, query: Any, params: Any = None) -> None:
+                    if "UPDATE public.defense_bookings" in str(query):
+                        class _DiagUniqueViolation(UniqueViolation):
+                            @property
+                            def diag(self) -> Any:
+                                return SimpleNamespace(constraint_name=constraint_name)
+
+                        raise _DiagUniqueViolation("duplicate key value violates unique constraint")
+                    await base_cur.execute(query, params)
+
+                async def fetchone(self) -> dict[str, Any] | None:
+                    return await base_cur.fetchone()
+
+                async def fetchall(self) -> list[dict[str, Any]]:
+                    return await base_cur.fetchall()
+
+            yield _RaisingCursor()  # type: ignore[misc]
+
+    # 1. uq_occupied_queue_position -> 409 CONFLICT (slot occupied)
+    app.dependency_overrides[get_db_conn] = lambda: _ConflictConn(
+        [cancelled_booking, {"id": session_id, "teacher_id": teacher_id}, cancelled_booking],
+        "uq_occupied_queue_position",
+    )
+    with TestClient(app) as client:
+        res_slot = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"status": "active"},
+        )
+    assert res_slot.status_code == 409
+    assert res_slot.json()["error"]["code"] == ErrorCode.CONFLICT
+    assert "queue slot" in res_slot.json()["error"]["message"].lower()
+
+    # 2. Other UniqueViolation -> 409 ASSIGNMENT_ALREADY_BOOKED
+    app.dependency_overrides[get_db_conn] = lambda: _ConflictConn(
+        [cancelled_booking, {"id": session_id, "teacher_id": teacher_id}, cancelled_booking],
+        "uq_student_assignment_active_or_completed",
+    )
+    with TestClient(app) as client:
+        res_assign = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"status": "active"},
+        )
+    assert res_assign.status_code == 409
+    assert res_assign.json()["error"]["code"] == ErrorCode.ASSIGNMENT_ALREADY_BOOKED

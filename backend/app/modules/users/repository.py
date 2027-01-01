@@ -45,6 +45,10 @@ def _row_to_user(row: dict[str, Any], teacher_group_ids: list[UUID]) -> UserAdmi
     )
 
 
+def _escape_ilike(value: str) -> str:
+    return value.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+
+
 async def list_users(
     conn: AsyncConnection[dict[str, Any]],
     *,
@@ -54,6 +58,7 @@ async def list_users(
     search: str | None = None,
     unassigned_only: bool = False,
     allowed_group_ids: set[UUID] | None = None,
+    limit: int = 500,
 ) -> list[UserAdminResponse]:
     """List user profiles with optional filters and scope restriction."""
     if allowed_group_ids is not None and not allowed_group_ids:
@@ -76,8 +81,10 @@ async def list_users(
         conditions.append(sql.SQL("p.group_id = ANY(%s)"))
         params.append(list(allowed_group_ids))
     if search:
-        pattern = f"%{search}%"
-        conditions.append(sql.SQL("(p.email ILIKE %s OR p.full_name ILIKE %s)"))
+        pattern = f"%{_escape_ilike(search)}%"
+        conditions.append(
+            sql.SQL("(p.email ILIKE %s ESCAPE '\\' OR p.full_name ILIKE %s ESCAPE '\\')")
+        )
         params.extend([pattern, pattern])
 
     where_sql = (
@@ -92,8 +99,10 @@ async def list_users(
         "LEFT JOIN public.groups AS g ON g.id = p.group_id "
         "LEFT JOIN public.streams AS s ON s.id = g.stream_id "
         "{where} "
-        "ORDER BY p.role DESC, p.full_name ASC, p.email ASC"
+        "ORDER BY p.role DESC, p.full_name ASC, p.email ASC "
+        "LIMIT %s"
     ).format(where=where_sql)
+    params.append(limit)
     async with conn.cursor() as cur:
         await cur.execute(query, tuple(params))
         rows = await cur.fetchall()
@@ -106,18 +115,21 @@ async def list_users(
 async def get_user_by_id(
     conn: AsyncConnection[dict[str, Any]],
     user_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> UserAdminResponse | None:
     """Fetch full admin profile view for a single user by ID."""
+    query = (
+        "SELECT p.id, p.email, p.full_name, p.avatar_url, p.role, p.group_id, "
+        "g.name AS group_name, g.stream_id, s.name AS stream_name, p.created_at "
+        "FROM public.profiles AS p "
+        "LEFT JOIN public.groups AS g ON g.id = p.group_id "
+        "LEFT JOIN public.streams AS s ON s.id = g.stream_id "
+        "WHERE p.id = %s"
+        + (" FOR UPDATE OF p" if for_update else "")
+    )
     async with conn.cursor() as cur:
-        await cur.execute(
-            "SELECT p.id, p.email, p.full_name, p.avatar_url, p.role, p.group_id, "
-            "g.name AS group_name, g.stream_id, s.name AS stream_name, p.created_at "
-            "FROM public.profiles AS p "
-            "LEFT JOIN public.groups AS g ON g.id = p.group_id "
-            "LEFT JOIN public.streams AS s ON s.id = g.stream_id "
-            "WHERE p.id = %s",
-            (user_id,),
-        )
+        await cur.execute(query, (user_id,))
         row = await cur.fetchone()
     if row is None:
         return None
