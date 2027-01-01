@@ -1,13 +1,13 @@
 # Backlog — Programming Concepts Platform
 
-> Живий трекер без Jira: один погляд зверху вниз показує, що зараз у фокусі, що чекає на тебе (`[Ти]`), а що готові робити агенти (`[Агент]`).
+> Живий трекер без Jira: один погляд зверху вниз показує, що зараз у фокусі, що в черзі й що вже завершено.
 
 ---
 
 ## Поточний фокус
 
-- **Етап:** **Wave 3 — P1 (Moodle, Spotlight-онбординг)** (`P1-02`, `P1-03`, `P1-07`) — **Moodle (Етапи A–D + `B2` автоімпорт + `roster_import/` рефакторинг) закомічено (`c148e44`); `P1-07` завершено й на рев'ю.**
-- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 2b** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій»).
+- **Етап:** **Wave 3.5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ** (гілка `refactor/post-mvp-audit`) — **Batch 1 закомічено (`372c0d8`), Batch 2 на рев'ю; далі Batch 3–5 та `OPS-02`.**
+- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 2b** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій») · ✅ **Wave 3** (`P1-02`, `P1-07` закомічено `c148e44` / `ade5e06`; з `P1-03` лишилось лише опційне AI-автооцінювання).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
@@ -15,9 +15,17 @@
 ## Активна черга
 
 ### Wave 3 — P1 (Moodle, Spotlight-онбординг)
-- [x] **[Агент] `P1-02` Moodle у таблиці захисту (Етапи A–D):** RAM-only `MoodleTokenContext` + опційне Fernet-збереження, `moodle_course_id` на потоках + синк завдань, збагачення `GET /table` (4 батч-запити, graceful fallback), `SubmissionPreviewModal`, компактна `TeacherNoteModal`, двостороння синхронізація `moodle-push` / `moodle-pull` (`defense_booking_moodle_sync`), SSRF-безпечний streaming-проксі `GET /moodle-file`, фікси за `code-critic`.
-- [~] **[Агент] `P1-03` Вбудований Moodle-грейдинг:** готовий фундамент `modules/grading/` (`/token/*`, `/moodle/courses/*`), Fernet vault та `B2` автоімпорт груп/студентів із Moodle API (`POST /streams/{id}/import-moodle`); залишилось лише опційне AI-автооцінювання.
-- [x] **[Агент] `P1-07` Інтерактивний spotlight-онбординг + Dia Welcome:** декларативний рушій `shared/tour/` (`SpotlightOverlay`, `WelcomeCurtain` з монохромним frosted-glass ефектом), реєстр `app/onboarding/tours.ts` (4 незалежні тури: `site_home`, `student_defenses`, `teacher_defenses`, `teacher_admin`), auto-skip відсутніх якорів `data-tour`, версіонована `localStorage`-мапа (`pc_tours_seen_v1`, автоматично обробляє перехід `слухач → викладач`), fallback на `OnboardingModal` для студентів на `< 768px`, тимчасовий DEV-only перемикач `DEV · Тури`.
+- [x] **`P1-02` Moodle у таблиці захисту (Етапи A–D):** RAM-only `MoodleTokenContext` + опційне Fernet-збереження, `moodle_course_id` на потоках + синк завдань, збагачення `GET /table` (4 батч-запити, graceful fallback), `SubmissionPreviewModal`, компактна `TeacherNoteModal`, двостороння синхронізація `moodle-push` / `moodle-pull` (`defense_booking_moodle_sync`), SSRF-безпечний streaming-проксі `GET /moodle-file`, фікси за `code-critic`.
+- [~] **`P1-03` Вбудований Moodle-грейдинг:** готовий фундамент `modules/grading/` (`/token/*`, `/moodle/courses/*`), Fernet vault та `B2` автоімпорт груп/студентів із Moodle API (`POST /streams/{id}/import-moodle`); залишилось лише опційне AI-автооцінювання.
+- [x] **`P1-07` Інтерактивний spotlight-онбординг + Dia Welcome:** декларативний рушій `shared/tour/` (`SpotlightOverlay`, `WelcomeCurtain` з монохромним frosted-glass ефектом), реєстр `app/onboarding/tours.ts` (4 незалежні тури: `site_home`, `student_defenses`, `teacher_defenses`, `teacher_admin`), auto-skip відсутніх якорів `data-tour`, версіонована `localStorage`-мапа (`pc_tours_seen_v1`, автоматично обробляє перехід `слухач → викладач`), fallback на `OnboardingModal` для студентів на `< 768px`, тимчасовий DEV-only перемикач `DEV · Тури`.
+
+### Wave 3.5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ
+- [x] **Batch 1 — Безпека та стабільність бекенду (`372c0d8`):** `autocommit=True` у `db.py`, `StreamingResponse` на `moodle-file`, JWT `aud="authenticated"` + `HS256` prod guard, міграція `004_batch1_hardening.sql` (`uq_stream_assignments_stream_moodle`, `left(..., 200/1000)`), `FOR UPDATE` + `role='student'`, pure ASGI `Cache-Control` middleware, `ILIKE` escape + `limit`, інваріанти `bookings`/`sessions`.
+- [x] **Batch 2 — 80/20 оптимізація фронтенду (на рев'ю):** `React.lazy` роути + `PyodideCell` (`ErrorBoundary` + `registerPrintTask`) + `manualChunks` (`716 → 277 kB gzip` на `/`), `MoodleAuthBridge` (0 зворотних імпортів + wipe при зниженні `isStaff`), фікс `parseMoodleTokenInput`, `UpdateLog` → TanStack Query, заміна `filter: blur(...)` на радіальні градієнти, чистка `@codemirror/theme-one-dark` і мертвих `DateTimeInput`-утиліт.
+- [ ] **Batch 3 — Тестовий фундамент:** `backend/tests/conftest.py` із `FakeAsyncConnection(tx_writes)`, заміна mock-echo тестів, `DELETE /sessions`, `401/403` матриця, `MoodleClient` + `caplog`, JWKS ES256, `vitest` на фронті для 5 чистих утиліт.
+- [ ] **Batch 4 — DRY і декомпозиція монолітів:** `AlertBanner`, спільні хелпери (`lastModule`, `user.ts`, `buildQuery`, `pluralUk`, `computeAssignmentMetrics`, `MoodleTokenInput`), розбиття `StreamsTab`, `TeacherQueueTable`, `GroupsTab`, `CsvImportModal`, `SessionFormModal`, `PyodideCell`, `VersionMuseum`.
+- [ ] **Batch 5 — Прибирання мертвого коду й синхронізація доків:** `require_roles`, `require_moodle_token`, `ALREADY_ONBOARDED`, спільні хелпери в `app/infra/`, оновлення `API_CONTRACTS.md` / `DB_SCHEMA.md`.
+- [ ] **`OPS-02` Ізоляція Dev / Prod БД (без спалювання 2-го слоту Supabase Cloud):** локальний стек `supabase start` (Docker: Postgres + GoTrue Auth + Studio) із `supabase db reset` для міграцій і входом за email/password для локальної розробки, щоб прод-база на Supabase залишалася чистою.
 
 ### P2 — Студентський досвід та інтерактивність
 - [ ] `P2-01` **Прогрес, закладки та аналітика (студент + викладач):** чекпоінти пройдених модулів, прогрес-бари по розділах у сайдбарі, особисті закладки ⭐ перед захистом/екзаменом, історія захистів і зведений прогрес груп (`GET /analytics/me`, `GET /analytics/groups?group_id=`).

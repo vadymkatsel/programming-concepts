@@ -108,15 +108,6 @@ export function buildDefaultSessionTitle(startsAtIso: string): string {
   return `Захист · ${TITLE_DATE_FMT.format(new Date(startsAtIso))}`;
 }
 
-export function toLocalDateTimeInput(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-export function fromLocalDateTimeInput(localValue: string): string {
-  return new Date(localValue).toISOString();
-}
-
 export function isHttpUrl(value: string): boolean {
   return /^https?:\/\//i.test(value.trim());
 }

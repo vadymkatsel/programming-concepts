@@ -281,7 +281,7 @@ export function CourseSidebar({ course, activeModule, showHidden = false }: Cour
             <div
               role="listbox"
               aria-label="Доступні курси"
-              className="absolute top-[calc(100%+6px)] left-0 z-50 w-max min-w-full max-w-[320px] overflow-hidden rounded-[10px] border border-border-glass-hover bg-bg-panel-solid p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)]"
+              className="absolute top-[calc(100%+6px)] left-0 z-50 w-max min-w-full max-w-[min(320px,calc(85vw-24px))] overflow-hidden rounded-[10px] border border-border-glass-hover bg-bg-panel-solid p-1 shadow-[0_12px_32px_rgba(0,0,0,0.45)] max-[860px]:max-w-[calc(min(285px,85vw)-24px)]"
             >
               {coursesManifest.map((item) => {
                 const isSelected = item.slug === course.slug;
@@ -317,7 +317,7 @@ export function CourseSidebar({ course, activeModule, showHidden = false }: Cour
                       >
                         {item.code}
                       </span>
-                      <span className="whitespace-nowrap font-sans text-[12.5px] font-semibold">
+                      <span className="min-w-0 truncate font-sans text-[12.5px] font-semibold">
                         {item.title}
                       </span>
                     </span>

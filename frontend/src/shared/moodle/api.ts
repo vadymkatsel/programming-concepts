@@ -18,6 +18,7 @@ export const MOODLE_LAUNCH_COMMAND =
 export interface ParsedMoodleToken {
   token: string;
   extractedFromLaunchUri: boolean;
+  invalidLaunchUri?: boolean;
 }
 
 function tryExtractFromDecoded(decoded: string): string | null {
@@ -75,7 +76,12 @@ export function parseMoodleTokenInput(raw: string): ParsedMoodleToken {
     if (extracted) {
       return { token: extracted, extractedFromLaunchUri: true };
     }
-    return { token: cleaned, extractedFromLaunchUri: false };
+    return { token: '', extractedFromLaunchUri: false, invalidLaunchUri: true };
+  }
+
+  // Reject malformed launch URIs / payloads so raw URIs or privatetokens never leave the browser.
+  if (cleaned.includes('://') || cleaned.includes(':::') || /(?:^|\/)launch\.php/i.test(cleaned)) {
+    return { token: '', extractedFromLaunchUri: false, invalidLaunchUri: true };
   }
 
   // 3. Bare Base64 string encoding `signature:::wstoken:::privatetoken`

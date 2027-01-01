@@ -1,7 +1,7 @@
 import 'katex/dist/katex.min.css';
 import './prose.css';
 
-import { type ReactNode } from 'react';
+import { Component, lazy, type ReactNode, Suspense, useMemo } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
 import { Link } from 'react-router-dom';
 import rehypeKatex from 'rehype-katex';
@@ -13,8 +13,42 @@ import { Callout } from './Callout';
 import { CodeBlock } from './CodeBlock';
 import { MermaidDiagram } from './MermaidDiagram';
 import { createSlugger } from './preprocessQuarto';
-import { PyodideCell } from './PyodideCell';
+import { registerPrintTask } from './printMode';
 import { TabSet } from './TabSet';
+
+type PyodideCellModule = { default: (typeof import('./PyodideCell'))['PyodideCell'] };
+
+let pyodideCellPromise: Promise<PyodideCellModule> | null = null;
+
+function loadPyodideCell(): Promise<PyodideCellModule> {
+  if (!pyodideCellPromise) {
+    pyodideCellPromise = import('./PyodideCell').then((m) => ({ default: m.PyodideCell }));
+    registerPrintTask(pyodideCellPromise);
+  }
+  return pyodideCellPromise;
+}
+
+const LazyPyodideCell = lazy(loadPyodideCell);
+
+interface PyodideErrorBoundaryProps {
+  fallback: ReactNode;
+  children: ReactNode;
+}
+
+class PyodideErrorBoundary extends Component<PyodideErrorBoundaryProps, { hasError: boolean }> {
+  state = { hasError: false };
+
+  static getDerivedStateFromError(): { hasError: boolean } {
+    return { hasError: true };
+  }
+
+  render() {
+    if (this.state.hasError) {
+      return this.props.fallback;
+    }
+    return this.props.children;
+  }
+}
 
 export interface MarkdownRendererProps {
   markdown: string;
@@ -105,115 +139,126 @@ function rehypeHeadingIds() {
 }
 
 export function MarkdownRenderer({ markdown }: MarkdownRendererProps) {
-  const components: ExtendedComponents = {
-    h2: ({ id, children, ...rest }) => (
-      <h2 id={id} {...rest}>
-        {id && (
-          <a href={`#${id}`} className="course-heading-anchor" aria-hidden="true">
-            #
-          </a>
-        )}
-        {children}
-      </h2>
-    ),
-    h3: ({ id, children, ...rest }) => (
-      <h3 id={id} {...rest}>
-        {id && (
-          <a href={`#${id}`} className="course-heading-anchor" aria-hidden="true">
-            #
-          </a>
-        )}
-        {children}
-      </h3>
-    ),
-    a: ({ href, className, children, ...rest }) => {
-      if (href && href.startsWith('/courses/')) {
-        return (
-          <Link to={href} className={className}>
-            {children}
-          </Link>
-        );
-      }
-      const isExternal = href && (href.startsWith('http://') || href.startsWith('https://'));
-      return (
-        <a
-          href={href}
-          className={className}
-          target={isExternal ? '_blank' : undefined}
-          rel={isExternal ? 'noopener noreferrer' : undefined}
-          {...rest}
-        >
+  const components = useMemo<ExtendedComponents>(
+    () => ({
+      h2: ({ id, children, ...rest }) => (
+        <h2 id={id} {...rest}>
+          {id && (
+            <a href={`#${id}`} className="course-heading-anchor" aria-label="Посилання на розділ">
+              #
+            </a>
+          )}
           {children}
-        </a>
-      );
-    },
-    pre: ({ children }) => {
-      // Unwrap <pre> so CodeBlock / PyodideCell / MermaidDiagram control their own container
-      return <>{children}</>;
-    },
-    code: ({ className, children, ...rest }) => {
-      const rawText = String(children ?? '');
-      const isBlock = Boolean(className?.includes('language-')) || rawText.includes('\n');
-
-      if (!isBlock) {
+        </h2>
+      ),
+      h3: ({ id, children, ...rest }) => (
+        <h3 id={id} {...rest}>
+          {id && (
+            <a href={`#${id}`} className="course-heading-anchor" aria-label="Посилання на розділ">
+              #
+            </a>
+          )}
+          {children}
+        </h3>
+      ),
+      a: ({ href, className, children, ...rest }) => {
+        if (href?.startsWith('/courses/')) {
+          return (
+            <Link to={href} className={className}>
+              {children}
+            </Link>
+          );
+        }
+        const isExternal = href && (href.startsWith('http://') || href.startsWith('https://'));
         return (
-          <code className="course-inline-code" {...rest}>
+          <a
+            href={href}
+            className={className}
+            target={isExternal ? '_blank' : undefined}
+            rel={isExternal ? 'noopener noreferrer' : undefined}
+            {...rest}
+          >
             {children}
-          </code>
+          </a>
         );
-      }
+      },
+      pre: ({ children }) => {
+        // Unwrap <pre> so CodeBlock / PyodideCell / MermaidDiagram control their own container
+        return <>{children}</>;
+      },
+      code: ({ className, children, ...rest }) => {
+        const rawText = String(children ?? '');
+        const isBlock = Boolean(className?.includes('language-')) || rawText.includes('\n');
 
-      const { language, filename, collapsed, autoRun } = parseCodeMeta(className);
-      const lowerLang = language.toLowerCase();
+        if (!isBlock) {
+          return (
+            <code className="course-inline-code" {...rest}>
+              {children}
+            </code>
+          );
+        }
 
-      if (lowerLang === 'pyodide') {
-        return <PyodideCell initialCode={rawText} autoRun={autoRun} />;
-      }
+        const { language, filename, collapsed, autoRun } = parseCodeMeta(className);
+        const lowerLang = language.toLowerCase();
 
-      if (lowerLang === 'mermaid') {
-        return <MermaidDiagram chart={rawText} />;
-      }
+        if (lowerLang === 'pyodide') {
+          const cleanCode = rawText.replace(/^\n+|\n+$/g, '');
+          const staticFallback = <CodeBlock code={cleanCode} language="python" />;
+          return (
+            <PyodideErrorBoundary fallback={staticFallback}>
+              <Suspense fallback={staticFallback}>
+                <LazyPyodideCell initialCode={rawText} autoRun={autoRun} />
+              </Suspense>
+            </PyodideErrorBoundary>
+          );
+        }
 
-      return (
-        <CodeBlock
-          code={rawText}
-          language={language}
-          filename={filename}
-          collapsed={collapsed}
-        />
-      );
-    },
-    table: ({ children, ...rest }) => (
-      <div className="course-table-wrap">
-        <table {...rest}>{children}</table>
-      </div>
-    ),
-    img: ({ src, alt, ...rest }) => (
-      <img src={src} alt={alt ?? ''} loading="lazy" className="course-img" {...rest} />
-    ),
-    'quarto-callout': (props) => {
-      const variant = typeof props['data-variant'] === 'string' ? props['data-variant'] : 'note';
-      const title = typeof props['data-title'] === 'string' ? props['data-title'] : undefined;
-      const collapsible = props['data-collapse'] === 'true';
-      const appearance =
-        typeof props['data-appearance'] === 'string' ? props['data-appearance'] : 'default';
+        if (lowerLang === 'mermaid') {
+          return <MermaidDiagram chart={rawText} />;
+        }
 
-      return (
-        <Callout
-          variant={variant}
-          title={title}
-          collapsible={collapsible}
-          appearance={appearance}
-        >
-          {props.children}
-        </Callout>
-      );
-    },
-    'quarto-tabset': ({ children }) => <TabSet>{children}</TabSet>,
-    'quarto-tab': ({ children }) => <>{children}</>,
-    'quarto-columns': ({ children }) => <div className="course-columns">{children}</div>,
-    'quarto-column': ({ children }) => <div className="course-column">{children}</div>,
-  };
+        return (
+          <CodeBlock
+            code={rawText}
+            language={language}
+            filename={filename}
+            collapsed={collapsed}
+          />
+        );
+      },
+      table: ({ children, ...rest }) => (
+        <div className="course-table-wrap">
+          <table {...rest}>{children}</table>
+        </div>
+      ),
+      img: ({ src, alt, ...rest }) => (
+        <img src={src} alt={alt ?? ''} loading="lazy" className="course-img" {...rest} />
+      ),
+      'quarto-callout': (props) => {
+        const variant = typeof props['data-variant'] === 'string' ? props['data-variant'] : 'note';
+        const title = typeof props['data-title'] === 'string' ? props['data-title'] : undefined;
+        const collapsible = props['data-collapse'] === 'true';
+        const appearance =
+          typeof props['data-appearance'] === 'string' ? props['data-appearance'] : 'default';
+
+        return (
+          <Callout
+            variant={variant}
+            title={title}
+            collapsible={collapsible}
+            appearance={appearance}
+          >
+            {props.children}
+          </Callout>
+        );
+      },
+      'quarto-tabset': ({ children }) => <TabSet>{children}</TabSet>,
+      'quarto-tab': ({ children }) => <>{children}</>,
+      'quarto-columns': ({ children }) => <div className="course-columns">{children}</div>,
+      'quarto-column': ({ children }) => <div className="course-column">{children}</div>,
+    }),
+    [],
+  );
 
   return (
     <div className="course-prose">

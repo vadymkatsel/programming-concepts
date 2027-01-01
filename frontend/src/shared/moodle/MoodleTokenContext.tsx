@@ -6,9 +6,9 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
 } from 'react';
-import { useAuth } from '@/features/auth';
 import { fetchMoodleTokenStatus, type MoodleTokenVerifyResponse, verifyMoodleToken } from './api';
 
 export interface MoodleAccountSummary {
@@ -43,26 +43,39 @@ const MOODLE_TOKEN_STATUS_KEY = ['moodle', 'token-status'] as const;
 
 const MoodleTokenContext = createContext<MoodleTokenContextValue | null>(null);
 
-export function MoodleTokenProvider({ children }: { children: ReactNode }) {
-  const { session, user } = useAuth();
+export interface MoodleTokenProviderProps {
+  userId: string | null;
+  isStaff: boolean;
+  children: ReactNode;
+}
+
+export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenProviderProps) {
   const queryClient = useQueryClient();
-  const isStaff = Boolean(session && user && (user.role === 'teacher' || user.role === 'superadmin'));
 
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionAccount, setSessionAccount] = useState<MoodleAccountSummary | null>(null);
   const [tokenVersion, setTokenVersion] = useState(0);
 
-  // Always wipe RAM token when the authenticated user changes or signs out.
-  const currentUserId = user?.id ?? null;
+  // Always wipe RAM token and status cache on user change, logout, or staff demotion.
+  const authGenRef = useRef(0);
+  const prevUserIdRef = useRef<string | null>(userId);
+  const prevIsStaffRef = useRef<boolean>(isStaff);
   useEffect(() => {
-    void currentUserId;
-    setSessionToken(null);
-    setSessionAccount(null);
-    setTokenVersion((v) => v + 1);
-  }, [currentUserId]);
+    const userChanged = prevUserIdRef.current !== userId;
+    const demoted = prevIsStaffRef.current && !isStaff;
+    prevUserIdRef.current = userId;
+    prevIsStaffRef.current = isStaff;
+    if (userChanged || demoted) {
+      authGenRef.current += 1;
+      setSessionToken(null);
+      setSessionAccount(null);
+      setTokenVersion((v) => v + 1);
+      queryClient.removeQueries({ queryKey: MOODLE_TOKEN_STATUS_KEY });
+    }
+  }, [userId, isStaff, queryClient]);
 
   const statusQuery = useQuery({
-    queryKey: [...MOODLE_TOKEN_STATUS_KEY, currentUserId],
+    queryKey: [...MOODLE_TOKEN_STATUS_KEY, userId],
     queryFn: fetchMoodleTokenStatus,
     enabled: isStaff,
     staleTime: 60_000,
@@ -70,8 +83,12 @@ export function MoodleTokenProvider({ children }: { children: ReactNode }) {
   });
 
   const connectSessionToken = useCallback(async (rawToken: string) => {
+    const gen = authGenRef.current;
     const trimmed = rawToken.trim();
     const verified = await verifyMoodleToken(trimmed);
+    if (authGenRef.current !== gen) {
+      return verified;
+    }
     setSessionToken(trimmed);
     setSessionAccount({
       moodle_user_id: verified.moodle_user_id,
@@ -110,8 +127,8 @@ export function MoodleTokenProvider({ children }: { children: ReactNode }) {
       hasSessionToken,
       hasSavedToken,
       encryptionAvailable,
-      savedUpdatedAt: statusQuery.data?.updated_at ?? null,
-      savedConsentVersion: statusQuery.data?.consent_version ?? null,
+      savedUpdatedAt: isStaff ? (statusQuery.data?.updated_at ?? null) : null,
+      savedConsentVersion: isStaff ? (statusQuery.data?.consent_version ?? null) : null,
       statusLoading: isStaff && statusQuery.isLoading,
       isConnected: hasSessionToken || hasSavedToken,
       mode,

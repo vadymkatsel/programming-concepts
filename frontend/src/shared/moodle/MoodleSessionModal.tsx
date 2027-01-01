@@ -52,7 +52,13 @@ export function MoodleConnectionControl({ className, size = 'sm' }: MoodleConnec
 
   const handleConnect = async (e: FormEvent) => {
     e.preventDefault();
-    const { token } = parseMoodleTokenInput(tokenInput);
+    const { token, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
+    if (invalidLaunchUri) {
+      setErrorMsg(
+        'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
+      );
+      return;
+    }
     if (token.length < 8) {
       setErrorMsg('Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).');
       return;
@@ -164,6 +170,13 @@ export function MoodleConnectionControl({ className, size = 'sm' }: MoodleConnec
               <span className="font-mono text-[10.5px] text-[var(--status-success-fg)] tabular-nums">
                 Розпізнано launch-токен: локально буде витягнуто wstoken (
                 {parsedPreview.token.length} симв.).
+              </span>
+            )}
+            {parsedPreview.invalidLaunchUri && (
+              <span className="font-sans text-[11px] text-[var(--status-danger-fg)]">
+                Не вдалося витягти токен із цього посилання — скопіюй повний рядок{' '}
+                <span className="font-mono">moodlemobile://token=...</span> або сам 32-символьний
+                токен.
               </span>
             )}
             <MoodleTokenHelp />

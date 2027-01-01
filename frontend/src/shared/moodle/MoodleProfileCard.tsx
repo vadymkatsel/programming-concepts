@@ -89,7 +89,14 @@ export function MoodleProfileCard() {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    const { token, extractedFromLaunchUri } = parseMoodleTokenInput(tokenInput);
+    const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
+    if (invalidLaunchUri) {
+      setFeedback({
+        type: 'error',
+        text: 'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
+      });
+      return;
+    }
     if (token.length < 8) {
       setFeedback({
         type: 'error',
@@ -127,7 +134,14 @@ export function MoodleProfileCard() {
   };
 
   const handleUseSessionOnly = async () => {
-    const { token, extractedFromLaunchUri } = parseMoodleTokenInput(tokenInput);
+    const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
+    if (invalidLaunchUri) {
+      setFeedback({
+        type: 'error',
+        text: 'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
+      });
+      return;
+    }
     if (token.length < 8) {
       setFeedback({
         type: 'error',
@@ -317,6 +331,13 @@ export function MoodleProfileCard() {
                 <span className="font-mono text-[10.5px] text-[var(--status-success-fg)] tabular-nums">
                   Розпізнано launch-токен: локально буде витягнуто wstoken (
                   {parsedPreview.token.length} симв.).
+                </span>
+              )}
+              {parsedPreview.invalidLaunchUri && (
+                <span className="font-sans text-[11px] text-[var(--status-danger-fg)]">
+                  Не вдалося витягти токен із цього посилання — скопіюй повний рядок{' '}
+                  <span className="font-mono">moodlemobile://token=...</span> або сам 32-символьний
+                  токен.
                 </span>
               )}
             </div>
