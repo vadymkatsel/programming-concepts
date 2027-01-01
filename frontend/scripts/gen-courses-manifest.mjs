@@ -17,7 +17,7 @@ const outputPath = path.join(
 );
 
 const VALID_THEMES = new Set(['amber', 'emerald', 'indigo', 'default']);
-const VALID_STATUSES = new Set(['active', 'done']);
+const VALID_STATUSES = new Set(['active', 'done', 'wip']);
 
 /**
  * Normalize a relative file path to a POSIX slug without `.md` extension.

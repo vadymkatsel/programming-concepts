@@ -1,6 +1,7 @@
 import MiniSearch, { type SearchResult } from 'minisearch';
 import {
   type CourseSection,
+  type CourseStatus,
   type CourseTheme,
   coursesManifest,
   getVisibleSections,
@@ -16,7 +17,7 @@ import type {
 interface ModuleLookupMeta {
   courseCode: string;
   courseTheme: CourseTheme;
-  courseStatus: 'active' | 'done';
+  courseStatus: CourseStatus;
   sectionTitle: string;
   moduleTitle: string;
 }
@@ -43,7 +44,7 @@ function buildVisibleModuleMetaMap(): Map<string, ModuleLookupMeta> {
     courseSlug: string,
     courseCode: string,
     courseTheme: CourseTheme,
-    courseStatus: 'active' | 'done',
+    courseStatus: CourseStatus,
   ) => {
     for (const section of sections) {
       for (const item of section.items) {

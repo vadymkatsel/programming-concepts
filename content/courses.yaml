@@ -4,13 +4,63 @@
 # Optional object item form: { slug: "path/to/module", title: "Override Title", visible: false }
 
 courses:
+  - slug: math
+    code: MATH
+    title: "Математика"
+    description: "Математичні алгоритми, логіка та основи програмування"
+    pathLabel: "/courses/math-course/"
+    status: wip
+    statusLabel: "В розробці"
+    theme: indigo
+    sections:
+      - title: "Огляд"
+        items:
+          - index
+
+      - title: "Змінні, типи даних. Математичні операції в Python"
+        items:
+          - variables-data-types-operations-practice
+
+      - title: "Списки"
+        items:
+          - lists-practice
+
+      - title: "Функції"
+        items:
+          - functions-practice
+
+      - title: "Основи Git"
+        items:
+          - git-practice
+
+      - title: "Словники. List Comprehension"
+        items:
+          - dictionaries-lc-practice
+
+      - title: "Базова робота з файлами. Обробка помилок"
+        items:
+          - file-basics-error-handling-practice
+
+      - title: "Обробка даних з JSON та CSV"
+        items:
+          - json-csv-basics
+
+      - title: "Вступ до ООП"
+        items:
+          - intro-to-oop/intro-to-oop-practice
+
+      - title: "Базова робота з бібліотеками"
+        items:
+          - libraries/pandas-matplotlib-practice
+          - libraries/numpy-practice
+
   - slug: be
     code: BE
     title: "Бізнес Економіка"
     description: "Прикладний аналіз бізнес-даних та робота з ключовими показниками"
     pathLabel: "/courses/be-course/"
-    status: active
-    statusLabel: "Активний"
+    status: done
+    statusLabel: "Завершений"
     theme: amber
     sections:
       - title: "Огляд"
@@ -162,53 +212,3 @@ courses:
         items:
           - miscellaneous/midterm-prep
           - miscellaneous/pre-final-recap
-
-  - slug: math
-    code: MATH
-    title: "Математика"
-    description: "Математичні алгоритми, логіка та основи програмування"
-    pathLabel: "/courses/math-course/"
-    status: done
-    statusLabel: "Завершений"
-    theme: indigo
-    sections:
-      - title: "Огляд"
-        items:
-          - index
-
-      - title: "Змінні, типи даних. Математичні операції в Python"
-        items:
-          - variables-data-types-operations-practice
-
-      - title: "Списки"
-        items:
-          - lists-practice
-
-      - title: "Функції"
-        items:
-          - functions-practice
-
-      - title: "Основи Git"
-        items:
-          - git-practice
-
-      - title: "Словники. List Comprehension"
-        items:
-          - dictionaries-lc-practice
-
-      - title: "Базова робота з файлами. Обробка помилок"
-        items:
-          - file-basics-error-handling-practice
-
-      - title: "Обробка даних з JSON та CSV"
-        items:
-          - json-csv-basics
-
-      - title: "Вступ до ООП"
-        items:
-          - intro-to-oop/intro-to-oop-practice
-
-      - title: "Базова робота з бібліотеками"
-        items:
-          - libraries/pandas-matplotlib-practice
-          - libraries/numpy-practice

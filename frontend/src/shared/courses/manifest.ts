@@ -1,7 +1,7 @@
 import { coursesManifest } from './manifest.generated';
 import type { CourseMeta, CourseModuleItem, CourseSection } from './types';
 
-export type { CourseMeta, CourseModuleItem, CourseSection, CourseTheme } from './types';
+export type { CourseMeta, CourseModuleItem, CourseSection, CourseStatus, CourseTheme } from './types';
 export { coursesManifest };
 
 const moduleFiles = import.meta.glob<string>('../../../../content/courses/**/*.md', {

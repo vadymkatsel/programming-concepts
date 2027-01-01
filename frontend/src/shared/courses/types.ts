@@ -1,4 +1,5 @@
 export type CourseTheme = 'amber' | 'emerald' | 'indigo' | 'default';
+export type CourseStatus = 'active' | 'done' | 'wip';
 
 export interface CourseModuleItem {
   slug: string;
@@ -20,7 +21,7 @@ export interface CourseMeta {
   title: string;
   description: string;
   pathLabel: string;
-  status: 'active' | 'done';
+  status: CourseStatus;
   statusLabel: string;
   theme: CourseTheme;
   sections: CourseSection[];

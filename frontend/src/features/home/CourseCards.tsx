@@ -2,6 +2,7 @@ import { ArrowUpRight } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import {
   type CourseMeta,
+  type CourseStatus,
   type CourseTheme,
   countVisibleModules,
   coursesManifest,
@@ -14,6 +15,12 @@ const CARD_THEME_CLASS: Record<CourseTheme, string> = {
   emerald: styles.cardEbd,
   indigo: styles.cardMath,
   default: styles.cardDefault,
+};
+
+const STATUS_CLASS: Record<CourseStatus, string> = {
+  active: styles.statusActive,
+  wip: styles.statusWip,
+  done: styles.statusDone,
 };
 
 function CourseCardItem({ course }: { course: CourseMeta }) {
@@ -52,12 +59,7 @@ function CourseCardItem({ course }: { course: CourseMeta }) {
           )}
         >
           <div className="flex items-center gap-2.5">
-            <span
-              className={cn(
-                styles.statusPill,
-                course.status === 'active' ? styles.statusActive : styles.statusDone,
-              )}
-            >
+            <span className={cn(styles.statusPill, STATUS_CLASS[course.status])}>
               {course.statusLabel}
             </span>
             <span className="font-mono text-[11px] tabular-nums text-text-dim">

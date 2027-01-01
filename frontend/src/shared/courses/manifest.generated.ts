@@ -3,13 +3,149 @@ import type { CourseMeta } from './types';
 
 export const coursesManifest: CourseMeta[] = [
   {
+    "slug": "math",
+    "code": "MATH",
+    "title": "Математика",
+    "description": "Математичні алгоритми, логіка та основи програмування",
+    "pathLabel": "/courses/math-course/",
+    "status": "wip",
+    "statusLabel": "В розробці",
+    "theme": "indigo",
+    "sections": [
+      {
+        "title": "Огляд",
+        "items": [
+          {
+            "slug": "index",
+            "title": "👋🏻 Вітаємо на курсі!",
+            "filePath": "math/index.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Змінні, типи даних. Математичні операції в Python",
+        "items": [
+          {
+            "slug": "variables-data-types-operations-practice",
+            "title": "Practice Session 2",
+            "filePath": "math/variables-data-types-operations-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Списки",
+        "items": [
+          {
+            "slug": "lists-practice",
+            "title": "Practice Session 6",
+            "filePath": "math/lists-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Функції",
+        "items": [
+          {
+            "slug": "functions-practice",
+            "title": "Practice Session 8",
+            "filePath": "math/functions-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Основи Git",
+        "items": [
+          {
+            "slug": "git-practice",
+            "title": "Practice Session 9",
+            "filePath": "math/git-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Словники. List Comprehension",
+        "items": [
+          {
+            "slug": "dictionaries-lc-practice",
+            "title": "Practice Session 10",
+            "filePath": "math/dictionaries-lc-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Базова робота з файлами. Обробка помилок",
+        "items": [
+          {
+            "slug": "file-basics-error-handling-practice",
+            "title": "Practice Session 12",
+            "filePath": "math/file-basics-error-handling-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Обробка даних з JSON та CSV",
+        "items": [
+          {
+            "slug": "json-csv-basics",
+            "title": "Practice Session 13",
+            "filePath": "math/json-csv-basics.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Вступ до ООП",
+        "items": [
+          {
+            "slug": "intro-to-oop/intro-to-oop-practice",
+            "title": "Practice Session 14",
+            "filePath": "math/intro-to-oop/intro-to-oop-practice.md",
+            "visible": true
+          }
+        ]
+      },
+      {
+        "title": "Базова робота з бібліотеками",
+        "items": [
+          {
+            "slug": "libraries/pandas-matplotlib-practice",
+            "title": "Practice Session 15",
+            "filePath": "math/libraries/pandas-matplotlib-practice.md",
+            "visible": true
+          },
+          {
+            "slug": "libraries/numpy-practice",
+            "title": "Practice Session 16",
+            "filePath": "math/libraries/numpy-practice.md",
+            "visible": true
+          }
+        ]
+      }
+    ],
+    "drafts": [
+      {
+        "slug": "lists-practice-not-approved",
+        "title": "Practice Session 6",
+        "filePath": "math/lists-practice-not-approved.md",
+        "visible": false
+      }
+    ]
+  },
+  {
     "slug": "be",
     "code": "BE",
     "title": "Бізнес Економіка",
     "description": "Прикладний аналіз бізнес-даних та робота з ключовими показниками",
     "pathLabel": "/courses/be-course/",
-    "status": "active",
-    "statusLabel": "Активний",
+    "status": "done",
+    "statusLabel": "Завершений",
     "theme": "amber",
     "sections": [
       {
@@ -478,141 +614,5 @@ export const coursesManifest: CourseMeta[] = [
       }
     ],
     "drafts": []
-  },
-  {
-    "slug": "math",
-    "code": "MATH",
-    "title": "Математика",
-    "description": "Математичні алгоритми, логіка та основи програмування",
-    "pathLabel": "/courses/math-course/",
-    "status": "done",
-    "statusLabel": "Завершений",
-    "theme": "indigo",
-    "sections": [
-      {
-        "title": "Огляд",
-        "items": [
-          {
-            "slug": "index",
-            "title": "👋🏻 Вітаємо на курсі!",
-            "filePath": "math/index.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Змінні, типи даних. Математичні операції в Python",
-        "items": [
-          {
-            "slug": "variables-data-types-operations-practice",
-            "title": "Practice Session 2",
-            "filePath": "math/variables-data-types-operations-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Списки",
-        "items": [
-          {
-            "slug": "lists-practice",
-            "title": "Practice Session 6",
-            "filePath": "math/lists-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Функції",
-        "items": [
-          {
-            "slug": "functions-practice",
-            "title": "Practice Session 8",
-            "filePath": "math/functions-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Основи Git",
-        "items": [
-          {
-            "slug": "git-practice",
-            "title": "Practice Session 9",
-            "filePath": "math/git-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Словники. List Comprehension",
-        "items": [
-          {
-            "slug": "dictionaries-lc-practice",
-            "title": "Practice Session 10",
-            "filePath": "math/dictionaries-lc-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Базова робота з файлами. Обробка помилок",
-        "items": [
-          {
-            "slug": "file-basics-error-handling-practice",
-            "title": "Practice Session 12",
-            "filePath": "math/file-basics-error-handling-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Обробка даних з JSON та CSV",
-        "items": [
-          {
-            "slug": "json-csv-basics",
-            "title": "Practice Session 13",
-            "filePath": "math/json-csv-basics.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Вступ до ООП",
-        "items": [
-          {
-            "slug": "intro-to-oop/intro-to-oop-practice",
-            "title": "Practice Session 14",
-            "filePath": "math/intro-to-oop/intro-to-oop-practice.md",
-            "visible": true
-          }
-        ]
-      },
-      {
-        "title": "Базова робота з бібліотеками",
-        "items": [
-          {
-            "slug": "libraries/pandas-matplotlib-practice",
-            "title": "Practice Session 15",
-            "filePath": "math/libraries/pandas-matplotlib-practice.md",
-            "visible": true
-          },
-          {
-            "slug": "libraries/numpy-practice",
-            "title": "Practice Session 16",
-            "filePath": "math/libraries/numpy-practice.md",
-            "visible": true
-          }
-        ]
-      }
-    ],
-    "drafts": [
-      {
-        "slug": "lists-practice-not-approved",
-        "title": "Practice Session 6",
-        "filePath": "math/lists-practice-not-approved.md",
-        "visible": false
-      }
-    ]
   }
 ];
