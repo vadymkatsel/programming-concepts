@@ -1,7 +1,7 @@
-import { AlertCircle, ArrowDownToLine, ArrowUpFromLine, Loader2 } from 'lucide-react';
+import { ArrowDownToLine, ArrowUpFromLine, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, Modal } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Modal } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { usePullSessionGradesFromMoodle, usePushSessionGradesToMoodle } from '../hooks';
 import type { TeacherTableRow } from '../types';
@@ -240,15 +240,7 @@ export function MoodlePushModal({
           </label>
         )}
 
-        {inlineError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
-          >
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span>{inlineError}</span>
-          </div>
-        )}
+        {inlineError && <AlertBanner variant="danger">{inlineError}</AlertBanner>}
 
         <div className="flex items-center justify-end gap-2 border-t border-border-subtle pt-3">
           <Button
@@ -423,15 +415,7 @@ export function MoodlePullModal({
           </div>
         )}
 
-        {inlineError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
-          >
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span>{inlineError}</span>
-          </div>
-        )}
+        {inlineError && <AlertBanner variant="danger">{inlineError}</AlertBanner>}
 
         <div className="flex items-center justify-end gap-2 border-t border-border-subtle pt-3">
           <Button

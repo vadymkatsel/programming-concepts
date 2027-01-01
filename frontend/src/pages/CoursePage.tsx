@@ -6,6 +6,7 @@ import { useAuth } from '@/features/auth';
 import styles from '@/features/courses/CourseReader.module.css';
 import { CourseSidebar } from '@/features/courses/CourseSidebar';
 import { CourseToc } from '@/features/courses/CourseToc';
+import { writeLastModule } from '@/shared/courses/lastModule';
 import {
   findCourseModule,
   flattenCourseModules,
@@ -121,20 +122,13 @@ export function CoursePage() {
 
   useEffect(() => {
     if (status !== 'ready' || !course || isHiddenModule || isWaitingForOverrides) return;
-    try {
-      const title = doc?.title ?? currentModule?.title ?? course.title;
-      localStorage.setItem(
-        'pc_last_module',
-        JSON.stringify({
-          courseSlug: course.slug,
-          courseCode: course.code,
-          moduleSlug: normalizedModuleSlug,
-          title,
-        }),
-      );
-    } catch {
-      // Ignore storage errors
-    }
+    const title = doc?.title ?? currentModule?.title ?? course.title;
+    writeLastModule({
+      courseSlug: course.slug,
+      courseCode: course.code,
+      moduleSlug: normalizedModuleSlug,
+      title,
+    });
   }, [
     status,
     course,

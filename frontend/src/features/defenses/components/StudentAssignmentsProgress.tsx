@@ -1,11 +1,11 @@
-import { AlertCircle, ClipboardList, Loader2 } from 'lucide-react';
+import { ClipboardList, Loader2 } from 'lucide-react';
 import { useMemo } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { Badge, type BadgeProps, Button } from '@/shared/ui';
+import { AlertBanner, Badge, type BadgeProps, Button } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useDefenseStreamAssignments } from '../hooks';
 import type { DefenseStreamAssignment } from '../types';
-import { formatGrade } from '../utils';
+import { computeAssignmentMetrics, formatGrade } from '../utils';
 
 export interface StudentAssignmentsProgressProps {
   streamId: string | null;
@@ -33,27 +33,7 @@ export function StudentAssignmentsProgress({ streamId }: StudentAssignmentsProgr
     );
   }, [assignmentsQuery.data]);
 
-  const metrics = useMemo(() => {
-    const totalCount = sortedAssignments.length;
-    const completedCount = sortedAssignments.filter((a) => a.my_status === 'completed').length;
-    const inQueueCount = sortedAssignments.filter((a) => a.my_status === 'active').length;
-    const gradedItems = sortedAssignments.filter((a) => a.my_grade !== null);
-    const earnedSum =
-      Math.round(gradedItems.reduce((sum, a) => sum + (a.my_grade ?? 0), 0) * 100) / 100;
-    const totalMaxSum =
-      Math.round(sortedAssignments.reduce((sum, a) => sum + a.max_grade, 0) * 100) / 100;
-    const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-
-    return {
-      totalCount,
-      completedCount,
-      inQueueCount,
-      gradedCount: gradedItems.length,
-      earnedSum,
-      totalMaxSum,
-      progressPercent,
-    };
-  }, [sortedAssignments]);
+  const metrics = useMemo(() => computeAssignmentMetrics(sortedAssignments), [sortedAssignments]);
 
   if (!streamId) {
     return null;
@@ -101,20 +81,17 @@ export function StudentAssignmentsProgress({ streamId }: StudentAssignmentsProgr
       )}
 
       {assignmentsQuery.isError && (
-        <div
-          role="alert"
-          className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5"
+        <AlertBanner
+          variant="danger"
+          className="gap-3 rounded-[10px] px-4 py-3.5 text-sm"
+          action={
+            <Button variant="secondary" size="sm" onClick={() => void assignmentsQuery.refetch()}>
+              Спробувати ще раз
+            </Button>
+          }
         >
-          <div className="flex min-w-0 items-start gap-2.5 font-sans text-sm text-[var(--status-danger-fg)]">
-            <AlertCircle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 break-words">
-              {formatDefenseError(assignmentsQuery.error)}
-            </span>
-          </div>
-          <Button variant="secondary" size="sm" onClick={() => void assignmentsQuery.refetch()}>
-            Спробувати ще раз
-          </Button>
-        </div>
+          {formatDefenseError(assignmentsQuery.error)}
+        </AlertBanner>
       )}
 
       {showData && sortedAssignments.length === 0 && (

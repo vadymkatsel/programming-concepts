@@ -17,7 +17,7 @@ import {
 import { type KeyboardEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { MoodleConnectionControl, useMoodleToken } from '@/shared/moodle';
-import { Badge, Button, ConfirmModal, Select } from '@/shared/ui';
+import { AlertBanner, Badge, Button, ConfirmModal, Select } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import {
   useCancelDefenseBooking,
@@ -837,16 +837,21 @@ export function TeacherQueueTable({
 
       {/* Inline Error Banner */}
       {inlineError && (
-        <div className="flex items-center justify-between gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]">
-          <span>{inlineError}</span>
-          <button
-            type="button"
-            onClick={() => setInlineError(null)}
-            className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-[var(--status-danger-fg)] opacity-80 hover:opacity-100"
-          >
-            Сховати
-          </button>
-        </div>
+        <AlertBanner
+          variant="danger"
+          icon={false}
+          action={
+            <button
+              type="button"
+              onClick={() => setInlineError(null)}
+              className="cursor-pointer border-0 bg-transparent p-0 font-mono text-[11px] text-[var(--status-danger-fg)] opacity-80 hover:opacity-100"
+            >
+              Сховати
+            </button>
+          }
+        >
+          {inlineError}
+        </AlertBanner>
       )}
 
       {/* High-Density Queue Data Table */}

@@ -1,8 +1,8 @@
-import { AlertCircle, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
-import { Button, Input, Modal, Select } from '@/shared/ui';
+import { AlertBanner, Button, Input, Modal, Select } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import {
   useCreateDefenseSession,
@@ -457,12 +457,7 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
       className="max-w-[560px]"
     >
       <form className="flex flex-col gap-3.5" onSubmit={handleSubmit}>
-        {errorMsg && (
-          <div className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]">
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div className="flex flex-col gap-1">
@@ -526,26 +521,29 @@ export function SessionFormModal({ open, onOpenChange, session, onSaved }: Sessi
               Завантаження груп...
             </div>
           ) : groupsQuery.isError ? (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-2 rounded-[6px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
+            <AlertBanner
+              variant="danger"
+              icon={false}
+              className="rounded-[6px]"
+              action={
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => void groupsQuery.refetch()}
+                >
+                  Повторити
+                </Button>
+              }
             >
-              <span>{formatDefenseError(groupsQuery.error)}</span>
-              <Button
-                type="button"
-                variant="secondary"
-                size="sm"
-                onClick={() => void groupsQuery.refetch()}
-              >
-                Повторити
-              </Button>
-            </div>
+              {formatDefenseError(groupsQuery.error)}
+            </AlertBanner>
           ) : availableGroups.length === 0 ? (
-            <div className="rounded-[6px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2 font-sans text-xs text-[var(--status-warn-fg)]">
+            <AlertBanner variant="warning" icon={false} className="rounded-[6px]">
               {isTeacher
                 ? 'У цьому потоці за тобою не закріплено жодної активної групи. Звернись до адміністратора.'
                 : 'У цьому потоці ще немає активних груп.'}
-            </div>
+            </AlertBanner>
           ) : (
             <div className="flex flex-wrap gap-1.5">
               {availableGroups.map((g) => {

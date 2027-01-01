@@ -3,10 +3,9 @@ import { BookOpen, Compass, Layers, MailCheck, Shield, UserCog, Users, X } from 
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
-import { cn } from '@/shared/lib/cn';
 import { MoodleConnectionControl } from '@/shared/moodle';
 import { useAutoTour, useTour } from '@/shared/tour';
-import { Badge, Button, GlassPanel } from '@/shared/ui';
+import { AlertBanner, Badge, Button, GlassPanel } from '@/shared/ui';
 import { AllowedEmailsTab } from './AllowedEmailsTab';
 import { CourseModulesTab } from './CourseModulesTab';
 import { GroupsTab } from './GroupsTab';
@@ -144,25 +143,22 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
         {/* Inline Status Notice */}
         {notice && (
           <div className="px-4 pt-4 sm:px-6">
-            <div
-              role={notice.type === 'error' ? 'alert' : 'status'}
-              className={cn(
-                'flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2 font-sans text-xs',
-                notice.type === 'success'
-                  ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
-                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
-              )}
+            <AlertBanner
+              variant={notice.type === 'success' ? 'success' : 'danger'}
+              icon={false}
+              action={
+                <button
+                  type="button"
+                  aria-label="Сховати повідомлення"
+                  onClick={() => setNotice(null)}
+                  className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0.5 text-current opacity-75 hover:opacity-100"
+                >
+                  <X size={13} strokeWidth={1.75} />
+                </button>
+              }
             >
-              <span className="min-w-0">{notice.message}</span>
-              <button
-                type="button"
-                aria-label="Сховати повідомлення"
-                onClick={() => setNotice(null)}
-                className="shrink-0 cursor-pointer border-0 bg-transparent p-0.5 text-current opacity-75 hover:opacity-100"
-              >
-                <X size={13} strokeWidth={1.75} />
-              </button>
-            </div>
+              {notice.message}
+            </AlertBanner>
           </div>
         )}
 

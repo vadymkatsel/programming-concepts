@@ -1,8 +1,4 @@
 import {
-  AlertCircle,
-  CheckCircle2,
-  Eye,
-  EyeOff,
   KeyRound,
   Loader2,
   RefreshCw,
@@ -10,17 +6,18 @@ import {
   Trash2,
   Unplug,
 } from 'lucide-react';
-import { type FormEvent, useMemo, useState } from 'react';
-import { Badge, Button, ConfirmModal, GlassPanel, Input } from '@/shared/ui';
+import { type FormEvent, useState } from 'react';
+import { AlertBanner, Badge, Button, ConfirmModal, GlassPanel } from '@/shared/ui';
 import {
   deleteMoodleToken,
   formatMoodleError,
-  parseMoodleTokenInput,
   saveMoodleToken,
+  validateMoodleTokenInput,
   verifyMoodleToken,
 } from './api';
 import { MoodleTokenHelp } from './MoodleTokenHelp';
 import { useMoodleToken } from './MoodleTokenContext';
+import { MoodleTokenInput } from './MoodleTokenInput';
 
 const UPDATED_AT_FMT = new Intl.DateTimeFormat('uk-UA', {
   day: 'numeric',
@@ -61,7 +58,6 @@ export function MoodleProfileCard() {
     null,
   );
 
-  const parsedPreview = useMemo(() => parseMoodleTokenInput(tokenInput), [tokenInput]);
   const showForm = !hasSavedToken || editing;
 
   const badgeMeta =
@@ -89,19 +85,9 @@ export function MoodleProfileCard() {
 
   const handleSave = async (e: FormEvent) => {
     e.preventDefault();
-    const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
-    if (invalidLaunchUri) {
-      setFeedback({
-        type: 'error',
-        text: 'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
-      });
-      return;
-    }
-    if (token.length < 8) {
-      setFeedback({
-        type: 'error',
-        text: 'Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).',
-      });
+    const { token, extractedFromLaunchUri, error } = validateMoodleTokenInput(tokenInput);
+    if (!token) {
+      setFeedback({ type: 'error', text: error ?? '' });
       return;
     }
     if (!consentChecked) {
@@ -134,19 +120,9 @@ export function MoodleProfileCard() {
   };
 
   const handleUseSessionOnly = async () => {
-    const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
-    if (invalidLaunchUri) {
-      setFeedback({
-        type: 'error',
-        text: 'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
-      });
-      return;
-    }
-    if (token.length < 8) {
-      setFeedback({
-        type: 'error',
-        text: 'Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).',
-      });
+    const { token, extractedFromLaunchUri, error } = validateMoodleTokenInput(tokenInput);
+    if (!token) {
+      setFeedback({ type: 'error', text: error ?? '' });
       return;
     }
     setPending(true);
@@ -208,22 +184,25 @@ export function MoodleProfileCard() {
       </div>
 
       {hasSessionToken && (
-        <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2 text-xs text-[var(--status-warn-fg)]">
-          <span className="min-w-0 font-sans">
-            Активний сесійний токен (лише в памʼяті вкладки)
-            {sessionAccount?.fullname ? ` · ${sessionAccount.fullname}` : ''}.
-          </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="sm"
-            className="h-6 px-2 text-[11px] text-current hover:bg-bg-surface-hover"
-            onClick={clearSessionToken}
-          >
-            <Unplug size={12} strokeWidth={1.75} />
-            <span>Відключити</span>
-          </Button>
-        </div>
+        <AlertBanner
+          variant="warning"
+          icon={false}
+          action={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              className="h-6 px-2 text-[11px] text-current hover:bg-bg-surface-hover"
+              onClick={clearSessionToken}
+            >
+              <Unplug size={12} strokeWidth={1.75} />
+              <span>Відключити</span>
+            </Button>
+          }
+        >
+          Активний сесійний токен (лише в памʼяті вкладки)
+          {sessionAccount?.fullname ? ` · ${sessionAccount.fullname}` : ''}.
+        </AlertBanner>
       )}
 
       {hasSavedToken && !editing && (
@@ -290,57 +269,20 @@ export function MoodleProfileCard() {
         <div className="grid min-w-0 grid-cols-1 items-stretch gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.05fr)]">
           <form onSubmit={(e) => void handleSave(e)} className="flex min-w-0 flex-col gap-3.5">
             {!encryptionAvailable && (
-              <div className="rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2 font-sans text-xs leading-relaxed text-[var(--status-warn-fg)]">
+              <AlertBanner variant="warning" icon={false}>
                 Серверне шифрування токенів ще не налаштовано — довгострокове збереження вимкнене,
                 але режим «Лише на цю сесію» працює повністю.
-              </div>
+              </AlertBanner>
             )}
 
-            <div className="flex flex-col gap-1.5">
-              <label
-                htmlFor="moodle-profile-token-input"
-                className="font-sans text-xs font-medium text-text-muted"
-              >
-                Moodle Web Services token (<span className="font-mono">wstoken</span>)
-              </label>
-              <div className="relative flex w-full items-center">
-                <Input
-                  id="moodle-profile-token-input"
-                  type={showToken ? 'text' : 'password'}
-                  mono
-                  autoComplete="off"
-                  placeholder="32-символьний wstoken або moodlemobile://token=..."
-                  value={tokenInput}
-                  onChange={(e) => setTokenInput(e.target.value)}
-                  className="w-full pr-9"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowToken((prev) => !prev)}
-                  aria-label={showToken ? 'Сховати токен' : 'Показати токен'}
-                  className="absolute right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-text-dim transition-colors hover:text-text-main"
-                >
-                  {showToken ? (
-                    <EyeOff size={14} strokeWidth={1.75} />
-                  ) : (
-                    <Eye size={14} strokeWidth={1.75} />
-                  )}
-                </button>
-              </div>
-              {parsedPreview.extractedFromLaunchUri && (
-                <span className="font-mono text-[10.5px] text-[var(--status-success-fg)] tabular-nums">
-                  Розпізнано launch-токен: локально буде витягнуто wstoken (
-                  {parsedPreview.token.length} симв.).
-                </span>
-              )}
-              {parsedPreview.invalidLaunchUri && (
-                <span className="font-sans text-[11px] text-[var(--status-danger-fg)]">
-                  Не вдалося витягти токен із цього посилання — скопіюй повний рядок{' '}
-                  <span className="font-mono">moodlemobile://token=...</span> або сам 32-символьний
-                  токен.
-                </span>
-              )}
-            </div>
+            <MoodleTokenInput
+              id="moodle-profile-token-input"
+              value={tokenInput}
+              onChange={setTokenInput}
+              showToken={showToken}
+              onToggleShowToken={() => setShowToken((prev) => !prev)}
+              disabled={pending}
+            />
 
             <label className="flex w-full cursor-pointer items-start gap-2.5 rounded-[10px] border border-border-glass bg-bg-surface px-3.5 py-3 font-sans text-xs leading-relaxed text-text-muted">
               <input
@@ -402,21 +344,9 @@ export function MoodleProfileCard() {
       )}
 
       {feedback && (
-        <div
-          role={feedback.type === 'error' ? 'alert' : 'status'}
-          className={
-            feedback.type === 'success'
-              ? 'flex items-start gap-2 rounded-[8px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 font-sans text-xs text-[var(--status-success-fg)]'
-              : 'flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]'
-          }
-        >
-          {feedback.type === 'success' ? (
-            <CheckCircle2 size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-          ) : (
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-          )}
-          <span className="leading-relaxed">{feedback.text}</span>
-        </div>
+        <AlertBanner variant={feedback.type === 'success' ? 'success' : 'danger'}>
+          {feedback.text}
+        </AlertBanner>
       )}
 
       <ConfirmModal

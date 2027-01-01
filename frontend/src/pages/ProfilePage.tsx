@@ -3,40 +3,15 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { type AuthMe, LoginCard, type UserRole, useAuth } from '@/features/auth';
 import { StudentDefenseSummary } from '@/features/defenses';
+import { readLastModule } from '@/shared/courses/lastModule';
 import { MoodleProfileCard } from '@/shared/moodle';
-import { Badge, Button, GlassPanel } from '@/shared/ui';
+import { AlertBanner, Badge, Button, GlassPanel } from '@/shared/ui';
 
 const ROLE_LABELS: Record<UserRole, string> = {
   student: 'Студент',
   teacher: 'Викладач',
   superadmin: 'Суперадмін',
 };
-
-interface LastModuleRecord {
-  courseSlug: string;
-  courseCode: string;
-  moduleSlug: string;
-  title: string;
-}
-
-function readLastModule(): LastModuleRecord | null {
-  try {
-    const raw = localStorage.getItem('pc_last_module');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw) as Partial<LastModuleRecord>;
-    if (parsed.courseSlug && parsed.moduleSlug && parsed.title) {
-      return {
-        courseSlug: parsed.courseSlug,
-        courseCode: parsed.courseCode ?? parsed.courseSlug.toUpperCase(),
-        moduleSlug: parsed.moduleSlug,
-        title: parsed.title,
-      };
-    }
-  } catch {
-    // Ignore storage errors
-  }
-  return null;
-}
 
 interface CoverTheme {
   blob1: string;
@@ -270,16 +245,14 @@ export function ProfilePage() {
           </div>
 
           {error && (
-            <div
+            <AlertBanner
+              variant="warning"
               role="status"
-              className="flex items-start gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2 text-xs text-[var(--status-warn-fg)]"
+              icon={<AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />}
             >
-              <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span className="font-sans leading-relaxed">
-                {error}
-                {isFallbackProfile && ' (базовий режим)'}
-              </span>
-            </div>
+              {error}
+              {isFallbackProfile && ' (базовий режим)'}
+            </AlertBanner>
           )}
         </div>
       </GlassPanel>

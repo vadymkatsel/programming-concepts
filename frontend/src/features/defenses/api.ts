@@ -1,5 +1,4 @@
-import { API_BASE_URL, ApiError, apiFetch } from '@/shared/lib/api';
-import { supabase } from '@/shared/lib/supabase';
+import { ApiError, apiFetch, apiFetchRaw, buildQuery } from '@/shared/lib/api';
 import type {
   BookingReorderInput,
   BookingTransferInput,
@@ -28,16 +27,6 @@ import type {
   TeacherSessionTable,
   TeacherTableRow,
 } from './types';
-
-function buildQuery(params: Record<string, string | boolean | undefined | null>): string {
-  const sp = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
-    sp.set(key, String(value));
-  }
-  const qs = sp.toString();
-  return qs ? `?${qs}` : '';
-}
 
 const BACKEND_MESSAGE_UK: Record<string, string> = {
   'Cannot create an open or draft defense session in the past.':
@@ -182,34 +171,13 @@ export async function downloadMoodleSubmissionFile(
   filename: string,
   moodleToken?: string | null,
 ): Promise<void> {
-  const headers = new Headers();
-  if (supabase) {
-    const { data } = await supabase.auth.getSession();
-    const accessToken = data.session?.access_token;
-    if (accessToken) {
-      headers.set('Authorization', `Bearer ${accessToken}`);
-    }
-  }
-  if (moodleToken?.trim()) {
-    headers.set('X-Moodle-Token', moodleToken.trim());
-  }
-
-  const sp = new URLSearchParams({ url: fileUrl });
-  const response = await fetch(`${API_BASE_URL}/api/v1/defenses/moodle-file?${sp.toString()}`, {
-    headers,
+  const qs = buildQuery({ url: fileUrl });
+  const response = await apiFetchRaw(`/api/v1/defenses/moodle-file${qs}`, {
+    headers: { Accept: '*/*' },
+    moodleToken,
+    fallbackErrorCode: (status) => (status === 424 ? 'MOODLE_TOKEN_REQUIRED' : 'MOODLE_UPSTREAM_ERROR'),
+    fallbackErrorMessage: 'Не вдалося завантажити файл сабміту з Moodle.',
   });
-  if (!response.ok) {
-    let code = response.status === 424 ? 'MOODLE_TOKEN_REQUIRED' : 'MOODLE_UPSTREAM_ERROR';
-    let message = 'Не вдалося завантажити файл сабміту з Moodle.';
-    try {
-      const payload = (await response.json()) as { error?: { code?: string; message?: string } };
-      if (payload?.error?.code) code = payload.error.code;
-      if (payload?.error?.message) message = payload.error.message;
-    } catch {
-      // Keep fallback message for non-JSON error responses
-    }
-    throw new ApiError(response.status, code, message);
-  }
 
   const blob = await response.blob();
   const objectUrl = URL.createObjectURL(blob);

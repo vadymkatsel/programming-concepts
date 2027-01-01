@@ -1,11 +1,12 @@
-import { AlertCircle, CheckCircle2, Eye, EyeOff, KeyRound, Loader2, Unplug } from 'lucide-react';
-import { type FormEvent, useMemo, useState } from 'react';
+import { CheckCircle2, KeyRound, Loader2, Unplug } from 'lucide-react';
+import { type FormEvent, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/shared/lib/cn';
-import { Button, Input, Modal } from '@/shared/ui';
-import { formatMoodleError, parseMoodleTokenInput } from './api';
+import { AlertBanner, Button, Modal } from '@/shared/ui';
+import { formatMoodleError, validateMoodleTokenInput } from './api';
 import { MoodleTokenHelp } from './MoodleTokenHelp';
 import { useMoodleToken } from './MoodleTokenContext';
+import { MoodleTokenInput } from './MoodleTokenInput';
 
 export interface MoodleConnectionControlProps {
   className?: string;
@@ -32,7 +33,6 @@ export function MoodleConnectionControl({ className, size = 'sm' }: MoodleConnec
   const [showToken, setShowToken] = useState(false);
   const [pending, setPending] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const parsedPreview = useMemo(() => parseMoodleTokenInput(tokenInput), [tokenInput]);
 
   const label =
     mode === 'session'
@@ -52,15 +52,9 @@ export function MoodleConnectionControl({ className, size = 'sm' }: MoodleConnec
 
   const handleConnect = async (e: FormEvent) => {
     e.preventDefault();
-    const { token, invalidLaunchUri } = parseMoodleTokenInput(tokenInput);
-    if (invalidLaunchUri) {
-      setErrorMsg(
-        'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
-      );
-      return;
-    }
-    if (token.length < 8) {
-      setErrorMsg('Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).');
+    const { token, error } = validateMoodleTokenInput(tokenInput);
+    if (!token) {
+      setErrorMsg(error);
       return;
     }
     setPending(true);
@@ -108,89 +102,55 @@ export function MoodleConnectionControl({ className, size = 'sm' }: MoodleConnec
       >
         <form onSubmit={(e) => void handleConnect(e)} className="flex flex-col gap-3.5">
           {hasSessionToken && (
-            <div className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--status-success-border)] bg-[var(--status-success-bg)] px-3 py-2 text-xs text-[var(--status-success-fg)]">
-              <div className="flex min-w-0 items-center gap-2">
-                <CheckCircle2 size={14} strokeWidth={1.85} className="shrink-0" />
-                <span className="truncate font-sans">
-                  Активний сесійний токен
-                  {sessionAccount?.fullname ? ` · ${sessionAccount.fullname}` : ''}
-                </span>
-              </div>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                className="h-6 px-2 text-[11px] text-current hover:bg-bg-surface-hover"
-                onClick={clearSessionToken}
-              >
-                <Unplug size={12} strokeWidth={1.75} />
-                <span>Відключити</span>
-              </Button>
-            </div>
+            <AlertBanner
+              variant="success"
+              action={
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  className="h-6 px-2 text-[11px] text-current hover:bg-bg-surface-hover"
+                  onClick={clearSessionToken}
+                >
+                  <Unplug size={12} strokeWidth={1.75} />
+                  <span>Відключити</span>
+                </Button>
+              }
+            >
+              <span className="block truncate">
+                Активний сесійний токен
+                {sessionAccount?.fullname ? ` · ${sessionAccount.fullname}` : ''}
+              </span>
+            </AlertBanner>
           )}
 
           {!hasSessionToken && hasSavedToken && (
-            <div className="flex items-center gap-2 rounded-[8px] border border-border-glass bg-bg-surface px-3 py-2 font-sans text-xs text-text-muted">
-              <CheckCircle2 size={14} strokeWidth={1.75} className="shrink-0 text-[var(--status-success-fg)]" />
-              <span>
-                Зараз використовується збережений токен із профілю. Можеш тимчасово перекрити його
-                сесійним нижче.
-              </span>
-            </div>
+            <AlertBanner
+              variant="info"
+              icon={
+                <CheckCircle2
+                  size={14}
+                  strokeWidth={1.75}
+                  className="mt-0.5 shrink-0 text-[var(--status-success-fg)]"
+                />
+              }
+            >
+              Зараз використовується збережений токен із профілю. Можеш тимчасово перекрити його
+              сесійним нижче.
+            </AlertBanner>
           )}
 
-          <div className="flex flex-col gap-1.5">
-            <label
-              htmlFor="moodle-session-token-input"
-              className="font-sans text-xs font-medium text-text-muted"
-            >
-              Moodle Web Services token (<span className="font-mono">wstoken</span>)
-            </label>
-            <div className="relative flex items-center">
-              <Input
-                id="moodle-session-token-input"
-                type={showToken ? 'text' : 'password'}
-                mono
-                autoComplete="off"
-                placeholder="32-символьний wstoken або moodlemobile://token=..."
-                value={tokenInput}
-                onChange={(e) => setTokenInput(e.target.value)}
-                className="pr-9"
-              />
-              <button
-                type="button"
-                onClick={() => setShowToken((prev) => !prev)}
-                aria-label={showToken ? 'Сховати токен' : 'Показати токен'}
-                className="absolute right-2 flex h-6 w-6 cursor-pointer items-center justify-center rounded border-0 bg-transparent text-text-dim transition-colors hover:text-text-main"
-              >
-                {showToken ? <EyeOff size={14} strokeWidth={1.75} /> : <Eye size={14} strokeWidth={1.75} />}
-              </button>
-            </div>
-            {parsedPreview.extractedFromLaunchUri && (
-              <span className="font-mono text-[10.5px] text-[var(--status-success-fg)] tabular-nums">
-                Розпізнано launch-токен: локально буде витягнуто wstoken (
-                {parsedPreview.token.length} симв.).
-              </span>
-            )}
-            {parsedPreview.invalidLaunchUri && (
-              <span className="font-sans text-[11px] text-[var(--status-danger-fg)]">
-                Не вдалося витягти токен із цього посилання — скопіюй повний рядок{' '}
-                <span className="font-mono">moodlemobile://token=...</span> або сам 32-символьний
-                токен.
-              </span>
-            )}
-            <MoodleTokenHelp />
-          </div>
+          <MoodleTokenInput
+            id="moodle-session-token-input"
+            value={tokenInput}
+            onChange={setTokenInput}
+            showToken={showToken}
+            onToggleShowToken={() => setShowToken((prev) => !prev)}
+            disabled={pending}
+            footer={<MoodleTokenHelp />}
+          />
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 text-xs text-[var(--status-danger-fg)]"
-            >
-              <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span className="font-sans leading-relaxed">{errorMsg}</span>
-            </div>
-          )}
+          {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
             <Link

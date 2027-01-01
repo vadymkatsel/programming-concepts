@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   Archive,
   ArchiveRestore,
   Download,
@@ -21,7 +20,7 @@ import {
   type MoodleCourseItem,
   useMoodleToken,
 } from '@/shared/moodle';
-import { Badge, Button, Input, Modal, Select } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Input, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
   useCreateStream,
@@ -1025,13 +1024,9 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
       >
         <div className="flex flex-col gap-3">
           {deleteConflictMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2.5 font-sans text-xs leading-relaxed text-[var(--status-warn-fg)]"
-            >
-              <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span>{deleteConflictMsg}</span>
-            </div>
+            <AlertBanner variant="warning" role="alert" className="py-2.5">
+              {deleteConflictMsg}
+            </AlertBanner>
           )}
 
           <div className="flex flex-wrap justify-end gap-2 pt-1">

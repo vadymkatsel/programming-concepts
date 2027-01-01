@@ -4,7 +4,7 @@ import {
   type CourseModuleReorderRequest,
   fetchCourseModuleOverrides,
 } from '@/shared/courses/overrides';
-import { ApiError, apiFetch } from '@/shared/lib/api';
+import { ApiError, apiFetch, buildQuery } from '@/shared/lib/api';
 import type {
   AdminRole,
   AllowedEmail,
@@ -35,16 +35,6 @@ import type {
   UserListResponse,
   UserUpdateInput,
 } from './types';
-
-function buildQuery(params: Record<string, string | boolean | undefined | null>): string {
-  const sp = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
-    sp.set(key, String(value));
-  }
-  const qs = sp.toString();
-  return qs ? `?${qs}` : '';
-}
 
 export function formatAdminError(err: unknown): string {
   if (err instanceof ApiError) {

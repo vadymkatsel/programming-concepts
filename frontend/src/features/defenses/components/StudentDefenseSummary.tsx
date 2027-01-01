@@ -1,6 +1,6 @@
 import { useMemo } from 'react';
 import { useDefenseStreamAssignments } from '../hooks';
-import { formatGrade } from '../utils';
+import { computeAssignmentMetrics, formatGrade } from '../utils';
 
 export interface StudentDefenseSummaryProps {
   streamId: string | null;
@@ -9,27 +9,10 @@ export interface StudentDefenseSummaryProps {
 export function StudentDefenseSummary({ streamId }: StudentDefenseSummaryProps) {
   const assignmentsQuery = useDefenseStreamAssignments(streamId);
 
-  const metrics = useMemo(() => {
-    const items = assignmentsQuery.data ?? [];
-    const totalCount = items.length;
-    const completedCount = items.filter((a) => a.my_status === 'completed').length;
-    const inQueueCount = items.filter((a) => a.my_status === 'active').length;
-    const gradedItems = items.filter((a) => a.my_grade !== null);
-    const earnedSum =
-      Math.round(gradedItems.reduce((sum, a) => sum + (a.my_grade ?? 0), 0) * 100) / 100;
-    const totalMaxSum = Math.round(items.reduce((sum, a) => sum + a.max_grade, 0) * 100) / 100;
-    const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
-
-    return {
-      totalCount,
-      completedCount,
-      inQueueCount,
-      gradedCount: gradedItems.length,
-      earnedSum,
-      totalMaxSum,
-      progressPercent,
-    };
-  }, [assignmentsQuery.data]);
+  const metrics = useMemo(
+    () => computeAssignmentMetrics(assignmentsQuery.data ?? []),
+    [assignmentsQuery.data],
+  );
 
   if (
     !streamId ||

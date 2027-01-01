@@ -97,6 +97,30 @@ export function parseMoodleTokenInput(raw: string): ParsedMoodleToken {
   return { token: cleaned, extractedFromLaunchUri: false };
 }
 
+export function validateMoodleTokenInput(rawInput: string): {
+  token: string | null;
+  extractedFromLaunchUri: boolean;
+  error: string | null;
+} {
+  const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(rawInput);
+  if (invalidLaunchUri) {
+    return {
+      token: null,
+      extractedFromLaunchUri: false,
+      error:
+        'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
+    };
+  }
+  if (token.length < 8) {
+    return {
+      token: null,
+      extractedFromLaunchUri: false,
+      error: 'Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).',
+    };
+  }
+  return { token, extractedFromLaunchUri, error: null };
+}
+
 export function fetchMoodleTokenStatus(): Promise<MoodleTokenStatusResponse> {
   return apiFetch<MoodleTokenStatusResponse>('/api/v1/grading/token/status');
 }

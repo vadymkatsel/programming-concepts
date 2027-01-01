@@ -1,6 +1,5 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
 import {
-  AlertCircle,
   Calendar,
   CalendarClock,
   ChevronRight,
@@ -15,7 +14,7 @@ import {
 import { useMemo, useState } from 'react';
 import { useAuth, useOnboarding } from '@/features/auth';
 import { useAutoTour, useTour } from '@/shared/tour';
-import { Badge, Button, GlassPanel } from '@/shared/ui';
+import { AlertBanner, Badge, Button, GlassPanel } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useDefenseSessions } from '../hooks';
 import type { DefenseSession, StudentBooking } from '../types';
@@ -175,20 +174,17 @@ export function StudentDefensesWorkspace() {
 
           {/* Error state */}
           {sessionsQuery.isError && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-4 py-3.5"
+            <AlertBanner
+              variant="danger"
+              className="gap-3 rounded-[10px] px-4 py-3.5 text-sm"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void sessionsQuery.refetch()}>
+                  Спробувати ще раз
+                </Button>
+              }
             >
-              <div className="flex min-w-0 items-start gap-2.5 font-sans text-sm text-[var(--status-danger-fg)]">
-                <AlertCircle size={16} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-                <span className="min-w-0 break-words">
-                  {formatDefenseError(sessionsQuery.error)}
-                </span>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => void sessionsQuery.refetch()}>
-                Спробувати ще раз
-              </Button>
-            </div>
+              {formatDefenseError(sessionsQuery.error)}
+            </AlertBanner>
           )}
 
           {/* Main workspace content */}

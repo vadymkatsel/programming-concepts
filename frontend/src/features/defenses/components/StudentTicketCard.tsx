@@ -1,5 +1,4 @@
 import {
-  AlertCircle,
   Calendar,
   CalendarPlus,
   Clock,
@@ -11,7 +10,7 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, ConfirmModal } from '@/shared/ui';
+import { AlertBanner, Badge, Button, ConfirmModal } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useCancelDefenseBooking } from '../hooks';
 import type { DefenseBookingStatus, DefenseSession, StudentBooking } from '../types';
@@ -179,15 +178,7 @@ export function StudentTicketCard({ session, booking }: StudentTicketCardProps) 
         </div>
       </div>
 
-      {isActive && cancelError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
-        >
-          <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-          <span className="min-w-0 break-words">{cancelError}</span>
-        </div>
-      )}
+      {isActive && cancelError && <AlertBanner variant="danger">{cancelError}</AlertBanner>}
 
       {/* Row 3: Action bar (active tickets only) */}
       {isActive && (

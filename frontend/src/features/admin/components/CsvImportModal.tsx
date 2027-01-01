@@ -12,7 +12,7 @@ import { type ChangeEvent, type DragEvent, useCallback, useEffect, useRef, useSt
 import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
 import { formatMoodleError, MoodleConnectionControl, useMoodleToken } from '@/shared/moodle';
-import { Badge, Button, Modal, Select } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Modal, Select } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
   useCreateAllowedEmail,
@@ -573,16 +573,13 @@ export function CsvImportModal({
 
         {/* Inline Error */}
         {error && (
-          <div
-            role="alert"
-            className="flex flex-wrap items-center justify-between gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
+          <AlertBanner
+            variant="danger"
+            icon={<AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />}
+            action={isMoodleMode ? <MoodleConnectionControl size="sm" /> : undefined}
           >
-            <div className="flex min-w-0 items-start gap-2">
-              <AlertTriangle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span className="min-w-0">{error}</span>
-            </div>
-            {isMoodleMode && <MoodleConnectionControl size="sm" />}
-          </div>
+            {error}
+          </AlertBanner>
         )}
 
         {/* Compact Inline Summary Strip */}

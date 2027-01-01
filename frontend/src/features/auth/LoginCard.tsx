@@ -1,10 +1,10 @@
 import * as Collapsible from '@radix-ui/react-collapsible';
-import { AlertCircle, ArrowRight, ChevronDown, KeyRound, Loader2 } from 'lucide-react';
+import { ArrowRight, ChevronDown, KeyRound, Loader2 } from 'lucide-react';
 import { useEffect, useId, useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
 import { cn } from '@/shared/lib/cn';
 import { ALLOWED_DOMAIN_AT } from '@/shared/lib/config';
-import { Button } from '@/shared/ui';
+import { AlertBanner, Button } from '@/shared/ui';
 import { useAuth } from './AuthContext';
 
 export interface LoginCardProps {
@@ -173,26 +173,16 @@ export function LoginCard({
       </div>
 
       {!isConfigured && (
-        <div
-          role="status"
-          className="flex items-start gap-2 rounded-[8px] border border-[var(--status-warn-border)] bg-[var(--status-warn-bg)] px-3 py-2.5 text-xs text-[var(--status-warn-fg)]"
-        >
-          <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-          <span className="font-sans leading-relaxed">
-            Змінні середовища Supabase (<code className="font-mono">VITE_SUPABASE_URL</code>) не
-            налаштовані в цьому оточенні.
-          </span>
-        </div>
+        <AlertBanner variant="warning" role="status" className="py-2.5">
+          Змінні середовища Supabase (<code className="font-mono">VITE_SUPABASE_URL</code>) не
+          налаштовані в цьому оточенні.
+        </AlertBanner>
       )}
 
       {visibleError && (
-        <div
-          role="alert"
-          className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2.5 text-xs text-[var(--status-danger-fg)]"
-        >
-          <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-          <span className="font-sans leading-relaxed">{visibleError}</span>
-        </div>
+        <AlertBanner variant="danger" className="py-2.5">
+          {visibleError}
+        </AlertBanner>
       )}
 
       <Button

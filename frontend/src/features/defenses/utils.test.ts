@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { DefenseSession, StudentBooking } from './types';
+import type { DefenseSession, DefenseStreamAssignment, StudentBooking } from './types';
 import {
   buildGoogleCalendarUrl,
   combineLocalDateAndTime,
+  computeAssignmentMetrics,
   downloadBookingIcs,
   formatGrade,
   isHttpUrl,
@@ -224,5 +225,76 @@ describe('downloadBookingIcs', () => {
     downloadBookingIcs(makeSession({ location_or_link: '' }), makeBooking());
     const ics = await (capturedBlob as unknown as Blob).text();
     expect(ics).not.toContain('LOCATION:');
+  });
+});
+
+function makeAssignment(
+  overrides: Partial<DefenseStreamAssignment> = {},
+): DefenseStreamAssignment {
+  return {
+    id: '00000000-0000-4000-8000-000000000100',
+    stream_id: '00000000-0000-4000-8000-000000000002',
+    work_type: 'PS',
+    title: 'Практична робота',
+    moodle_assignment_id: null,
+    max_grade: 10,
+    sort_order: 0,
+    is_active: true,
+    created_at: '2026-04-01T00:00:00.000Z',
+    my_status: null,
+    my_grade: null,
+    ...overrides,
+  };
+}
+
+describe('computeAssignmentMetrics', () => {
+  it('returns zeroes for an empty list', () => {
+    expect(computeAssignmentMetrics([])).toEqual({
+      totalCount: 0,
+      completedCount: 0,
+      inQueueCount: 0,
+      gradedCount: 0,
+      earnedSum: 0,
+      totalMaxSum: 0,
+      progressPercent: 0,
+    });
+  });
+
+  it('counts mixed statuses and distinguishes graded vs ungraded items', () => {
+    const items: DefenseStreamAssignment[] = [
+      makeAssignment({ id: '1', my_status: 'completed', my_grade: 8, max_grade: 10 }),
+      makeAssignment({ id: '2', my_status: 'completed', my_grade: null, max_grade: 10 }),
+      makeAssignment({ id: '3', my_status: 'active', my_grade: null, max_grade: 15 }),
+      makeAssignment({ id: '4', my_status: 'failed', my_grade: 0, max_grade: 5 }),
+      makeAssignment({ id: '5', my_status: 'none', my_grade: null, max_grade: 10 }),
+      makeAssignment({ id: '6', my_status: null, my_grade: null, max_grade: 10 }),
+    ];
+
+    expect(computeAssignmentMetrics(items)).toEqual({
+      totalCount: 6,
+      completedCount: 2,
+      inQueueCount: 1,
+      gradedCount: 2,
+      earnedSum: 8,
+      totalMaxSum: 60,
+      progressPercent: 33,
+    });
+  });
+
+  it('rounds floating-point sums to two decimal places', () => {
+    const items: DefenseStreamAssignment[] = [
+      makeAssignment({ id: '1', my_status: 'completed', my_grade: 0.1, max_grade: 0.1 }),
+      makeAssignment({ id: '2', my_status: 'completed', my_grade: 0.2, max_grade: 0.2 }),
+    ];
+
+    expect(computeAssignmentMetrics(items)).toEqual({
+      totalCount: 2,
+      completedCount: 2,
+      inQueueCount: 0,
+      gradedCount: 2,
+      earnedSum: 0.3,
+      totalMaxSum: 0.3,
+      progressPercent: 100,
+    });
   });
 });
