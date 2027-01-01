@@ -150,8 +150,6 @@ async def list_sessions_for_user(
         effective_teacher_id: UUID | None = user.id
     elif mine is True:
         effective_teacher_id = user.id
-    elif mine is False:
-        effective_teacher_id = teacher_id
     else:
         effective_teacher_id = teacher_id
 

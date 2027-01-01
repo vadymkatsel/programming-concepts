@@ -4,27 +4,17 @@ import {
   Download,
   Eye,
   EyeOff,
-  Loader2,
   Pencil,
   Plus,
   Trash2,
   Upload,
 } from 'lucide-react';
-import { type FormEvent, useEffect, useState } from 'react';
-import { coursesManifest } from '@/shared/courses/manifest';
+import { useEffect, useState } from 'react';
 import { ApiError } from '@/shared/lib/api';
 import { cn } from '@/shared/lib/cn';
-import {
-  fetchMoodleCourses,
-  formatMoodleError,
-  type MoodleCourseItem,
-  useMoodleToken,
-} from '@/shared/moodle';
-import { AlertBanner, Badge, Button, Input, Modal, Select } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Modal } from '@/shared/ui';
 import { formatAdminError } from '../api';
 import {
-  useCreateStream,
-  useCreateStreamAssignment,
   useDeleteStream,
   useDeleteStreamAssignment,
   useStreamAssignments,
@@ -33,48 +23,16 @@ import {
   useUpdateStreamAssignment,
 } from '../hooks';
 import type { Stream, StreamAssignment } from '../types';
+import { AssignmentFormModal } from './AssignmentFormModal';
 import { CsvImportModal } from './CsvImportModal';
 import { MoodleAssignmentsSyncModal } from './MoodleAssignmentsSyncModal';
+import { StreamFormModal } from './StreamFormModal';
 
-type TermSeason = 'fall' | 'spring' | 'summer';
-
-const TERM_SEASON_OPTIONS: { value: TermSeason; label: string; hint: string }[] = [
-  { value: 'fall', label: 'Осінь', hint: '1-й терм' },
-  { value: 'spring', label: 'Весна', hint: '2-й терм' },
-  { value: 'summer', label: 'Літо', hint: '3-й терм' },
-];
-
-const TERM_LABELS: Record<TermSeason, string> = {
+const TERM_LABELS: Record<'fall' | 'spring' | 'summer', string> = {
   fall: 'Осінь',
   spring: 'Весна',
   summer: 'Літо',
 };
-
-const CONTENT_SLUG_OPTIONS = [
-  { value: '__none__', label: 'Без привʼязки' },
-  ...coursesManifest.map((c) => ({
-    value: c.slug,
-    label: c.code,
-    hint: `content/${c.slug}`,
-  })),
-];
-
-const WORK_TYPE_PRESETS = ['Assignment', 'Проєкт'] as const;
-
-const WORK_TYPE_OPTIONS = [
-  { value: 'Assignment', label: 'Assignment' },
-  { value: 'Проєкт', label: 'Проєкт' },
-  { value: '__custom__', label: 'Інший...' },
-];
-
-function parseAcademicTerm(raw: string): { year: string; season: TermSeason } {
-  const [rawYear, rawSeason] = raw.trim().toLowerCase().split('-');
-  const currentYear = String(new Date().getFullYear());
-  const year = /^\d{4}$/.test(rawYear ?? '') ? rawYear : currentYear;
-  const season: TermSeason =
-    rawSeason === 'spring' || rawSeason === 'summer' || rawSeason === 'fall' ? rawSeason : 'fall';
-  return { year, season };
-}
 
 function formatAcademicTerm(raw: string): string {
   const parts = raw.trim().toLowerCase().split('-');
@@ -87,20 +45,6 @@ function formatAcademicTerm(raw: string): string {
     return `${TERM_LABELS[rawSeason]} ${rawYear}`;
   }
   return raw;
-}
-
-function buildYearOptions(includeYear?: string) {
-  const current = new Date().getFullYear();
-  const years = new Set<string>();
-  for (let y = current - 1; y <= current + 3; y++) {
-    years.add(String(y));
-  }
-  if (includeYear && /^\d{4}$/.test(includeYear)) {
-    years.add(includeYear);
-  }
-  return Array.from(years)
-    .sort()
-    .map((year) => ({ value: year, label: year }));
 }
 
 type ConfirmTarget =
@@ -118,26 +62,10 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
 
   const [streamModalOpen, setStreamModalOpen] = useState(false);
   const [editingStream, setEditingStream] = useState<Stream | null>(null);
-  const [streamCode, setStreamCode] = useState('');
-  const [streamName, setStreamName] = useState('');
-  const { sessionToken, isConnected: moodleConnected, tokenVersion } = useMoodleToken();
-  const [termYear, setTermYear] = useState(String(new Date().getFullYear()));
-  const [termSeason, setTermSeason] = useState<TermSeason>('fall');
-  const [streamSlug, setStreamSlug] = useState('__none__');
-  const [streamMoodleCourseId, setStreamMoodleCourseId] = useState('');
-  const [moodleCourses, setMoodleCourses] = useState<MoodleCourseItem[] | null>(null);
-  const [moodleCoursesLoading, setMoodleCoursesLoading] = useState(false);
-  const [moodleCoursesError, setMoodleCoursesError] = useState<string | null>(null);
   const [moodleSyncOpen, setMoodleSyncOpen] = useState(false);
 
   const [assignmentModalOpen, setAssignmentModalOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<StreamAssignment | null>(null);
-  const [workType, setWorkType] = useState('Assignment');
-  const [customWorkType, setCustomWorkType] = useState('');
-  const [assignmentTitle, setAssignmentTitle] = useState('');
-  const [moodleId, setMoodleId] = useState('');
-  const [maxGrade, setMaxGrade] = useState('100');
-  const [sortOrder, setSortOrder] = useState('0');
 
   const [confirmTarget, setConfirmTarget] = useState<ConfirmTarget | null>(null);
   const [deleteConflictMsg, setDeleteConflictMsg] = useState<string | null>(null);
@@ -146,13 +74,6 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   const streamsQuery = useStreams(includeArchived);
   const streams = streamsQuery.data ?? [];
   const activeStream = streams.find((s) => s.id === selectedStreamId) ?? streams[0] ?? null;
-
-  useEffect(() => {
-    void moodleConnected;
-    void tokenVersion;
-    setMoodleCourses(null);
-    setMoodleCoursesError(null);
-  }, [moodleConnected, tokenVersion]);
 
   useEffect(() => {
     if (activeStream && activeStream.id !== selectedStreamId) {
@@ -166,91 +87,19 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
   );
   const assignments = assignmentsQuery.data ?? [];
 
-  const createStreamMut = useCreateStream();
   const updateStreamMut = useUpdateStream();
   const deleteStreamMut = useDeleteStream();
-  const createAssignmentMut = useCreateStreamAssignment(activeStream?.id ?? '');
   const updateAssignmentMut = useUpdateStreamAssignment(activeStream?.id ?? '');
   const deleteAssignmentMut = useDeleteStreamAssignment(activeStream?.id ?? '');
 
-  const yearOptions = buildYearOptions(termYear);
-
   const openCreateStream = () => {
     setEditingStream(null);
-    setStreamCode('');
-    setStreamName('');
-    setTermYear(String(new Date().getFullYear()));
-    setTermSeason('fall');
-    setStreamSlug(coursesManifest[0]?.slug ?? '__none__');
-    setStreamMoodleCourseId('');
-    setMoodleCoursesError(null);
     setStreamModalOpen(true);
   };
 
   const openEditStream = (s: Stream) => {
-    const parsed = parseAcademicTerm(s.academic_term);
     setEditingStream(s);
-    setStreamCode(s.code);
-    setStreamName(s.name);
-    setTermYear(parsed.year);
-    setTermSeason(parsed.season);
-    setStreamSlug(s.content_slug ?? '__none__');
-    setStreamMoodleCourseId(s.moodle_course_id ? String(s.moodle_course_id) : '');
-    setMoodleCoursesError(null);
     setStreamModalOpen(true);
-  };
-
-  const handleLoadMoodleCourses = async () => {
-    setMoodleCoursesLoading(true);
-    setMoodleCoursesError(null);
-    try {
-      const res = await fetchMoodleCourses(sessionToken);
-      setMoodleCourses(res.courses);
-    } catch (err) {
-      setMoodleCoursesError(formatMoodleError(err));
-    } finally {
-      setMoodleCoursesLoading(false);
-    }
-  };
-
-  const handleStreamSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    const contentSlug = streamSlug === '__none__' ? null : streamSlug;
-    const academicTerm = `${termYear}-${termSeason}`;
-    const trimmedCourseId = streamMoodleCourseId.trim();
-    const parsedCourseId = trimmedCourseId ? Number.parseInt(trimmedCourseId, 10) : null;
-    if (trimmedCourseId && (!parsedCourseId || parsedCourseId <= 0)) {
-      onNotify('error', 'Moodle Course ID має бути додатнім числом.');
-      return;
-    }
-    try {
-      if (editingStream) {
-        await updateStreamMut.mutateAsync({
-          id: editingStream.id,
-          body: {
-            code: streamCode,
-            name: streamName,
-            academic_term: academicTerm,
-            content_slug: contentSlug,
-            moodle_course_id: parsedCourseId,
-          },
-        });
-        onNotify('success', `Потік «${streamCode}» оновлено.`);
-      } else {
-        const created = await createStreamMut.mutateAsync({
-          code: streamCode,
-          name: streamName,
-          academic_term: academicTerm,
-          content_slug: contentSlug,
-          moodle_course_id: parsedCourseId,
-        });
-        setSelectedStreamId(created.id);
-        onNotify('success', `Потік «${created.code}» створено.`);
-      }
-      setStreamModalOpen(false);
-    } catch (err) {
-      onNotify('error', formatAdminError(err));
-    }
   };
 
   const handleToggleArchive = async (s: Stream) => {
@@ -270,70 +119,12 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
 
   const openCreateAssignment = () => {
     setEditingAssignment(null);
-    setWorkType('Assignment');
-    setCustomWorkType('');
-    setAssignmentTitle('');
-    setMoodleId('');
-    setMaxGrade('100');
-    setSortOrder(String(assignments.length + 1));
     setAssignmentModalOpen(true);
   };
 
   const openEditAssignment = (a: StreamAssignment) => {
     setEditingAssignment(a);
-    if ((WORK_TYPE_PRESETS as readonly string[]).includes(a.work_type)) {
-      setWorkType(a.work_type);
-      setCustomWorkType('');
-    } else {
-      setWorkType('__custom__');
-      setCustomWorkType(a.work_type);
-    }
-    setAssignmentTitle(a.title);
-    setMoodleId(a.moodle_assignment_id ? String(a.moodle_assignment_id) : '');
-    setMaxGrade(String(a.max_grade));
-    setSortOrder(String(a.sort_order));
     setAssignmentModalOpen(true);
-  };
-
-  const handleAssignmentSubmit = async (e: FormEvent) => {
-    e.preventDefault();
-    if (!activeStream) return;
-    const resolvedWorkType = workType === '__custom__' ? customWorkType.trim() : workType;
-    if (!resolvedWorkType) {
-      onNotify('error', 'Вкажіть тип роботи.');
-      return;
-    }
-    const parsedMoodle = moodleId.trim() ? Number.parseInt(moodleId.trim(), 10) : null;
-    const parsedGrade = Number.parseFloat(maxGrade) || 100;
-    const parsedOrder = Number.parseInt(sortOrder, 10) || 0;
-    try {
-      if (editingAssignment) {
-        await updateAssignmentMut.mutateAsync({
-          id: editingAssignment.id,
-          body: {
-            work_type: resolvedWorkType,
-            title: assignmentTitle,
-            moodle_assignment_id: parsedMoodle,
-            max_grade: parsedGrade,
-            sort_order: parsedOrder,
-          },
-        });
-        onNotify('success', `Роботу «${assignmentTitle}» оновлено.`);
-      } else {
-        await createAssignmentMut.mutateAsync({
-          work_type: resolvedWorkType,
-          title: assignmentTitle,
-          moodle_assignment_id: parsedMoodle,
-          max_grade: parsedGrade,
-          sort_order: parsedOrder,
-          is_active: true,
-        });
-        onNotify('success', `Роботу «${assignmentTitle}» додано.`);
-      }
-      setAssignmentModalOpen(false);
-    } catch (err) {
-      onNotify('error', formatAdminError(err));
-    }
   };
 
   const handleToggleAssignmentActive = async (a: StreamAssignment) => {
@@ -778,224 +569,23 @@ export function StreamsTab({ isSuperadmin, onNotify }: StreamsTabProps) {
       )}
 
       {/* Stream Create/Edit Modal */}
-      <Modal
+      <StreamFormModal
         open={streamModalOpen}
         onOpenChange={setStreamModalOpen}
-        title={editingStream ? `Редагувати потік ${editingStream.code}` : 'Новий потік'}
-        description="Організаційний контейнер терму для груп і робіт."
-      >
-        <form className="flex flex-col gap-3.5" onSubmit={handleStreamSubmit}>
-          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-            <label htmlFor="stream-code-input">Код *</label>
-            <Input
-              id="stream-code-input"
-              mono
-              required
-              placeholder="BE-2026F"
-              value={streamCode}
-              onChange={(e) => setStreamCode(e.target.value)}
-            />
-          </div>
-
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <span>Рік *</span>
-              <Select
-                value={termYear}
-                onValueChange={setTermYear}
-                options={yearOptions}
-                ariaLabel="Рік потоку"
-              />
-            </div>
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <span>Терм *</span>
-              <Select
-                value={termSeason}
-                onValueChange={(val) => setTermSeason(val as TermSeason)}
-                options={TERM_SEASON_OPTIONS}
-                ariaLabel="Терм потоку"
-              />
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-            <label htmlFor="stream-name-input">Назва *</label>
-            <Input
-              id="stream-name-input"
-              required
-              placeholder="Бізнес Економіка (Осінь 2026)"
-              value={streamName}
-              onChange={(e) => setStreamName(e.target.value)}
-            />
-          </div>
-
-          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-            <span>Матеріали курсу</span>
-            <Select
-              value={streamSlug}
-              onValueChange={setStreamSlug}
-              options={CONTENT_SLUG_OPTIONS}
-              ariaLabel="Матеріали курсу"
-            />
-          </div>
-
-          <div className="flex flex-col gap-1.5 font-sans text-xs font-medium text-text-muted">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <label htmlFor="stream-moodle-course-input">Курс Moodle (ID)</label>
-              {moodleConnected && (
-                <button
-                  type="button"
-                  disabled={moodleCoursesLoading}
-                  onClick={() => void handleLoadMoodleCourses()}
-                  className="inline-flex cursor-pointer items-center gap-1 border-0 bg-transparent p-0 font-mono text-[11px] font-medium text-accent transition-opacity hover:opacity-80 disabled:opacity-50"
-                >
-                  {moodleCoursesLoading && (
-                    <Loader2 size={11} strokeWidth={2} className="animate-spin" />
-                  )}
-                  <span>Обрати з моїх курсів</span>
-                </button>
-              )}
-            </div>
-            <Input
-              id="stream-moodle-course-input"
-              mono
-              type="number"
-              min="1"
-              placeholder="опційно (напр. 1234)"
-              value={streamMoodleCourseId}
-              onChange={(e) => setStreamMoodleCourseId(e.target.value)}
-            />
-            {moodleCoursesError && (
-              <span className="font-sans text-[11px] font-normal text-[var(--status-danger-fg)]">
-                {moodleCoursesError}
-              </span>
-            )}
-            {moodleCourses && moodleCourses.length > 0 && (
-              <Select
-                value={streamMoodleCourseId || '__none__'}
-                onValueChange={(val) =>
-                  setStreamMoodleCourseId(val === '__none__' ? '' : val)
-                }
-                options={[
-                  { value: '__none__', label: 'Без курсу Moodle' },
-                  ...moodleCourses.map((c) => ({
-                    value: String(c.id),
-                    label: c.fullname || c.shortname,
-                    hint: `#${c.id}`,
-                  })),
-                ]}
-                ariaLabel="Вибір курсу Moodle"
-              />
-            )}
-          </div>
-
-          <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
-            <Button variant="secondary" onClick={() => setStreamModalOpen(false)}>
-              Скасувати
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={createStreamMut.isPending || updateStreamMut.isPending}
-            >
-              {editingStream ? 'Зберегти' : 'Створити'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        editingStream={editingStream}
+        onCreated={(streamId) => setSelectedStreamId(streamId)}
+        onNotify={onNotify}
+      />
 
       {/* Assignment Create/Edit Modal */}
-      <Modal
+      <AssignmentFormModal
         open={assignmentModalOpen}
         onOpenChange={setAssignmentModalOpen}
-        title={editingAssignment ? 'Редагувати роботу' : 'Нова робота потоку'}
-        description={activeStream ? `Потік: ${activeStream.code}` : undefined}
-      >
-        <form className="flex flex-col gap-3.5" onSubmit={handleAssignmentSubmit}>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <span>Тип</span>
-              <Select
-                value={workType}
-                onValueChange={setWorkType}
-                options={WORK_TYPE_OPTIONS}
-                ariaLabel="Тип роботи"
-              />
-            </div>
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <label htmlFor="assignment-order-input">Порядок (#)</label>
-              <Input
-                id="assignment-order-input"
-                mono
-                type="number"
-                value={sortOrder}
-                onChange={(e) => setSortOrder(e.target.value)}
-              />
-            </div>
-          </div>
-          {workType === '__custom__' && (
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <label htmlFor="assignment-custom-type-input">Власний тип роботи *</label>
-              <Input
-                id="assignment-custom-type-input"
-                required
-                maxLength={50}
-                placeholder="Наприклад: Бонус або Мідтерм"
-                value={customWorkType}
-                onChange={(e) => setCustomWorkType(e.target.value)}
-              />
-            </div>
-          )}
-          <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-            <label htmlFor="assignment-title-input">Назва *</label>
-            <Input
-              id="assignment-title-input"
-              required
-              placeholder="Практична №1: Змінні та операції"
-              value={assignmentTitle}
-              onChange={(e) => setAssignmentTitle(e.target.value)}
-            />
-          </div>
-          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <label htmlFor="assignment-grade-input">Макс. бал</label>
-              <Input
-                id="assignment-grade-input"
-                mono
-                type="number"
-                step="0.01"
-                min="1"
-                value={maxGrade}
-                onChange={(e) => setMaxGrade(e.target.value)}
-              />
-            </div>
-            <div className="flex flex-col gap-1 font-sans text-xs font-medium text-text-muted">
-              <label htmlFor="assignment-moodle-input">Moodle Assign ID</label>
-              <Input
-                id="assignment-moodle-input"
-                mono
-                type="number"
-                min="1"
-                placeholder="опційно"
-                value={moodleId}
-                onChange={(e) => setMoodleId(e.target.value)}
-              />
-            </div>
-          </div>
-          <div className="flex justify-end gap-2 border-t border-border-subtle pt-3">
-            <Button variant="secondary" onClick={() => setAssignmentModalOpen(false)}>
-              Скасувати
-            </Button>
-            <Button
-              type="submit"
-              variant="primary"
-              disabled={createAssignmentMut.isPending || updateAssignmentMut.isPending}
-            >
-              {editingAssignment ? 'Зберегти' : 'Додати'}
-            </Button>
-          </div>
-        </form>
-      </Modal>
+        stream={activeStream}
+        editingAssignment={editingAssignment}
+        defaultSortOrder={assignments.length + 1}
+        onNotify={onNotify}
+      />
 
       {/* Delete Confirmation Modal (with inline hide/archive action) */}
       <Modal

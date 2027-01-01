@@ -64,6 +64,17 @@ async def test_call_function_happy_path_and_no_token_in_logs(
             },
             "invalidtoken",
         ),
+        (
+            200,
+            {
+                "json": {
+                    "exception": "moodle_exception",
+                    "errorcode": "custom_echo",
+                    "message": f"Upstream failed with wstoken={SECRET_TOKEN}",
+                }
+            },
+            "custom_echo",
+        ),
         (200, {"text": "<html>not json</html>"}, None),
     ],
 )
@@ -94,6 +105,8 @@ async def test_call_function_errors_map_to_502_and_never_leak_token(
     assert SECRET_TOKEN not in exc.message
     assert SECRET_TOKEN not in str(exc.details)
     assert SECRET_TOKEN not in caplog.text
+    if expected_errorcode == "custom_echo":
+        assert "[REDACTED]" in exc.message
 
 
 async def test_save_grades_form_encoding_and_xss_sanitization(

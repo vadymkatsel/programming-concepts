@@ -11,7 +11,6 @@ from conftest import (
     FakeAsyncConnection,
     make_hs256_jwt,
     make_settings,
-    make_user,
 )
 from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import Depends
@@ -24,7 +23,6 @@ from app.infra.auth import (
     decode_supabase_jwt,
     get_current_user,
     is_email_domain_allowed,
-    require_roles,
 )
 from app.infra.config import Settings, get_settings
 from app.infra.db import get_db_conn
@@ -242,31 +240,6 @@ def test_email_domain_guard() -> None:
     assert is_email_domain_allowed("user@gmail.com") is False
     assert is_email_domain_allowed("user@notkse.org.ua") is False
     assert is_email_domain_allowed("@kse.org.ua") is False
-
-
-def test_require_roles_enforces_rbac() -> None:
-    """require_roles allows permitted roles and rejects others with 403 FORBIDDEN_ROLE."""
-    app = create_app(settings=_make_settings())
-
-    @app.get("/api/v1/_test/teacher-only")
-    async def teacher_only(
-        user: Annotated[CurrentUser, Depends(require_roles("teacher", "superadmin"))],
-    ) -> dict[str, str]:
-        return {"role": user.role}
-
-    student_user = make_user("student", full_name="Test Student")
-    teacher_user = make_user("teacher", full_name="Test Teacher")
-
-    with TestClient(app) as client:
-        app.dependency_overrides[get_current_user] = lambda: student_user
-        denied = client.get("/api/v1/_test/teacher-only")
-        assert denied.status_code == 403
-        assert denied.json()["error"]["code"] == "FORBIDDEN_ROLE"
-
-        app.dependency_overrides[get_current_user] = lambda: teacher_user
-        allowed = client.get("/api/v1/_test/teacher-only")
-        assert allowed.status_code == 200
-        assert allowed.json() == {"role": "teacher"}
 
 
 def test_create_db_pool_hardening_options() -> None:

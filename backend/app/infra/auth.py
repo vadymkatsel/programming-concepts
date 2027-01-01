@@ -1,7 +1,6 @@
 """Supabase JWT verification, domain guard, live profile loading, and RBAC dependencies."""
 
 import logging
-from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -171,21 +170,3 @@ async def get_current_user(
     user = CurrentUser.model_validate(profile_row)
     request.state.current_user = user
     return user
-
-
-def require_roles(*allowed_roles: UserRole) -> Callable[..., CurrentUser]:
-    """Dependency factory enforcing that the authenticated user has one of the allowed roles."""
-
-    async def _role_guard(
-        request: Request,
-        user: Annotated[CurrentUser, Depends(get_current_user)],
-    ) -> CurrentUser:
-        request.state.current_user = user
-        if user.role not in allowed_roles:
-            raise forbidden(
-                "Insufficient permissions for this action.",
-                code=ErrorCode.FORBIDDEN_ROLE,
-            )
-        return user
-
-    return _role_guard

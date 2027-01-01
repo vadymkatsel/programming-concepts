@@ -21,18 +21,6 @@ MoodleTokenSource = Literal["header", "saved", "none"]
 ActiveMoodleTokenSource = Literal["header", "saved"]
 
 
-def require_moodle_token(x_moodle_token: str | None) -> str:
-    """Validate that a non-empty X-Moodle-Token header value was provided."""
-    token = (x_moodle_token or "").strip()
-    if not token:
-        raise AppError(
-            code=ErrorCode.MOODLE_TOKEN_REQUIRED,
-            message="Moodle token is required in the X-Moodle-Token header.",
-            status_code=status.HTTP_424_FAILED_DEPENDENCY,
-        )
-    return token
-
-
 async def resolve_moodle_token(
     conn: DbConn,
     settings: Settings,
@@ -142,6 +130,8 @@ class MoodleClient:
         if isinstance(data, dict) and data.get("exception"):
             errorcode = data.get("errorcode")
             raw_message = str(data.get("message") or "Moodle API returned an error.")
+            if token and token in raw_message:
+                raw_message = raw_message.replace(token, "[REDACTED]")
             raise AppError(
                 code=ErrorCode.MOODLE_UPSTREAM_ERROR,
                 message=raw_message,

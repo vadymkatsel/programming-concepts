@@ -3,24 +3,6 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
 import { Badge, Button, Modal } from '@/shared/ui';
 
-export const ONBOARDING_STORAGE_KEY = 'pc_onboarding_v1_seen';
-
-export function hasSeenOnboarding(): boolean {
-  try {
-    return localStorage.getItem(ONBOARDING_STORAGE_KEY) === '1';
-  } catch {
-    return false;
-  }
-}
-
-export function markOnboardingSeen(): void {
-  try {
-    localStorage.setItem(ONBOARDING_STORAGE_KEY, '1');
-  } catch {
-    // Ignore storage errors (private mode / quota)
-  }
-}
-
 export interface OnboardingModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -261,7 +243,6 @@ export function OnboardingModal({ open, onOpenChange, groupName }: OnboardingMod
   }, [open]);
 
   const finishAndClose = () => {
-    markOnboardingSeen();
     onOpenChange(false);
   };
 
@@ -284,10 +265,7 @@ export function OnboardingModal({ open, onOpenChange, groupName }: OnboardingMod
   return (
     <Modal
       open={open}
-      onOpenChange={(nextOpen) => {
-        if (!nextOpen) markOnboardingSeen();
-        onOpenChange(nextOpen);
-      }}
+      onOpenChange={onOpenChange}
       title="Як працюють захисти"
       description="Короткий гайд на 3 кроки — завжди доступний у розділі «Захист»"
       className="max-w-[540px]"
