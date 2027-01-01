@@ -1,16 +1,16 @@
 """Unit and API tests for Wave 3 Stage C (defenses Moodle sync & SSRF-safe proxy)."""
 
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from conftest import FakeAsyncConnection, make_settings, make_user, parse_update_sets
 from fastapi.testclient import TestClient
 
-from app.infra.auth import CurrentUser, get_current_user
+from app.infra.auth import get_current_user
 from app.infra.config import Settings
 from app.infra.db import get_db_conn
 from app.infra.errors import AppError, ErrorCode
@@ -22,65 +22,12 @@ from app.modules.defenses.services.moodle_sync import (
     validate_moodle_file_url,
 )
 
-
-class _FakeCursor:
-    def __init__(self, script: list[Any]) -> None:
-        self._script = script
-        self._current: Any = None
-        self.executed: list[tuple[str, Any]] = []
-
-    async def execute(self, query: Any, params: Any = None) -> None:
-        self.executed.append((str(query), params))
-        self._current = self._script.pop(0) if self._script else None
-
-    async def fetchone(self) -> dict[str, Any] | None:
-        assert self._current is None or isinstance(self._current, dict)
-        return self._current
-
-    async def fetchall(self) -> list[dict[str, Any]]:
-        assert isinstance(self._current, list)
-        return self._current
-
-
-class _FakeAsyncConnection:
-    def __init__(self, script: list[Any] | None = None) -> None:
-        self._script = list(script or [])
-        self.executed: list[tuple[str, Any]] = []
-
-    @asynccontextmanager
-    async def cursor(self) -> AsyncIterator[_FakeCursor]:
-        cur = _FakeCursor(self._script)
-        try:
-            yield cur
-        finally:
-            self.executed.extend(cur.executed)
-
-    @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[None]:
-        yield
+_FakeAsyncConnection = FakeAsyncConnection
+_make_user = make_user
 
 
 def _make_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        app_env="test",
-        database_url="",
-        supabase_jwt_secret="test-super-secret-jwt-key-with-at-least-32-bytes",
-        supabase_url="https://example.supabase.co",
-        allowed_email_domain="kse.org.ua",
-        moodle_base_url="https://teaching.kse.org.ua",
-    )
-
-
-def _make_user(role: str, *, user_id: UUID | None = None) -> CurrentUser:
-    return CurrentUser(
-        id=user_id or uuid4(),
-        email=f"{role}@kse.org.ua",
-        full_name=f"Test {role}",
-        avatar_url=None,
-        role=role,  # type: ignore[arg-type]
-        group_id=uuid4() if role == "student" else None,
-    )
+    return make_settings(moodle_base_url="https://teaching.kse.org.ua")
 
 
 def _session_row(
@@ -463,8 +410,10 @@ def test_moodle_push_skips_failed_and_conflicts_and_optional_comments(
     p1 = res1.json()
     assert p1["pushed_booking_ids"] == [str(b_ok)]
     assert len(p1["skipped"]) == 2
-    assert saved_calls[0][1] == [{"userid": 1, "grade": 95.0}]
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn1.executed)
+    assert saved_calls == [(15684, [{"userid": 1, "grade": 95.0}])]
+    assert conn1.tx_entries == 1
+    sync_params_1 = [p for q, p in conn1.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params_1 == [(b_ok, 95.0)]
 
     # 2. With overwrite_conflicts=True, include_comments=True
     saved_calls.clear()
@@ -482,10 +431,20 @@ def test_moodle_push_skips_failed_and_conflicts_and_optional_comments(
         )
     assert res2.status_code == 200
     assert res2.json()["pushed_count"] == 2
-    assert saved_calls[0][1] == [
-        {"userid": 1, "grade": 95.0, "comment": "Чудовий захист"},
-        {"userid": 2, "grade": 88.0},
+    assert saved_calls == [
+        (
+            15684,
+            [
+                {"userid": 1, "grade": 95.0, "comment": "Чудовий захист"},
+                {"userid": 2, "grade": 88.0},
+            ],
+        )
     ]
+    assert conn2.tx_entries == 1
+    sync_params_2 = [p for q, p in conn2.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params_2 == sorted(
+        [(b_ok, 95.0), (b_conflict, 88.0)], key=lambda pair: str(pair[0])
+    )
 
 
 def test_moodle_pull_updates_booking_and_sync_table(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -538,8 +497,17 @@ def test_moodle_pull_updates_booking_and_sync_table(monkeypatch: pytest.MonkeyPa
         )
     assert res.status_code == 200
     assert res.json()["pulled_count"] == 1
-    assert any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+    assert conn.tx_entries == 1
+    upd_sql, upd_params = next(
+        (q, p) for q, p in conn.tx_writes if "UPDATE public.defense_bookings" in q
+    )
+    upd_sets = parse_update_sets(upd_sql, upd_params)
+    assert upd_sets["grade"] == 84.5
+    assert upd_sets["status"] == "completed"
+    assert isinstance(upd_sets["graded_at"], datetime)
+    assert upd_params[-1] == b_active
+    sync_params = [p for q, p in conn.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params == [(b_active, 84.5)]
 
 
 def test_moodle_push_partial_failure_persists_succeeded_batch(
@@ -611,7 +579,9 @@ def test_moodle_push_partial_failure_persists_succeeded_batch(
     assert details["failed_assignment_id"] == 1002
     assert details["pushed_booking_ids"] == [str(b1)]
     assert details["pushed_count"] == 1
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+    assert conn.tx_entries == 1
+    sync_params = [p for q, p in conn.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params == [(b1, 91.0)]
 
 
 def test_moodle_pull_skips_cancelled_in_flight_toctou(

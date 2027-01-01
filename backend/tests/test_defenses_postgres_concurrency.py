@@ -2,6 +2,8 @@
 
 import asyncio
 import os
+from collections.abc import AsyncIterator
+from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
@@ -175,38 +177,72 @@ def _teacher_user(uid: UUID) -> CurrentUser:
     )
 
 
-async def test_postgres_concurrency_race_swap_and_deadlock_free_transfer() -> None:
-    """Verify FOR UPDATE serialization, duplicate guard, swap, and deadlock-free transfers."""
+@asynccontextmanager
+async def _postgres_world(
+    *,
+    num_students: int,
+    max_tickets: int = 10,
+) -> AsyncIterator[tuple[AsyncConnectionPool[Any], dict[str, Any]]]:
+    """Open a PgBouncer-compatible pool, seed an isolated test world, and clean up reliably."""
     db_url = _get_test_db_url()
-    # prepare_threshold=None mirrors Supabase PgBouncer Transaction Pooler (:6543)
+    # autocommit=True and prepare_threshold=None mirror production Supabase PgBouncer (:6543)
     pool = AsyncConnectionPool(
         conninfo=db_url,
         min_size=2,
         max_size=20,
         open=False,
-        kwargs={"row_factory": dict_row, "prepare_threshold": None},
+        kwargs={
+            "row_factory": dict_row,
+            "autocommit": True,
+            "prepare_threshold": None,
+        },
     )
     await pool.open()
-    # 30 racing students + 1 reserved student so Step 2 always has a clean assignment
-    world = await _seed_world(pool, num_students=31, max_tickets=10)
     try:
-        race_students = world["student_ids"][:-1]
-        solo_student = world["student_ids"][-1]
+        world = await _seed_world(pool, num_students=num_students, max_tickets=max_tickets)
+        try:
+            yield pool, world
+        finally:
+            await _cleanup_world(pool, world)
+    finally:
+        await pool.close()
 
-        # 1. 30 concurrent students race for 10 tickets -> exact positions 1..10, 20 rejected
-        async def _book_once(sid: UUID) -> Any:
-            async with pool.connection() as conn:
-                try:
-                    return await bookings_service.book_tickets_for_student(
-                        conn,
-                        _student_user(sid, world["group_id"]),
-                        world["session_a_id"],
-                        StudentBookingCreateRequest(assignment_ids=[world["assignment_id"]]),
-                    )
-                except AppError as exc:
-                    return exc
 
-        results = await asyncio.gather(*[_book_once(sid) for sid in race_students])
+async def _book_student_ticket(
+    pool: AsyncConnectionPool[Any],
+    *,
+    student_id: UUID,
+    group_id: UUID,
+    session_id: UUID,
+    assignment_id: UUID,
+) -> Any:
+    async with pool.connection() as conn:
+        try:
+            return await bookings_service.book_tickets_for_student(
+                conn,
+                _student_user(student_id, group_id),
+                session_id,
+                StudentBookingCreateRequest(assignment_ids=[assignment_id]),
+            )
+        except AppError as exc:
+            return exc
+
+
+async def test_postgres_concurrent_student_booking_race() -> None:
+    """30 concurrent students racing for 10 tickets produce exact positions 1..10 and 20 errors."""
+    async with _postgres_world(num_students=30, max_tickets=10) as (pool, world):
+        results = await asyncio.gather(
+            *[
+                _book_student_ticket(
+                    pool,
+                    student_id=sid,
+                    group_id=world["group_id"],
+                    session_id=world["session_a_id"],
+                    assignment_id=world["assignment_id"],
+                )
+                for sid in world["student_ids"]
+            ]
+        )
         successes = [r[0] for r in results if isinstance(r, list)]
         errors = [r for r in results if isinstance(r, AppError)]
         assert len(successes) == 10
@@ -214,30 +250,53 @@ async def test_postgres_concurrency_race_swap_and_deadlock_free_transfer() -> No
         assert len(errors) == 20
         assert all(e.code == ErrorCode.NOT_ENOUGH_TICKETS for e in errors)
 
-        # 2. Reserved student fires 10 concurrent bookings for the same assignment -> 1 wins
-        async def _book_solo() -> Any:
-            async with pool.connection() as conn:
-                try:
-                    return await bookings_service.book_tickets_for_student(
-                        conn,
-                        _student_user(solo_student, world["group_id"]),
-                        world["session_b_id"],
-                        StudentBookingCreateRequest(assignment_ids=[world["assignment_id"]]),
-                    )
-                except AppError as exc:
-                    return exc
 
-        solo_results = await asyncio.gather(*[_book_solo() for _ in range(10)])
-        solo_ok = [r[0] for r in solo_results if isinstance(r, list)]
-        solo_err = [r for r in solo_results if isinstance(r, AppError)]
-        assert len(solo_ok) == 1
-        assert len(solo_err) == 9
-        assert all(e.code == ErrorCode.ASSIGNMENT_ALREADY_BOOKED for e in solo_err)
+async def test_postgres_duplicate_assignment_booking_race() -> None:
+    """1 student firing 10 concurrent bookings for the same assignment: 1 win, 9 conflicts."""
+    async with _postgres_world(num_students=1, max_tickets=10) as (pool, world):
+        student_id = world["student_ids"][0]
+        results = await asyncio.gather(
+            *[
+                _book_student_ticket(
+                    pool,
+                    student_id=student_id,
+                    group_id=world["group_id"],
+                    session_id=world["session_b_id"],
+                    assignment_id=world["assignment_id"],
+                )
+                for _ in range(10)
+            ]
+        )
+        wins = [r[0] for r in results if isinstance(r, list)]
+        errors = [r for r in results if isinstance(r, AppError)]
+        assert len(wins) == 1
+        assert len(errors) == 9
+        assert all(e.code == ErrorCode.ASSIGNMENT_ALREADY_BOOKED for e in errors)
 
-        # 3. Swap positions #1 and #2 in Session A via temp slot (zero constraint violations)
+
+async def test_postgres_reorder_swap_no_constraint_violation() -> None:
+    """Swapping queue positions #1 and #2 completes cleanly without unique-index violation."""
+    async with _postgres_world(num_students=2, max_tickets=10) as (pool, world):
+        s1, s2 = world["student_ids"]
+        t1_res = await _book_student_ticket(
+            pool,
+            student_id=s1,
+            group_id=world["group_id"],
+            session_id=world["session_a_id"],
+            assignment_id=world["assignment_id"],
+        )
+        t2_res = await _book_student_ticket(
+            pool,
+            student_id=s2,
+            group_id=world["group_id"],
+            session_id=world["session_a_id"],
+            assignment_id=world["assignment_id"],
+        )
+        assert isinstance(t1_res, list) and isinstance(t2_res, list)
+        t1, t2 = t1_res[0], t2_res[0]
+        assert (t1.queue_position, t2.queue_position) == (1, 2)
+
         teacher = _teacher_user(world["teacher_id"])
-        by_pos = {t.queue_position: t for t in successes}
-        t1, t2 = by_pos[1], by_pos[2]
         async with pool.connection() as conn:
             table = await bookings_service.reorder_booking(
                 conn,
@@ -249,11 +308,29 @@ async def test_postgres_concurrency_race_swap_and_deadlock_free_transfer() -> No
         assert pos_after[t1.id] == 2
         assert pos_after[t2.id] == 1
 
-        # 4. Free one slot in Session A so simultaneous A->B and B->A transfers both have room
-        async with pool.connection() as conn:
-            await bookings_service.cancel_booking(conn, teacher, by_pos[10].id)
 
-        # Simultaneous A->B and B->A transfers complete without deadlock
+async def test_postgres_bidirectional_transfers_deadlock_free() -> None:
+    """Simultaneous A->B and B->A transfers complete without PostgreSQL deadlocks."""
+    async with _postgres_world(num_students=2, max_tickets=10) as (pool, world):
+        s_a, s_b = world["student_ids"]
+        b_a_res = await _book_student_ticket(
+            pool,
+            student_id=s_a,
+            group_id=world["group_id"],
+            session_id=world["session_a_id"],
+            assignment_id=world["assignment_id"],
+        )
+        b_b_res = await _book_student_ticket(
+            pool,
+            student_id=s_b,
+            group_id=world["group_id"],
+            session_id=world["session_b_id"],
+            assignment_id=world["assignment_id"],
+        )
+        assert isinstance(b_a_res, list) and isinstance(b_b_res, list)
+        booking_a, booking_b = b_a_res[0], b_b_res[0]
+        teacher = _teacher_user(world["teacher_id"])
+
         async def _transfer(bid: UUID, dst: UUID) -> Any:
             async with pool.connection() as conn:
                 return await bookings_service.transfer_booking(
@@ -264,11 +341,8 @@ async def test_postgres_concurrency_race_swap_and_deadlock_free_transfer() -> No
                 )
 
         tr_a, tr_b = await asyncio.gather(
-            _transfer(t1.id, world["session_b_id"]),
-            _transfer(solo_ok[0].id, world["session_a_id"]),
+            _transfer(booking_a.id, world["session_b_id"]),
+            _transfer(booking_b.id, world["session_a_id"]),
         )
         assert tr_a.session_id == world["session_b_id"]
         assert tr_b.session_id == world["session_a_id"]
-    finally:
-        await _cleanup_world(pool, world)
-        await pool.close()

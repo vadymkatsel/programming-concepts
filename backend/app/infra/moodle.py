@@ -98,9 +98,15 @@ def _parse_unix_utc(raw_ts: Any) -> datetime | None:
 class MoodleClient:
     """Async httpx wrapper for KSE Moodle REST Web Services."""
 
-    def __init__(self, base_url: str, timeout_seconds: float = 20.0) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        timeout_seconds: float = 20.0,
+        transport: httpx.AsyncBaseTransport | None = None,
+    ) -> None:
         self._endpoint = f"{base_url.rstrip('/')}/webservice/rest/server.php"
         self._timeout = timeout_seconds
+        self._transport = transport
 
     async def call_function(
         self,
@@ -118,7 +124,10 @@ class MoodleClient:
             payload.update(params)
 
         try:
-            async with httpx.AsyncClient(timeout=self._timeout) as client:
+            async with httpx.AsyncClient(
+                timeout=self._timeout,
+                transport=self._transport,
+            ) as client:
                 response = await client.post(self._endpoint, data=payload)
                 response.raise_for_status()
                 data = response.json()

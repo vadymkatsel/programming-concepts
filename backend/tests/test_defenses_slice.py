@@ -6,77 +6,18 @@ from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
+from conftest import FakeAsyncConnection, FakeCursor, make_settings, make_user, parse_update_sets
 from fastapi.testclient import TestClient
 
-from app.infra.auth import CurrentUser, get_current_user
-from app.infra.config import Settings
+from app.infra.auth import get_current_user
 from app.infra.db import get_db_conn
 from app.infra.errors import ErrorCode
 from app.main import create_app
 
-
-class _FakeCursor:
-    def __init__(self, script: list[Any]) -> None:
-        self._script = script
-        self._current: Any = None
-        self.executed: list[tuple[str, Any]] = []
-
-    async def execute(self, query: Any, params: Any = None) -> None:
-        self.executed.append((str(query), params))
-        self._current = self._script.pop(0) if self._script else None
-
-    async def fetchone(self) -> dict[str, Any] | None:
-        assert self._current is None or isinstance(self._current, dict)
-        return self._current
-
-    async def fetchall(self) -> list[dict[str, Any]]:
-        assert isinstance(self._current, list)
-        return self._current
-
-
-class _FakeAsyncConnection:
-    def __init__(self, script: list[Any] | None = None) -> None:
-        self._script = list(script or [])
-        self.executed: list[tuple[str, Any]] = []
-
-    @asynccontextmanager
-    async def cursor(self) -> AsyncIterator[_FakeCursor]:
-        cur = _FakeCursor(self._script)
-        try:
-            yield cur
-        finally:
-            self.executed.extend(cur.executed)
-
-    @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[None]:
-        yield
-
-
-def _make_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        app_env="test",
-        database_url="",
-        supabase_jwt_secret="test-super-secret-jwt-key-with-at-least-32-bytes",
-        supabase_url="https://example.supabase.co",
-        allowed_email_domain="kse.org.ua",
-    )
-
-
-def _make_user(
-    role: str,
-    *,
-    user_id: UUID | None = None,
-    group_id: UUID | None = None,
-) -> CurrentUser:
-    return CurrentUser(
-        id=user_id or uuid4(),
-        email=f"{role}@kse.org.ua",
-        full_name=f"Test {role}",
-        avatar_url=None,
-        role=role,  # type: ignore[arg-type]
-        group_id=group_id,
-    )
+_FakeCursor = FakeCursor
+_FakeAsyncConnection = FakeAsyncConnection
+_make_settings = make_settings
+_make_user = make_user
 
 
 def _session_row(
@@ -363,7 +304,15 @@ def test_student_booking_allocates_lowest_slots_and_enforces_limits() -> None:
     assert res.status_code == 201
     tickets = res.json()["tickets"]
     assert [t["queue_position"] for t in tickets] == [2, 4]
-    assert any("FOR UPDATE" in q for q, _ in conn.executed)
+    assert conn.tx_entries == 1
+    assert any("FOR UPDATE" in q for q, _ in conn.tx_writes)
+    insert_calls = [
+        p for q, p in conn.tx_writes if "INSERT INTO public.defense_bookings" in q
+    ]
+    assert insert_calls == [
+        (session_id, student_id, a1, 2, ""),
+        (session_id, student_id, a2, 4, ""),
+    ]
 
     # Duplicate completed assignment -> 409 ASSIGNMENT_ALREADY_COMPLETED
     conn_dup = _FakeAsyncConnection(
@@ -530,10 +479,17 @@ def test_patch_booking_grade_auto_completes_active_ticket() -> None:
     assert res.status_code == 200
     assert res.json()["status"] == "completed"
     assert res.json()["grade"] == 95.0
-    update_queries = [q for q, _ in conn.executed if "UPDATE public.defense_bookings" in q]
+    assert conn.tx_entries == 1
+    update_queries = [
+        (q, p) for q, p in conn.tx_writes if "UPDATE public.defense_bookings" in q
+    ]
     assert len(update_queries) == 1
-    assert "status" in update_queries[0]
-    assert "graded_at" in update_queries[0]
+    upd_sql, upd_params = update_queries[0]
+    upd_sets = parse_update_sets(upd_sql, upd_params)
+    assert upd_sets["grade"] == 95.0
+    assert upd_sets["status"] == "completed"
+    assert isinstance(upd_sets["graded_at"], datetime)
+    assert upd_params[-1] == booking_id
 
 
 def test_clearing_grade_reverts_completed_booking_to_active() -> None:
@@ -582,13 +538,15 @@ def test_clearing_grade_reverts_completed_booking_to_active() -> None:
     assert res_revert.status_code == 200
     assert res_revert.json()["status"] == "active"
     assert res_revert.json()["grade"] is None
+    assert conn_revert.tx_entries == 1
     update_sql, update_params = next(
-        (q, p) for q, p in conn_revert.executed if "UPDATE public.defense_bookings" in q
+        (q, p) for q, p in conn_revert.tx_writes if "UPDATE public.defense_bookings" in q
     )
-    assert "status" in update_sql
-    assert "graded_at" in update_sql
-    assert "active" in update_params
-    assert None in update_params
+    revert_sets = parse_update_sets(update_sql, update_params)
+    assert revert_sets["grade"] is None
+    assert revert_sets["status"] == "active"
+    assert revert_sets["graded_at"] is None
+    assert update_params[-1] == booking_id
 
     # 2. Explicit {status: "completed", grade: null} preserves completed (no grade required)
     before_active = _booking_detail_row(
@@ -618,12 +576,15 @@ def test_clearing_grade_reverts_completed_booking_to_active() -> None:
         )
     assert res_explicit.status_code == 200
     assert res_explicit.json()["status"] == "completed"
+    assert conn_explicit.tx_entries == 1
     exp_sql, exp_params = next(
-        (q, p) for q, p in conn_explicit.executed if "UPDATE public.defense_bookings" in q
+        (q, p) for q, p in conn_explicit.tx_writes if "UPDATE public.defense_bookings" in q
     )
-    assert "completed" in exp_params
-    assert "active" not in exp_params
-    assert "graded_at" in exp_sql
+    exp_sets = parse_update_sets(exp_sql, exp_params)
+    assert exp_sets["status"] == "completed"
+    assert exp_sets["grade"] is None
+    assert exp_sets["graded_at"] is None
+    assert exp_params[-1] == booking_id
 
 
 def test_manual_transfer_and_reorder_swap() -> None:
@@ -732,16 +693,21 @@ def test_manual_transfer_and_reorder_swap() -> None:
     assert tr_res.status_code == 201
     assert tr_res.json()["session_id"] == str(dst_session_id)
     assert tr_res.json()["queue_position"] == 1
-    assert any("ORDER BY id ASC FOR UPDATE" in q for q, _ in conn_transfer.executed)
-    update_idx = next(
-        i for i, (q, _) in enumerate(conn_transfer.executed) if "SET status = 'cancelled'" in q
+    assert conn_transfer.tx_entries == 1
+    assert any("ORDER BY id ASC FOR UPDATE" in q for q, _ in conn_transfer.tx_writes)
+    update_idx, cancel_params = next(
+        (i, p)
+        for i, (q, p) in enumerate(conn_transfer.tx_writes)
+        if "SET status = 'cancelled'" in q
     )
-    insert_idx = next(
-        i
-        for i, (q, _) in enumerate(conn_transfer.executed)
+    insert_idx, insert_params = next(
+        (i, p)
+        for i, (q, p) in enumerate(conn_transfer.tx_writes)
         if "INSERT INTO public.defense_bookings" in q
     )
     assert update_idx < insert_idx
+    assert cancel_params == (b1_id,)
+    assert insert_params == (dst_session_id, student_id, assignment_id, 1, "")
 
     # 3. Reorder swap uses temp_pos = max(max_tickets, max_pos) + 1 = 13
     s_row = _session_row(
@@ -772,9 +738,10 @@ def test_manual_transfer_and_reorder_swap() -> None:
             json={"booking_id": str(b1_id), "target_position": 2},
         )
     assert sw_res.status_code == 200
+    assert conn_swap.tx_entries == 1
     swap_updates = [
         params
-        for q, params in conn_swap.executed
+        for q, params in conn_swap.tx_writes
         if "UPDATE public.defense_bookings SET queue_position" in q
     ]
     assert swap_updates == [(13, b1_id), (5, b2_id), (2, b1_id)]
@@ -1056,6 +1023,12 @@ def test_create_session_past_window_rules() -> None:
         )
     assert res_closed.status_code == 201
     assert res_closed.json()["status"] == "closed"
+    assert conn_closed.tx_entries == 1
+    ins_sql, ins_params = next(
+        (q, p) for q, p in conn_closed.tx_writes if "INSERT INTO public.defense_sessions" in q
+    )
+    assert "status" in ins_sql
+    assert "closed" in ins_params
 
 
 def test_update_session_past_window_rules() -> None:
@@ -1141,7 +1114,7 @@ def test_update_session_past_window_rules() -> None:
         starts_at=past_start,
         ends_at=past_end,
     )
-    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+    conn_close = _FakeAsyncConnection(
         [
             _locked("open"),  # lock_session_for_update
             {"id": session_id},  # UPDATE defense_sessions
@@ -1149,6 +1122,7 @@ def test_update_session_past_window_rules() -> None:
             [],  # _load_groups_for_sessions
         ]
     )
+    app.dependency_overrides[get_db_conn] = lambda: conn_close
     with TestClient(app) as client:
         res_close = client.patch(
             f"/api/v1/defenses/sessions/{session_id}",
@@ -1156,10 +1130,15 @@ def test_update_session_past_window_rules() -> None:
         )
     assert res_close.status_code == 200
     assert res_close.json()["status"] == "closed"
+    assert conn_close.tx_entries == 1
+    close_upd = next(
+        (q, p) for q, p in conn_close.tx_writes if "UPDATE public.defense_sessions" in q
+    )
+    assert parse_update_sets(*close_upd)["status"] == "closed"
 
     # 5. Updating description/title on a closed past session -> 200 OK
     updated_row = {**closed_row, "title": "Оновлена назва", "description": "Нотатка"}
-    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+    conn_note = _FakeAsyncConnection(
         [
             _locked("closed"),  # lock_session_for_update
             {"id": session_id},  # UPDATE defense_sessions
@@ -1167,6 +1146,7 @@ def test_update_session_past_window_rules() -> None:
             [],  # _load_groups_for_sessions
         ]
     )
+    app.dependency_overrides[get_db_conn] = lambda: conn_note
     with TestClient(app) as client:
         res_note = client.patch(
             f"/api/v1/defenses/sessions/{session_id}",
@@ -1175,6 +1155,13 @@ def test_update_session_past_window_rules() -> None:
     assert res_note.status_code == 200
     assert res_note.json()["title"] == "Оновлена назва"
     assert res_note.json()["description"] == "Нотатка"
+    assert conn_note.tx_entries == 1
+    note_upd = next(
+        (q, p) for q, p in conn_note.tx_writes if "UPDATE public.defense_sessions" in q
+    )
+    note_sets = parse_update_sets(*note_upd)
+    assert note_sets["title"] == "Оновлена назва"
+    assert note_sets["description"] == "Нотатка"
 
     # 6. Opening a session on an archived stream -> 400
     app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
@@ -1261,11 +1248,13 @@ def test_booking_invariants_max_grade_restore_cancelled_and_inactive_group() -> 
         )
     assert res_restore.status_code == 200
     assert res_restore.json()["status"] == "active"
+    assert conn_restore.tx_entries == 1
     upd_sql, upd_params = next(
-        (q, p) for q, p in conn_restore.executed if "UPDATE public.defense_bookings" in q
+        (q, p) for q, p in conn_restore.tx_writes if "UPDATE public.defense_bookings" in q
     )
-    assert "cancelled_at" in upd_sql
-    assert None in upd_params
+    restore_sets = parse_update_sets(upd_sql, upd_params)
+    assert restore_sets["status"] == "active"
+    assert restore_sets["cancelled_at"] is None
 
     # 3. Manual booking for student in inactive group -> 400
     app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
@@ -1324,7 +1313,7 @@ def test_restore_cancelled_booking_distinguishes_slot_occupied_conflict() -> Non
 
         @asynccontextmanager
         async def cursor(self) -> AsyncIterator[_FakeCursor]:
-            base_cur = _FakeCursor(self._script)
+            base_cur = FakeCursor(self)
             constraint_name = self._constraint_name
 
             class _RaisingCursor:

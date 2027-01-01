@@ -1,13 +1,22 @@
 """Unit tests for standardized error envelopes, JWT verification, and RBAC guards."""
 
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 from typing import Annotated
 from uuid import uuid4
 
 import jwt
 import pytest
+from conftest import (
+    FakeAsyncConnection,
+    make_hs256_jwt,
+    make_settings,
+    make_user,
+)
+from cryptography.hazmat.primitives.asymmetric import ec
 from fastapi import Depends
 from fastapi.testclient import TestClient
+from jwt import PyJWKClient
 from pydantic import BaseModel
 
 from app.infra.auth import (
@@ -17,20 +26,12 @@ from app.infra.auth import (
     is_email_domain_allowed,
     require_roles,
 )
-from app.infra.config import Settings
+from app.infra.config import Settings, get_settings
+from app.infra.db import get_db_conn
 from app.infra.errors import AppError, ErrorCode, conflict
 from app.main import create_app
 
-TEST_JWT_SECRET = "test-super-secret-jwt-key-with-at-least-32-bytes"
-
-
-def _make_settings() -> Settings:
-    return Settings(
-        app_env="test",
-        database_url="",
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_url="https://example.supabase.co",
-    )
+_make_settings = make_settings
 
 
 def test_app_error_standardized_envelope() -> None:
@@ -82,17 +83,7 @@ def test_validation_error_standardized_envelope() -> None:
 def test_decode_supabase_jwt_valid_hs256() -> None:
     """Valid HS256 JWT returns typed JwtClaims."""
     user_id = uuid4()
-    token = jwt.encode(
-        {
-            "sub": str(user_id),
-            "email": "student@kse.org.ua",
-            "aud": "authenticated",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) + timedelta(minutes=15),
-        },
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
+    token = make_hs256_jwt(user_id, "student@kse.org.ua")
 
     claims = decode_supabase_jwt(token, _make_settings())
 
@@ -103,51 +94,16 @@ def test_decode_supabase_jwt_valid_hs256() -> None:
 def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
     """Expired, wrong-secret, bad-aud, or malformed JWTs raise 401 UNAUTHORIZED."""
     settings = _make_settings()
-    user_id = str(uuid4())
+    user_id = uuid4()
 
-    expired_token = jwt.encode(
-        {
-            "sub": user_id,
-            "email": "student@kse.org.ua",
-            "aud": "authenticated",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) - timedelta(minutes=5),
-        },
-        TEST_JWT_SECRET,
-        algorithm="HS256",
+    expired_token = make_hs256_jwt(
+        user_id, "student@kse.org.ua", exp_delta=timedelta(minutes=-5)
     )
-    wrong_secret_token = jwt.encode(
-        {
-            "sub": user_id,
-            "email": "student@kse.org.ua",
-            "aud": "authenticated",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) + timedelta(minutes=15),
-        },
-        "completely-different-secret-key-32-bytes",
-        algorithm="HS256",
+    wrong_secret_token = make_hs256_jwt(
+        user_id, "student@kse.org.ua", secret="completely-different-secret-key-32-bytes"
     )
-    missing_aud_token = jwt.encode(
-        {
-            "sub": user_id,
-            "email": "student@kse.org.ua",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) + timedelta(minutes=15),
-        },
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
-    wrong_aud_token = jwt.encode(
-        {
-            "sub": user_id,
-            "email": "student@kse.org.ua",
-            "aud": "anon",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) + timedelta(minutes=15),
-        },
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
+    missing_aud_token = make_hs256_jwt(user_id, "student@kse.org.ua", aud=None)
+    wrong_aud_token = make_hs256_jwt(user_id, "student@kse.org.ua", aud="anon")
 
     for bad_token in (
         expired_token,
@@ -165,28 +121,118 @@ def test_decode_supabase_jwt_rejects_expired_and_invalid_tokens() -> None:
 @pytest.mark.parametrize("env_name", ["production", "staging"])
 def test_decode_supabase_jwt_rejects_hs256_in_prod_and_staging(env_name: str) -> None:
     """HS256 tokens are rejected in production and staging environments."""
-    settings = Settings(
-        _env_file=None,
-        app_env=env_name,
-        database_url="",
-        supabase_jwt_secret=TEST_JWT_SECRET,
-        supabase_url="https://example.supabase.co",
-    )
-    token = jwt.encode(
-        {
-            "sub": str(uuid4()),
-            "email": "student@kse.org.ua",
-            "aud": "authenticated",
-            "iss": "https://example.supabase.co/auth/v1",
-            "exp": datetime.now(UTC) + timedelta(minutes=15),
-        },
-        TEST_JWT_SECRET,
-        algorithm="HS256",
-    )
+    settings = make_settings(app_env=env_name)
+    token = make_hs256_jwt(uuid4(), "student@kse.org.ua")
     with pytest.raises(AppError) as exc_info:
         decode_supabase_jwt(token, settings)
     assert exc_info.value.status_code == 401
     assert exc_info.value.code == ErrorCode.UNAUTHORIZED
+
+
+def test_decode_supabase_jwt_production_jwks_es256(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Production ES256 verification exercises real asymmetric crypto, iss, and aud checks."""
+    private_key = ec.generate_private_key(ec.SECP256R1())
+    public_key = private_key.public_key()
+    monkeypatch.setattr(
+        PyJWKClient,
+        "get_signing_key_from_jwt",
+        lambda self, token: SimpleNamespace(key=public_key),
+    )
+
+    prod_settings = make_settings(app_env="production", supabase_jwt_secret="")
+    user_id = uuid4()
+    exp = datetime.now(UTC) + timedelta(minutes=15)
+
+    valid_token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "email": "prof@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
+            "exp": exp,
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-es256-kid"},
+    )
+    claims = decode_supabase_jwt(valid_token, prod_settings)
+    assert claims.sub == user_id
+    assert claims.email == "prof@kse.org.ua"
+
+    wrong_iss_token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "email": "prof@kse.org.ua",
+            "aud": "authenticated",
+            "iss": "https://attacker.example/auth/v1",
+            "exp": exp,
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-es256-kid"},
+    )
+    wrong_aud_token = jwt.encode(
+        {
+            "sub": str(user_id),
+            "email": "prof@kse.org.ua",
+            "aud": "service_role",
+            "iss": "https://example.supabase.co/auth/v1",
+            "exp": exp,
+        },
+        private_key,
+        algorithm="ES256",
+        headers={"kid": "test-es256-kid"},
+    )
+    for bad_token in (wrong_iss_token, wrong_aud_token):
+        with pytest.raises(AppError) as exc_info:
+            decode_supabase_jwt(bad_token, prod_settings)
+        assert exc_info.value.status_code == 401
+        assert exc_info.value.code == ErrorCode.UNAUTHORIZED
+
+
+def test_get_current_user_allows_whitelisted_external_email() -> None:
+    """External non-kse.org.ua email present in allowed_emails passes domain guard."""
+    settings = make_settings()
+    app = create_app(settings=settings)
+    user_id = uuid4()
+    external_email = "Guest.Speaker@gmail.com"
+    token = make_hs256_jwt(user_id, external_email)
+
+    conn = FakeAsyncConnection(
+        [
+            {"is_allowed": True},
+            {
+                "id": user_id,
+                "email": external_email.lower(),
+                "full_name": "Guest Speaker",
+                "avatar_url": None,
+                "role": "student",
+                "group_id": None,
+            },
+        ]
+    )
+    app.dependency_overrides[get_settings] = lambda: settings
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    @app.get("/api/v1/_test/me-check")
+    async def me_check(
+        user: Annotated[CurrentUser, Depends(get_current_user)],
+    ) -> dict[str, str]:
+        return {"id": str(user.id), "email": user.email, "role": user.role}
+
+    with TestClient(app) as client:
+        res = client.get(
+            "/api/v1/_test/me-check",
+            headers={"Authorization": f"Bearer {token}"},
+        )
+
+    assert res.status_code == 200
+    assert res.json() == {"id": str(user_id), "email": "guest.speaker@gmail.com", "role": "student"}
+    assert len(conn.executed) == 2
+    assert "public.allowed_emails" in conn.executed[0][0]
+    assert conn.executed[0][1] == ("guest.speaker@gmail.com",)
+    assert "public.profiles" in conn.executed[1][0]
+    assert conn.executed[1][1] == (user_id,)
 
 
 def test_email_domain_guard() -> None:
@@ -208,18 +254,8 @@ def test_require_roles_enforces_rbac() -> None:
     ) -> dict[str, str]:
         return {"role": user.role}
 
-    student_user = CurrentUser(
-        id=uuid4(),
-        email="student@kse.org.ua",
-        full_name="Test Student",
-        role="student",
-    )
-    teacher_user = CurrentUser(
-        id=uuid4(),
-        email="teacher@kse.org.ua",
-        full_name="Test Teacher",
-        role="teacher",
-    )
+    student_user = make_user("student", full_name="Test Student")
+    teacher_user = make_user("teacher", full_name="Test Teacher")
 
     with TestClient(app) as client:
         app.dependency_overrides[get_current_user] = lambda: student_user

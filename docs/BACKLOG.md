@@ -6,23 +6,23 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 3.5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ** (гілка `refactor/post-mvp-audit`) — **Batch 1 закомічено (`372c0d8`), Batch 2 на рев'ю; далі Batch 3–5 та `OPS-02`.**
-- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 2b** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій») · ✅ **Wave 3** (`P1-02`, `P1-07` закомічено `c148e44` / `ade5e06`; з `P1-03` лишилось лише опційне AI-автооцінювання).
+- **Етап:** **Wave 5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ** (гілка `refactor/post-mvp-audit`) — **Batch 1 (`372c0d8`, міграція `004` застосована), Batch 2 (`479da93`) та Batch 3 закомічено; далі фінальне рев'ю гілки / Batch 4–5 / `OPS-02`.**
+- **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 3** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій») · ✅ **Wave 4** (`P1-02`, `P1-07` закомічено `c148e44` / `ade5e06`; з `P1-03` лишилось лише опційне AI-автооцінювання).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
 ---
 
 ## Активна черга
 
-### Wave 3 — P1 (Moodle, Spotlight-онбординг)
+### Wave 4 — P1 (Moodle, Spotlight-онбординг)
 - [x] **`P1-02` Moodle у таблиці захисту (Етапи A–D):** RAM-only `MoodleTokenContext` + опційне Fernet-збереження, `moodle_course_id` на потоках + синк завдань, збагачення `GET /table` (4 батч-запити, graceful fallback), `SubmissionPreviewModal`, компактна `TeacherNoteModal`, двостороння синхронізація `moodle-push` / `moodle-pull` (`defense_booking_moodle_sync`), SSRF-безпечний streaming-проксі `GET /moodle-file`, фікси за `code-critic`.
 - [~] **`P1-03` Вбудований Moodle-грейдинг:** готовий фундамент `modules/grading/` (`/token/*`, `/moodle/courses/*`), Fernet vault та `B2` автоімпорт груп/студентів із Moodle API (`POST /streams/{id}/import-moodle`); залишилось лише опційне AI-автооцінювання.
 - [x] **`P1-07` Інтерактивний spotlight-онбординг + Dia Welcome:** декларативний рушій `shared/tour/` (`SpotlightOverlay`, `WelcomeCurtain` з монохромним frosted-glass ефектом), реєстр `app/onboarding/tours.ts` (4 незалежні тури: `site_home`, `student_defenses`, `teacher_defenses`, `teacher_admin`), auto-skip відсутніх якорів `data-tour`, версіонована `localStorage`-мапа (`pc_tours_seen_v1`, автоматично обробляє перехід `слухач → викладач`), fallback на `OnboardingModal` для студентів на `< 768px`, тимчасовий DEV-only перемикач `DEV · Тури`.
 
-### Wave 3.5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ
+### Wave 5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ
 - [x] **Batch 1 — Безпека та стабільність бекенду (`372c0d8`):** `autocommit=True` у `db.py`, `StreamingResponse` на `moodle-file`, JWT `aud="authenticated"` + `HS256` prod guard, міграція `004_batch1_hardening.sql` (`uq_stream_assignments_stream_moodle`, `left(..., 200/1000)`), `FOR UPDATE` + `role='student'`, pure ASGI `Cache-Control` middleware, `ILIKE` escape + `limit`, інваріанти `bookings`/`sessions`.
-- [x] **Batch 2 — 80/20 оптимізація фронтенду (на рев'ю):** `React.lazy` роути + `PyodideCell` (`ErrorBoundary` + `registerPrintTask`) + `manualChunks` (`716 → 277 kB gzip` на `/`), `MoodleAuthBridge` (0 зворотних імпортів + wipe при зниженні `isStaff`), фікс `parseMoodleTokenInput`, `UpdateLog` → TanStack Query, заміна `filter: blur(...)` на радіальні градієнти, чистка `@codemirror/theme-one-dark` і мертвих `DateTimeInput`-утиліт.
-- [ ] **Batch 3 — Тестовий фундамент:** `backend/tests/conftest.py` із `FakeAsyncConnection(tx_writes)`, заміна mock-echo тестів, `DELETE /sessions`, `401/403` матриця, `MoodleClient` + `caplog`, JWKS ES256, `vitest` на фронті для 5 чистих утиліт.
+- [x] **Batch 2 — 80/20 оптимізація фронтенду (`479da93`):** `React.lazy` роути + `PyodideCell` (`ErrorBoundary` + `registerPrintTask`) + `manualChunks` (`716 → 277 kB gzip` на `/`), `MoodleAuthBridge` (0 зворотних імпортів + wipe при зниженні `isStaff`), фікс `parseMoodleTokenInput`, `UpdateLog` → TanStack Query, заміна `filter: blur(...)` на радіальні градієнти, чистка `@codemirror/theme-one-dark` і мертвих `DateTimeInput`-утиліт.
+- [x] **Batch 3 — Тестовий фундамент:** `backend/tests/conftest.py` із `FakeAsyncConnection(tx_writes)`, заміна mock-echo тестів, `DELETE /sessions`, `401/403` матриця, `MoodleClient` + `caplog`, JWKS ES256, `vitest` на фронті для 5 чистих утиліт.
 - [ ] **Batch 4 — DRY і декомпозиція монолітів:** `AlertBanner`, спільні хелпери (`lastModule`, `user.ts`, `buildQuery`, `pluralUk`, `computeAssignmentMetrics`, `MoodleTokenInput`), розбиття `StreamsTab`, `TeacherQueueTable`, `GroupsTab`, `CsvImportModal`, `SessionFormModal`, `PyodideCell`, `VersionMuseum`.
 - [ ] **Batch 5 — Прибирання мертвого коду й синхронізація доків:** `require_roles`, `require_moodle_token`, `ALREADY_ONBOARDED`, спільні хелпери в `app/infra/`, оновлення `API_CONTRACTS.md` / `DB_SCHEMA.md`.
 - [ ] **`OPS-02` Ізоляція Dev / Prod БД (без спалювання 2-го слоту Supabase Cloud):** локальний стек `supabase start` (Docker: Postgres + GoTrue Auth + Studio) із `supabase db reset` для міграцій і входом за email/password для локальної розробки, щоб прод-база на Supabase залишалася чистою.
@@ -44,7 +44,7 @@
 ---
 
 <details>
-<summary><strong>Завершено — Wave 2b (Pre-MVP Quick Wins, Контент-агенти, Музей версій)</strong></summary>
+<summary><strong>Завершено — Wave 3 (Контент-рушій, Пошук, PDF, Картка оцінок, P1-01 Beta, Музей версій)</strong></summary>
 
 - [x] **`CONTENT-01` Автододавання курсів (Quarto-style `content/courses.yaml`):** build-time генератор `manifest.generated.ts`, автопідхоплення невписаних `.md` як прихованих чернеток, без хардкоду `'be' | 'ebd' | 'math'`.
 - [x] **`CONTENT-02` Адаптація контент-агентів і скілів (`.agents/`):** перенесено й адаптовано `curriculum-orchestrator`, `educational-designer`, `educational-critic` (read-only), `/generate-practice`, `/batch-generate-practice` та `.agents/content/*` під `.md`, мінімальний YAML, `{pyodide}`, `sources/` і `content/courses.yaml`.

@@ -1,16 +1,14 @@
 """Unit and API tests for Wave 3 Stage B (stream moodle_course_id & assignment sync)."""
 
-from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime
 from typing import Any
 from uuid import UUID, uuid4
 
 import pytest
+from conftest import FakeAsyncConnection, make_settings, make_user, parse_update_sets
 from fastapi.testclient import TestClient
 
-from app.infra.auth import CurrentUser, get_current_user
-from app.infra.config import Settings
+from app.infra.auth import get_current_user
 from app.infra.db import get_db_conn
 from app.infra.errors import AppError, ErrorCode
 from app.infra.moodle import MoodleClient
@@ -19,64 +17,9 @@ from app.main import create_app
 from app.modules.groups.roster_import.moodle_parser import parse_moodle_enrolled_users
 from app.modules.groups.roster_import.types import MAX_CSV_ROWS
 
-
-class _FakeCursor:
-    def __init__(self, script: list[Any]) -> None:
-        self._script = script
-        self._current: Any = None
-        self.executed: list[tuple[str, Any]] = []
-
-    async def execute(self, query: Any, params: Any = None) -> None:
-        self.executed.append((str(query), params))
-        self._current = self._script.pop(0) if self._script else None
-
-    async def fetchone(self) -> dict[str, Any] | None:
-        assert self._current is None or isinstance(self._current, dict)
-        return self._current
-
-    async def fetchall(self) -> list[dict[str, Any]]:
-        assert isinstance(self._current, list)
-        return self._current
-
-
-class _FakeAsyncConnection:
-    def __init__(self, script: list[Any] | None = None) -> None:
-        self._script = list(script or [])
-        self.executed: list[tuple[str, Any]] = []
-
-    @asynccontextmanager
-    async def cursor(self) -> AsyncIterator[_FakeCursor]:
-        cur = _FakeCursor(self._script)
-        try:
-            yield cur
-        finally:
-            self.executed.extend(cur.executed)
-
-    @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[None]:
-        yield
-
-
-def _make_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        app_env="test",
-        database_url="",
-        supabase_jwt_secret="test-super-secret-jwt-key-with-at-least-32-bytes",
-        supabase_url="https://example.supabase.co",
-        allowed_email_domain="kse.org.ua",
-    )
-
-
-def _make_user(role: str, *, user_id: UUID | None = None) -> CurrentUser:
-    return CurrentUser(
-        id=user_id or uuid4(),
-        email=f"{role}@kse.org.ua",
-        full_name=f"Test {role}",
-        avatar_url=None,
-        role=role,  # type: ignore[arg-type]
-        group_id=uuid4() if role == "student" else None,
-    )
+_FakeAsyncConnection = FakeAsyncConnection
+_make_settings = make_settings
+_make_user = make_user
 
 
 def _stream_row(stream_id: UUID, *, moodle_course_id: int | None = None) -> dict[str, Any]:
@@ -137,9 +80,8 @@ def test_stream_moodle_course_id_create_update_and_validation() -> None:
     assert bad_res.status_code == 422
 
     # 2. Create with moodle_course_id = 456
-    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
-        [_stream_row(stream_id, moodle_course_id=456)]
-    )
+    conn_create = _FakeAsyncConnection([_stream_row(stream_id, moodle_course_id=456)])
+    app.dependency_overrides[get_db_conn] = lambda: conn_create
     with TestClient(app) as client:
         create_res = client.post(
             "/api/v1/streams",
@@ -153,6 +95,9 @@ def test_stream_moodle_course_id_create_update_and_validation() -> None:
         )
     assert create_res.status_code == 201
     assert create_res.json()["moodle_course_id"] == 456
+    ins_sql, ins_params = conn_create.executed[0]
+    assert "INSERT INTO public.streams" in ins_sql
+    assert 456 in ins_params
 
     # 3. Clear moodle_course_id to null via PATCH
     conn_patch = _FakeAsyncConnection(
@@ -166,7 +111,8 @@ def test_stream_moodle_course_id_create_update_and_validation() -> None:
         )
     assert patch_res.status_code == 200
     assert patch_res.json()["moodle_course_id"] is None
-    assert "moodle_course_id" in conn_patch.executed[0][0]
+    assert parse_update_sets(*conn_patch.executed[0]) == {"moodle_course_id": None}
+    assert conn_patch.executed[0][1][-1] == stream_id
 
 
 def test_sync_moodle_assignments_rbac_and_validation() -> None:
@@ -311,8 +257,22 @@ def test_sync_moodle_assignments_creates_and_maps_existing() -> None:
     assert payload["updated_count"] == 2
     titles = [a["title"] for a in payload["assignments"]]
     assert titles == ["Власна назва ПР1", "Practice 2", "Practice 3"]
+    assert conn.tx_entries == 1
+    # Verify UPDATE statements for matched assignments preserve title and update metadata
+    update_calls = [
+        (q, p) for q, p in conn.tx_writes if "UPDATE public.stream_assignments" in q
+    ]
+    assert len(update_calls) == 2
+    custom_sets = parse_update_sets(*update_calls[0])
+    assert "title" not in custom_sets
+    assert custom_sets == {"moodle_assignment_id": 201, "max_grade": 15.0}
+    assert update_calls[0][1][-1] == existing_custom_id
+    matched_sets = parse_update_sets(*update_calls[1])
+    assert "title" not in matched_sets
+    assert matched_sets == {"moodle_assignment_id": 202, "max_grade": 20.0}
+    assert update_calls[1][1][-1] == existing_matched_id
     # Verify sort_order for new item incremented from max(1,2)=2 -> 3
-    insert_calls = [p for q, p in conn.executed if "INSERT INTO public.stream_assignments" in q]
+    insert_calls = [p for q, p in conn.tx_writes if "INSERT INTO public.stream_assignments" in q]
     assert len(insert_calls) == 1
     assert insert_calls[0][5] == 3
 
