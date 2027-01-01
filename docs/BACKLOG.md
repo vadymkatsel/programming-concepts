@@ -6,7 +6,7 @@
 
 ## Поточний фокус
 
-- **Етап:** **Wave 5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ** (гілка `refactor/post-mvp-audit`) — **Batches 1–3 + quick-fixes (`5b08bde`) + 4A (`a8cc98b`) закомічено; Batch 4B та Batch 5 на рев'ю; далі фінальний critic + E2E + `OPS-02`.**
+- **Етап:** **Wave 5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ** (гілка `refactor/post-mvp-audit`) — **Batches 1–5 завершено й перевірено фінальним `code-critic` та 8/8 E2E (`qa01-audit.mjs`); готово до злиття у `v3-react`. Далі: `OPS-02` та фінальний `P1-03`.**
 - **Завершено:** ✅ **Wave 0** (UI-оболонка, Quarto-рушій, 61 модуль, Pyodide Worker, мобайл) · ✅ **Wave 1** (інфраструктура, `P0-04` Auth, `OPENAPI-SYNC`, `P0-05` Адмінка, `P0-06a` CSV-імпорт + Bulk-Detach, `P0-06b` референс-гайд, нова `AuthorsPage`) · ✅ **Wave 2** (`P0-07`, `P0-08`, `QA-01`, фікси пулу Supavisor + CORS-safe `500`) · ✅ **Wave 3** (`CONTENT-01`, `CONTENT-02`, `P1-04`, `P1-05`, `P1-06`, `P1-01 Beta`, Pyodide `#| autorun`, `README.md`, «Про сайт / Музей версій») · ✅ **Wave 4** (`P1-02`, `P1-07` закомічено `c148e44` / `ade5e06`; з `P1-03` лишилось лише опційне AI-автооцінювання).
 - **Опорні контракти:** [`PRD.md`](./PRD.md) · [`DB_SCHEMA.md`](./DB_SCHEMA.md) · [`API_CONTRACTS.md`](./API_CONTRACTS.md) · [`ARCHITECTURE.md`](./ARCHITECTURE.md)
 
@@ -22,9 +22,9 @@
 ### Wave 5 — Post-MVP Аудит, Рефакторинг та Ізоляція середовищ
 - [x] **Batch 1 — Безпека та стабільність бекенду (`372c0d8`):** `autocommit=True` у `db.py`, `StreamingResponse` на `moodle-file`, JWT `aud="authenticated"` + `HS256` prod guard, міграція `004_batch1_hardening.sql` (`uq_stream_assignments_stream_moodle`, `left(..., 200/1000)`), `FOR UPDATE` + `role='student'`, pure ASGI `Cache-Control` middleware, `ILIKE` escape + `limit`, інваріанти `bookings`/`sessions`.
 - [x] **Batch 2 — 80/20 оптимізація фронтенду (`479da93`):** `React.lazy` роути + `PyodideCell` (`ErrorBoundary` + `registerPrintTask`) + `manualChunks` (`716 → 277 kB gzip` на `/`), `MoodleAuthBridge` (0 зворотних імпортів + wipe при зниженні `isStaff`), фікс `parseMoodleTokenInput`, `UpdateLog` → TanStack Query, заміна `filter: blur(...)` на радіальні градієнти, чистка `@codemirror/theme-one-dark` і мертвих `DateTimeInput`-утиліт.
-- [x] **Batch 3 — Тестовий фундамент:** `backend/tests/conftest.py` із `FakeAsyncConnection(tx_writes)`, заміна mock-echo тестів, `DELETE /sessions`, `401/403` матриця, `MoodleClient` + `caplog`, JWKS ES256, `vitest` на фронті для 5 чистих утиліт.
-- [x] **Batch 4 — DRY і декомпозиція монолітів (на рев'ю):** `4A` закомічено (`a8cc98b`) + точковий `4B` (`QueueRow`, `StreamFormModal`, `AssignmentFormModal`).
-- [x] **Batch 5 — Прибирання мертвого коду й синхронізація доків (на рев'ю):** видалено `require_moodle_token`, `ErrorCode.ALREADY_ONBOARDED`, `require_roles` (+ тест), спрощено гілку `mine is False` у `defenses/services/sessions.py`, синхронізовано `DB_SCHEMA.md`, `API_CONTRACTS.md`, `BACKLOG.md`.
+- [x] **Batch 3 — Тестовий фундамент (`f41104e`):** `backend/tests/conftest.py` із `FakeAsyncConnection(tx_writes)`, заміна mock-echo тестів, `DELETE /sessions`, `401/403` матриця, `MoodleClient` + `caplog`, JWKS ES256, `vitest` на фронті для 5 чистих утиліт.
+- [x] **Batch 4 — DRY і декомпозиція монолітів (`a8cc98b`, `656ba9b`):** `4A` (`AlertBanner`, `apiFetchRaw`/`buildQuery`, `computeAssignmentMetrics`, `MoodleTokenInput`, `lastModule`) + точковий `4B` (`QueueRow`, `StreamFormModal`, `AssignmentFormModal`).
+- [x] **Batch 5 — Прибирання мертвого коду й синхронізація доків (`656ba9b`):** видалено `require_moodle_token`, `ErrorCode.ALREADY_ONBOARDED`, `require_roles` (+ тест), мертві onboarding-хелпери, спрощено гілку `mine is False` у `defenses/services/sessions.py`, синхронізовано `DB_SCHEMA.md`, `API_CONTRACTS.md`, `BACKLOG.md`; перевірено `ruff`, `knip` та **8/8 E2E** (`qa01-audit.mjs`).
 - [ ] **`OPS-02` Ізоляція Dev / Prod БД (без спалювання 2-го слоту Supabase Cloud):** локальний стек `supabase start` (Docker: Postgres + GoTrue Auth + Studio) із `supabase db reset` для міграцій і входом за email/password для локальної розробки, щоб прод-база на Supabase залишалася чистою.
 
 ### P2 — Студентський досвід та інтерактивність
