@@ -3,8 +3,42 @@ import type {
   DefenseBookingStatus,
   DefenseSession,
   DefenseSessionStatus,
+  DefenseStreamAssignment,
   StudentBooking,
 } from './types';
+
+export interface AssignmentMetrics {
+  totalCount: number;
+  completedCount: number;
+  inQueueCount: number;
+  gradedCount: number;
+  earnedSum: number;
+  totalMaxSum: number;
+  progressPercent: number;
+}
+
+export function computeAssignmentMetrics(
+  assignments: readonly DefenseStreamAssignment[],
+): AssignmentMetrics {
+  const totalCount = assignments.length;
+  const completedCount = assignments.filter((a) => a.my_status === 'completed').length;
+  const inQueueCount = assignments.filter((a) => a.my_status === 'active').length;
+  const gradedItems = assignments.filter((a) => a.my_grade !== null);
+  const earnedSum =
+    Math.round(gradedItems.reduce((sum, a) => sum + (a.my_grade ?? 0), 0) * 100) / 100;
+  const totalMaxSum = Math.round(assignments.reduce((sum, a) => sum + a.max_grade, 0) * 100) / 100;
+  const progressPercent = totalCount > 0 ? Math.round((completedCount / totalCount) * 100) : 0;
+
+  return {
+    totalCount,
+    completedCount,
+    inQueueCount,
+    gradedCount: gradedItems.length,
+    earnedSum,
+    totalMaxSum,
+    progressPercent,
+  };
+}
 
 type BadgeVariant = NonNullable<BadgeProps['variant']>;
 
@@ -106,15 +140,6 @@ export function combineLocalDateAndTime(dateStr: string, timeStr: string): strin
 
 export function buildDefaultSessionTitle(startsAtIso: string): string {
   return `Захист · ${TITLE_DATE_FMT.format(new Date(startsAtIso))}`;
-}
-
-export function toLocalDateTimeInput(iso: string): string {
-  const d = new Date(iso);
-  return `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
-}
-
-export function fromLocalDateTimeInput(localValue: string): string {
-  return new Date(localValue).toISOString();
 }
 
 export function isHttpUrl(value: string): boolean {

@@ -39,6 +39,25 @@ export interface ApiFetchOptions extends RequestInit {
   moodleToken?: string | null;
 }
 
+export interface ApiFetchRawOptions extends ApiFetchOptions {
+  /** Fallback error code when response body has no structured error.code */
+  fallbackErrorCode?: string | ((status: number) => string);
+  /** Fallback error message when response body has no structured error.message */
+  fallbackErrorMessage?: string;
+}
+
+export function buildQuery(
+  params: Record<string, string | number | boolean | undefined | null>,
+): string {
+  const sp = new URLSearchParams();
+  for (const [key, value] of Object.entries(params)) {
+    if (value === undefined || value === null || value === '') continue;
+    sp.set(key, String(value));
+  }
+  const qs = sp.toString();
+  return qs ? `?${qs}` : '';
+}
+
 function resolveUrl(path: string): string {
   if (/^https?:\/\//i.test(path)) {
     return path;
@@ -47,23 +66,12 @@ function resolveUrl(path: string): string {
   return `${API_BASE_URL}${normalizedPath}`;
 }
 
-export async function apiFetch<T>(
-  path: string,
-  options: ApiFetchOptions = {},
-): Promise<T> {
-  const {
-    skipAuth = false,
-    accessToken,
-    moodleToken,
-    headers: initHeaders,
-    body,
-    ...rest
-  } = options;
+async function buildApiHeaders(
+  options: Pick<ApiFetchOptions, 'headers' | 'body' | 'skipAuth' | 'accessToken' | 'moodleToken'>,
+): Promise<Headers> {
+  const { skipAuth = false, accessToken, moodleToken, headers: initHeaders, body } = options;
 
   const headers = new Headers(initHeaders);
-  if (!headers.has('Accept')) {
-    headers.set('Accept', 'application/json');
-  }
   if (body && !(body instanceof FormData) && !headers.has('Content-Type')) {
     headers.set('Content-Type', 'application/json');
   }
@@ -82,6 +90,57 @@ export async function apiFetch<T>(
     }
   }
 
+  return headers;
+}
+
+async function parseApiErrorResponse(
+  response: Response,
+  fallbackErrorCode?: string | ((status: number) => string),
+  fallbackErrorMessage?: string,
+): Promise<ApiError> {
+  let code =
+    typeof fallbackErrorCode === 'function'
+      ? fallbackErrorCode(response.status)
+      : (fallbackErrorCode ?? `HTTP_${response.status}`);
+  let message = fallbackErrorMessage ?? `Помилка запиту (${response.status}).`;
+  let details: Record<string, unknown> | undefined;
+
+  const contentType = response.headers.get('content-type') ?? '';
+  const shouldAttemptJson = contentType.includes('application/json') || Boolean(fallbackErrorCode);
+
+  if (shouldAttemptJson) {
+    try {
+      const payload = (await response.json()) as ApiErrorPayload;
+      if (payload?.error) {
+        code = payload.error.code || code;
+        message = payload.error.message || message;
+        details = payload.error.details;
+      }
+    } catch {
+      // Keep default HTTP error message
+    }
+  }
+
+  return new ApiError(response.status, code, message, details);
+}
+
+export async function apiFetchRaw(
+  path: string,
+  options: ApiFetchRawOptions = {},
+): Promise<Response> {
+  const {
+    skipAuth,
+    accessToken,
+    moodleToken,
+    headers: initHeaders,
+    body,
+    fallbackErrorCode,
+    fallbackErrorMessage,
+    ...rest
+  } = options;
+
+  const headers = await buildApiHeaders({ skipAuth, accessToken, moodleToken, headers: initHeaders, body });
+
   let response: Response;
   try {
     response = await fetch(resolveUrl(path), {
@@ -98,35 +157,33 @@ export async function apiFetch<T>(
     );
   }
 
+  if (!response.ok) {
+    throw await parseApiErrorResponse(response, fallbackErrorCode, fallbackErrorMessage);
+  }
+
+  return response;
+}
+
+export async function apiFetch<T>(
+  path: string,
+  options: ApiFetchOptions = {},
+): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!headers.has('Accept')) {
+    headers.set('Accept', 'application/json');
+  }
+
+  const response = await apiFetchRaw(path, {
+    ...options,
+    headers,
+  });
+
   if (response.status === 204) {
     return undefined as T;
   }
 
   const contentType = response.headers.get('content-type') ?? '';
-  const isJson = contentType.includes('application/json');
-
-  if (!response.ok) {
-    let code = `HTTP_${response.status}`;
-    let message = `Помилка запиту (${response.status}).`;
-    let details: Record<string, unknown> | undefined;
-
-    if (isJson) {
-      try {
-        const payload = (await response.json()) as ApiErrorPayload;
-        if (payload.error) {
-          code = payload.error.code || code;
-          message = payload.error.message || message;
-          details = payload.error.details;
-        }
-      } catch {
-        // Keep default HTTP error message
-      }
-    }
-
-    throw new ApiError(response.status, code, message, details);
-  }
-
-  if (!isJson) {
+  if (!contentType.includes('application/json')) {
     return undefined as T;
   }
 

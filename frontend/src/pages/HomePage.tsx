@@ -11,14 +11,8 @@ import {
 import { CourseCards } from '@/features/home/CourseCards';
 import { TerminalFacts } from '@/features/home/TerminalFacts';
 import { UpdateLog } from '@/features/home/UpdateLog';
+import { type LastModuleRecord, readLastModule } from '@/shared/courses/lastModule';
 import { GlassPanel } from '@/shared/ui';
-
-interface LastModuleRecord {
-  courseSlug: string;
-  courseCode: string;
-  moduleSlug: string;
-  title: string;
-}
 
 const DEFAULT_LAST_MODULE: LastModuleRecord = {
   courseSlug: 'be',
@@ -26,25 +20,6 @@ const DEFAULT_LAST_MODULE: LastModuleRecord = {
   moduleSlug: 'index',
   title: 'Бізнес Економіка — Огляд курсу',
 };
-
-function readLastModule(): LastModuleRecord {
-  try {
-    const raw = localStorage.getItem('pc_last_module');
-    if (!raw) return DEFAULT_LAST_MODULE;
-    const parsed = JSON.parse(raw) as Partial<LastModuleRecord>;
-    if (parsed.courseSlug && parsed.moduleSlug && parsed.title) {
-      return {
-        courseSlug: parsed.courseSlug,
-        courseCode: parsed.courseCode ?? parsed.courseSlug.toUpperCase(),
-        moduleSlug: parsed.moduleSlug,
-        title: parsed.title,
-      };
-    }
-  } catch {
-    // Fallback to default
-  }
-  return DEFAULT_LAST_MODULE;
-}
 
 const EXTERNAL_QUICK_LINKS = [
   {
@@ -62,7 +37,7 @@ const EXTERNAL_QUICK_LINKS = [
 ] as const;
 
 function QuickAccessPanel() {
-  const lastModule = readLastModule();
+  const lastModule = readLastModule() ?? DEFAULT_LAST_MODULE;
 
   return (
     <GlassPanel
@@ -182,7 +157,7 @@ export function HomePage() {
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 md:h-full">
       {/* Extra top room so hover translateY(-4px) never clips */}
-      <div className="shrink-0 pt-1 -mt-1">
+      <div data-tour="home.courses" className="shrink-0 pt-1 -mt-1">
         <CourseCards />
       </div>
 

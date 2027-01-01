@@ -1,7 +1,6 @@
 """Supabase JWT verification, domain guard, live profile loading, and RBAC dependencies."""
 
 import logging
-from collections.abc import Callable
 from functools import lru_cache
 from typing import Annotated, Any, Literal
 from uuid import UUID
@@ -74,33 +73,41 @@ def decode_supabase_jwt(token: str, settings: Settings) -> JwtClaims:
 
     try:
         if alg == "HS256":
+            if settings.app_env in {"production", "staging"}:
+                raise unauthorized("HS256 tokens are disabled in this environment.")
             if not settings.supabase_jwt_secret:
                 raise unauthorized("JWT verification secret is not configured.")
+            decode_kwargs: dict[str, Any] = {
+                "algorithms": ["HS256"],
+                "audience": "authenticated",
+                "leeway": 30,
+            }
+            base_url = settings.supabase_url.strip().rstrip("/")
+            if base_url:
+                decode_kwargs["issuer"] = f"{base_url}/auth/v1"
             payload = jwt.decode(
                 token,
                 settings.supabase_jwt_secret,
-                algorithms=["HS256"],
-                leeway=30,
-                options={"verify_aud": False},
+                **decode_kwargs,
             )
         elif alg in {"ES256", "RS256"}:
-            if not settings.supabase_url:
+            base_url = settings.supabase_url.strip().rstrip("/")
+            if not base_url:
                 raise unauthorized("Supabase URL is not configured for JWKS verification.")
-            base_url = settings.supabase_url.rstrip("/")
             jwks_url = f"{base_url}/auth/v1/.well-known/jwks.json"
             signing_key = _get_jwks_client(jwks_url).get_signing_key_from_jwt(token)
             payload = jwt.decode(
                 token,
                 signing_key.key,
                 algorithms=[alg],
+                audience="authenticated",
                 issuer=f"{base_url}/auth/v1",
                 leeway=30,
-                options={"verify_aud": False},
             )
         else:
             raise unauthorized("Unsupported token signing algorithm.")
     except (InvalidTokenError, PyJWKClientError) as exc:
-        logger.warning("Supabase JWT verification failed (%s): %s", alg, exc)
+        logger.warning("Supabase JWT verification failed (%r): %s", alg, exc)
         raise unauthorized("Invalid or expired authentication token.") from exc
 
     try:
@@ -163,21 +170,3 @@ async def get_current_user(
     user = CurrentUser.model_validate(profile_row)
     request.state.current_user = user
     return user
-
-
-def require_roles(*allowed_roles: UserRole) -> Callable[..., CurrentUser]:
-    """Dependency factory enforcing that the authenticated user has one of the allowed roles."""
-
-    async def _role_guard(
-        request: Request,
-        user: Annotated[CurrentUser, Depends(get_current_user)],
-    ) -> CurrentUser:
-        request.state.current_user = user
-        if user.role not in allowed_roles:
-            raise forbidden(
-                "Insufficient permissions for this action.",
-                code=ErrorCode.FORBIDDEN_ROLE,
-            )
-        return user
-
-    return _role_guard

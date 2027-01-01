@@ -16,8 +16,9 @@ from app.infra.db import get_db_conn
 from app.infra.errors import AppError
 from app.infra.permissions import ROLE_PERMISSIONS, Permission
 from app.main import create_app
-from app.modules.groups.csv_import import MAX_CSV_BYTES, MAX_CSV_ROWS, parse_moodle_csv
 from app.modules.groups.repositories import roster as roster_repo
+from app.modules.groups.roster_import.csv_parser import parse_moodle_csv
+from app.modules.groups.roster_import.types import MAX_CSV_BYTES, MAX_CSV_ROWS
 
 
 class _FakeCursor:
@@ -245,7 +246,8 @@ def test_stream_csv_dry_run_surfaces_all_issues_and_writes_nothing() -> None:
         '"Foreign","Stud","foreign@kse.org.ua","BE-1"\n'
         '"Multi","Group","multi@kse.org.ua","BE-1, BE-2"\n'
         '"No","Group","nogroup@kse.org.ua",""\n'
-        '"Unmap","Group","unmap@kse.org.ua","Group 99"\n'
+        '"Auto","Create","autocreate@kse.org.ua","Group 99"\n'
+        '"Skip","Group","skipgroup@kse.org.ua","Group Skip"\n'
     )
 
     conn = _FakeAsyncConnection(
@@ -283,14 +285,21 @@ def test_stream_csv_dry_run_surfaces_all_issues_and_writes_nothing() -> None:
         res = client.post(
             f"/api/v1/streams/{stream_id}/import-csv",
             files={"file": ("participants.csv", csv_bytes, "text/csv")},
-            data={"dry_run": "true"},
+            data={
+                "dry_run": "true",
+                "group_mapping": json.dumps({"Group Skip": "__skip__"}),
+            },
         )
 
     assert res.status_code == 200
     body = res.json()
     assert body["dry_run"] is True
-    assert body["valid_rows"] == 2  # valid@kse.org.ua + invited@gmail.com
-    assert body["created_count"] == 2
+    # valid@kse.org.ua + invited@gmail.com + autocreate@kse.org.ua (auto-default create)
+    assert body["valid_rows"] == 3
+    assert body["created_count"] == 3
+    detected_actions = {dg["csv_name"]: dg["action"] for dg in body["detected_groups"]}
+    assert detected_actions["Group 99"] == "create"
+    assert detected_actions["Group Skip"] == "skip"
     issue_codes = {item["code"] for item in body["issues"]}
     assert issue_codes == {
         "INVALID_EMAIL",
@@ -507,6 +516,40 @@ def test_bulk_assign_profiles_sql_guards_student_role() -> None:
     query, _ = conn.executed[0]
     assert "UPDATE public.profiles AS p" in query
     assert "AND p.role = 'student'" in query
+
+
+def test_bulk_upsert_preassigned_scopes_update_when_accessible_groups_set() -> None:
+    """bulk_upsert_preassigned_students guards DO UPDATE against out-of-scope moves."""
+    group_id = uuid4()
+    scoped_ids = {group_id}
+
+    conn_scoped = _FakeAsyncConnection([])
+    asyncio.run(
+        roster_repo.bulk_upsert_preassigned_students(
+            conn_scoped,  # type: ignore[arg-type]
+            [("student@kse.org.ua", "Student One", group_id)],
+            accessible_group_ids=scoped_ids,
+        )
+    )
+    assert len(conn_scoped.executed) == 1
+    query_scoped, params_scoped = conn_scoped.executed[0]
+    assert "ON CONFLICT (email) DO UPDATE SET" in query_scoped
+    assert "WHERE public.preassigned_students.group_id IS NULL" in query_scoped
+    assert "OR public.preassigned_students.group_id = ANY(%s)" in query_scoped
+    assert params_scoped[3] == [group_id]
+
+    conn_admin = _FakeAsyncConnection([])
+    asyncio.run(
+        roster_repo.bulk_upsert_preassigned_students(
+            conn_admin,  # type: ignore[arg-type]
+            [("student@kse.org.ua", "Student One", group_id)],
+            accessible_group_ids=None,
+        )
+    )
+    assert len(conn_admin.executed) == 1
+    query_admin, params_admin = conn_admin.executed[0]
+    assert "WHERE public.preassigned_students.group_id" not in query_admin
+    assert len(params_admin) == 3
 
 
 def test_stream_csv_skips_creating_empty_orphaned_group() -> None:

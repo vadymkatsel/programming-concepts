@@ -114,6 +114,7 @@ export function TopBar() {
       <div className="flex shrink-0 items-center gap-2">
         <button
           type="button"
+          data-tour="home.search"
           onClick={() => setSearchOpen(true)}
           aria-label={`Пошук по курсах (${shortcutLabel})`}
           title={`Пошук по курсах (${shortcutLabel})`}

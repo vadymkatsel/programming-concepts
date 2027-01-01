@@ -10,6 +10,7 @@ from psycopg.errors import ForeignKeyViolation, UniqueViolation
 from app.infra.auth import CurrentUser, is_email_domain_allowed
 from app.infra.config import Settings
 from app.infra.errors import ErrorCode, bad_request, conflict, forbidden, not_found
+from app.infra.moodle import MoodleClient, require_resolved_moodle_token
 from app.infra.permissions import (
     ensure_can_manage_student,
     ensure_group_access,
@@ -17,7 +18,6 @@ from app.infra.permissions import (
     get_accessible_group_ids,
     get_teacher_stream_ids,
 )
-from app.modules.groups.csv_import import import_roster, parse_moodle_csv
 from app.modules.groups.repositories import (
     assignments as assignments_repo,
 )
@@ -30,6 +30,9 @@ from app.modules.groups.repositories import (
 from app.modules.groups.repositories import (
     streams as streams_repo,
 )
+from app.modules.groups.roster_import.csv_parser import parse_moodle_csv
+from app.modules.groups.roster_import.engine import import_roster
+from app.modules.groups.roster_import.moodle_parser import parse_moodle_enrolled_users
 from app.modules.groups.schemas import (
     BulkDetachRequest,
     BulkDetachResponse,
@@ -42,6 +45,7 @@ from app.modules.groups.schemas import (
     GroupUpdateRequest,
     MoodleAssignmentSyncRequest,
     MoodleAssignmentSyncResponse,
+    MoodleRosterImportRequest,
     StreamAssignmentCreateRequest,
     StreamAssignmentResponse,
     StreamAssignmentUpdateRequest,
@@ -161,6 +165,14 @@ async def list_stream_assignments_for_user(
     )
 
 
+def _is_moodle_assignment_unique_violation(exc: UniqueViolation) -> bool:
+    diag = getattr(exc, "diag", None)
+    if getattr(diag, "constraint_name", None) == "uq_stream_assignments_stream_moodle":
+        return True
+    err_text = str(exc)
+    return "uq_stream_assignments_stream_moodle" in err_text or "moodle_assignment_id" in err_text
+
+
 async def create_stream_assignment(
     conn: AsyncConnection[dict[str, Any]],
     user: CurrentUser,
@@ -174,6 +186,14 @@ async def create_stream_assignment(
     try:
         return await assignments_repo.create_assignment(conn, stream_id, **body.model_dump())
     except UniqueViolation as exc:
+        if _is_moodle_assignment_unique_violation(exc):
+            raise conflict(
+                "This Moodle assignment is already linked to another assignment in this stream.",
+                details={
+                    "stream_id": str(stream_id),
+                    "moodle_assignment_id": body.moodle_assignment_id,
+                },
+            ) from exc
         raise conflict(
             f"Assignment '{body.title}' already exists in this stream.",
             details={"stream_id": str(stream_id), "title": body.title},
@@ -195,6 +215,11 @@ async def update_stream_assignment(
     try:
         updated = await assignments_repo.update_assignment(conn, assignment_id, updates)
     except UniqueViolation as exc:
+        if _is_moodle_assignment_unique_violation(exc):
+            raise conflict(
+                "This Moodle assignment is already linked to another assignment in this stream.",
+                details={"moodle_assignment_id": updates.get("moodle_assignment_id")},
+            ) from exc
         raise conflict(
             "An assignment with this title already exists in the stream.",
             details={"title": updates.get("title")},
@@ -322,6 +347,12 @@ async def sync_stream_assignments_from_moodle(
                 include_inactive=True,
             )
     except UniqueViolation as exc:
+        if _is_moodle_assignment_unique_violation(exc):
+            raise conflict(
+                "One or more Moodle assignments are already linked to another "
+                "assignment in this stream.",
+                details={"stream_id": str(stream_id)},
+            ) from exc
         raise conflict(
             "One or more assignments conflict with existing titles in this stream.",
             details={"stream_id": str(stream_id)},
@@ -428,21 +459,22 @@ async def update_group(
 
 
 async def delete_group(conn: AsyncConnection[dict[str, Any]], group_id: UUID) -> None:
-    if await groups_repo.get_group_stream_id(conn, group_id) is None:
-        raise not_found("Group not found.", details={"group_id": str(group_id)})
+    async with conn.transaction():
+        if await groups_repo.get_group_stream_id(conn, group_id, for_update=True) is None:
+            raise not_found("Group not found.", details={"group_id": str(group_id)})
 
-    profiles_count, sessions_count = await groups_repo.count_group_blocking_refs(conn, group_id)
-    if profiles_count > 0 or sessions_count > 0:
-        raise conflict(
-            "Cannot delete group with assigned students or defense sessions; "
-            "deactivate it instead.",
-            details={
-                "group_id": str(group_id),
-                "students_count": profiles_count,
-                "sessions_count": sessions_count,
-            },
-        )
-    await groups_repo.delete_group(conn, group_id)
+        profiles_count, sessions_count = await groups_repo.count_group_blocking_refs(conn, group_id)
+        if profiles_count > 0 or sessions_count > 0:
+            raise conflict(
+                "Cannot delete group with assigned students or defense sessions; "
+                "deactivate it instead.",
+                details={
+                    "group_id": str(group_id),
+                    "students_count": profiles_count,
+                    "sessions_count": sessions_count,
+                },
+            )
+        await groups_repo.delete_group(conn, group_id)
 
 
 async def list_group_students_for_user(
@@ -474,66 +506,87 @@ async def upsert_group_student(
                 details={"email": body.email},
             )
 
-    async with conn.transaction():
-        existing_profile = await roster_repo.get_profile_by_email(conn, body.email)
-        existing_preassigned = await roster_repo.get_preassigned_student_by_email(conn, body.email)
-
-        await ensure_can_manage_student(
-            conn,
-            user,
-            target_role=existing_profile["role"] if existing_profile is not None else None,
-            current_group_id=existing_profile["group_id"] if existing_profile is not None else None,
-            new_group_id=group_id,
-            changing_group=True,
-            preassigned_group_id=(
-                existing_preassigned["group_id"] if existing_preassigned is not None else None
-            ),
-            verified_group_ids={group_id},
-            student_only=True,
-        )
-
-        existing_group_id = (
-            existing_profile["group_id"]
-            if existing_profile is not None and existing_profile["group_id"] is not None
-            else (existing_preassigned["group_id"] if existing_preassigned is not None else None)
-        )
-        if existing_group_id is not None and existing_group_id != group_id:
-            if not body.confirm_reassign:
-                current_group = await groups_repo.get_group_brief(conn, existing_group_id)
-                raise conflict(
-                    "Student is already assigned to another group; "
-                    "confirm reassignment to move them.",
-                    details={
-                        "reason": "ALREADY_IN_GROUP",
-                        "current_group_id": str(existing_group_id),
-                        "current_group_name": (
-                            str(current_group["name"]) if current_group else ""
-                        ),
-                        "current_stream_code": (
-                            str(current_group["stream_code"]) if current_group else ""
-                        ),
-                    },
-                )
-
-        profile_id: UUID | None = None
-        resulting_name = body.full_name
-        status: GroupStudentStatus = "preassigned"
-        if existing_profile is not None:
-            profile_id = existing_profile["id"]
-            resulting_name = await roster_repo.assign_profile_to_group(
+    try:
+        async with conn.transaction():
+            existing_profile = await roster_repo.get_profile_by_email(
                 conn,
-                profile_id,
-                group_id,
-                body.full_name,
+                body.email,
+                for_update=True,
             )
-            status = "registered"
+            existing_preassigned = await roster_repo.get_preassigned_student_by_email(
+                conn,
+                body.email,
+                for_update=True,
+            )
 
-        await roster_repo.upsert_preassigned_student(
-            conn,
-            email=body.email,
-            full_name=body.full_name,
-            group_id=group_id,
-        )
+            await ensure_can_manage_student(
+                conn,
+                user,
+                target_role=existing_profile["role"] if existing_profile is not None else None,
+                current_group_id=(
+                    existing_profile["group_id"] if existing_profile is not None else None
+                ),
+                new_group_id=group_id,
+                changing_group=True,
+                preassigned_group_id=(
+                    existing_preassigned["group_id"] if existing_preassigned is not None else None
+                ),
+                verified_group_ids={group_id},
+                student_only=True,
+            )
+
+            existing_group_id = (
+                existing_profile["group_id"]
+                if existing_profile is not None and existing_profile["group_id"] is not None
+                else (
+                    existing_preassigned["group_id"] if existing_preassigned is not None else None
+                )
+            )
+            if existing_group_id is not None and existing_group_id != group_id:
+                if not body.confirm_reassign:
+                    current_group = await groups_repo.get_group_brief(conn, existing_group_id)
+                    raise conflict(
+                        "Student is already assigned to another group; "
+                        "confirm reassignment to move them.",
+                        details={
+                            "reason": "ALREADY_IN_GROUP",
+                            "current_group_id": str(existing_group_id),
+                            "current_group_name": (
+                                str(current_group["name"]) if current_group else ""
+                            ),
+                            "current_stream_code": (
+                                str(current_group["stream_code"]) if current_group else ""
+                            ),
+                        },
+                    )
+
+            profile_id: UUID | None = None
+            resulting_name = body.full_name
+            status: GroupStudentStatus = "preassigned"
+            if existing_profile is not None:
+                profile_id = existing_profile["id"]
+                updated_name = await roster_repo.assign_profile_to_group(
+                    conn,
+                    profile_id,
+                    group_id,
+                    body.full_name,
+                )
+                if updated_name is None:
+                    raise conflict(
+                        "Student profile changed concurrently; please retry.",
+                        code=ErrorCode.CONFLICT,
+                    )
+                resulting_name = updated_name
+                status = "registered"
+
+            await roster_repo.upsert_preassigned_student(
+                conn,
+                email=body.email,
+                full_name=body.full_name,
+                group_id=group_id,
+            )
+    except ForeignKeyViolation as exc:
+        raise not_found("Target group not found.", details={"group_id": str(group_id)}) from exc
 
     return GroupStudentResponse(
         email=body.email,
@@ -554,7 +607,7 @@ async def detach_group_student(
     email = _normalize_email(raw_email)
 
     async with conn.transaction():
-        existing_profile = await roster_repo.get_profile_by_email(conn, email)
+        existing_profile = await roster_repo.get_profile_by_email(conn, email, for_update=True)
         profile_detached = False
         if existing_profile is not None and existing_profile["group_id"] == group_id:
             await ensure_can_manage_student(
@@ -567,7 +620,16 @@ async def detach_group_student(
                 verified_group_ids={group_id},
                 student_only=True,
             )
-            await roster_repo.detach_profile_from_group(conn, existing_profile["id"])
+            detached = await roster_repo.detach_profile_from_group(
+                conn,
+                existing_profile["id"],
+                group_id,
+            )
+            if not detached:
+                raise conflict(
+                    "Student profile changed concurrently; please retry.",
+                    code=ErrorCode.CONFLICT,
+                )
             profile_detached = True
 
         preassigned_deleted = await roster_repo.delete_preassigned_student_in_group(
@@ -648,6 +710,41 @@ async def import_stream_csv(
         fixed_group_id=None,
         group_mapping=mapping,
         dry_run=dry_run,
+    )
+
+
+async def import_stream_moodle(
+    conn: AsyncConnection[dict[str, Any]],
+    user: CurrentUser,
+    stream_id: UUID,
+    body: MoodleRosterImportRequest,
+    *,
+    settings: Settings,
+    x_moodle_token: str | None,
+) -> CsvImportResponse:
+    """Fetch enrolled students from Moodle course and reuse import_roster (dry_run or commit)."""
+    await ensure_stream_access(conn, user, stream_id, policy_key="students_manage")
+    stream = await streams_repo.get_stream_moodle_link(conn, stream_id)
+    if stream is None:
+        raise not_found("Stream not found.", details={"stream_id": str(stream_id)})
+    if stream["moodle_course_id"] is None:
+        raise bad_request("Потік не привʼязано до курсу Moodle.")
+
+    token, _ = await require_resolved_moodle_token(conn, settings, user.id, x_moodle_token)
+    enrolled_users = await MoodleClient(settings.moodle_base_url).get_enrolled_users(
+        token,
+        int(stream["moodle_course_id"]),
+    )
+    rows = parse_moodle_enrolled_users(enrolled_users)
+    return await import_roster(
+        conn,
+        user,
+        settings,
+        rows,
+        stream_id=stream_id,
+        fixed_group_id=None,
+        group_mapping=body.group_mapping,
+        dry_run=body.dry_run,
     )
 
 

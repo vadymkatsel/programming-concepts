@@ -1,0 +1,237 @@
+/* ============================================================
+   WelcomeCurtain — Open Horizon Stage (Dia-inspired)
+   Fused with PyCharm Islands palette: matte obsidian dark /
+   warm alabaster paper light + single --accent-color horizon.
+   One-shot entrance transform/opacity only (0% idle GPU).
+   ============================================================ */
+
+.root {
+  --wc-horizon-top: 64vh;
+  --wc-horizon-size: clamp(1100px, 165vmax, 3200px);
+
+  position: fixed;
+  inset: 0;
+  z-index: 72;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow-x: hidden;
+  overflow-y: auto;
+  padding: 24px 20px 18vh;
+}
+
+.root[data-closing='true'] {
+  pointer-events: none;
+}
+
+/* Frosted monochrome veil over the live application */
+.veil {
+  position: fixed;
+  inset: 0;
+  cursor: pointer;
+  background-color: color-mix(in srgb, var(--bg-deep) 90%, transparent);
+  backdrop-filter: blur(10px) saturate(18%);
+  -webkit-backdrop-filter: blur(10px) saturate(18%);
+  animation: wc-veil-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(:root.light) .veil {
+  background-color: color-mix(in srgb, var(--bg-deep) 92%, transparent);
+  backdrop-filter: blur(10px) saturate(25%);
+  -webkit-backdrop-filter: blur(10px) saturate(25%);
+}
+
+.root[data-closing='true'] .veil {
+  animation: wc-fade-out 300ms cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+/* Horizon wrapper handles smooth exit glide independently of enter keyframes */
+.horizonLayer {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  pointer-events: none;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 300ms cubic-bezier(0.4, 0, 1, 1),
+    transform 300ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.root[data-closing='true'] .horizonLayer {
+  opacity: 0;
+  transform: translate3d(0, 40px, 0);
+}
+
+/* Soft atmospheric bloom hugging the horizon crown */
+.horizonGlow {
+  position: fixed;
+  left: 50%;
+  top: var(--wc-horizon-top);
+  width: clamp(640px, 92vw, 1560px);
+  height: clamp(280px, 40vh, 520px);
+  margin-left: calc(clamp(640px, 92vw, 1560px) / -2);
+  margin-top: calc(clamp(280px, 40vh, 520px) / -2);
+  pointer-events: none;
+  border-radius: 50%;
+  background: radial-gradient(
+    ellipse 56% 52% at 50% 52%,
+    color-mix(in srgb, var(--accent-color) 32%, transparent) 0%,
+    color-mix(in srgb, var(--accent-color) 14%, transparent) 34%,
+    color-mix(in srgb, var(--accent-color) 4%, transparent) 60%,
+    transparent 82%
+  );
+  animation: wc-glow-in 820ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(:root.light) .horizonGlow {
+  background: radial-gradient(
+    ellipse 56% 52% at 50% 52%,
+    color-mix(in srgb, var(--accent-color) 18%, transparent) 0%,
+    color-mix(in srgb, var(--accent-color) 7%, transparent) 34%,
+    color-mix(in srgb, var(--accent-color) 2%, transparent) 60%,
+    transparent 82%
+  );
+}
+
+/* Sweeping curved planetary disc rising from the bottom */
+.horizonDisc {
+  position: fixed;
+  left: 50%;
+  top: var(--wc-horizon-top);
+  width: var(--wc-horizon-size);
+  height: var(--wc-horizon-size);
+  border-radius: 50%;
+  pointer-events: none;
+  background: radial-gradient(circle at 50% 0%, var(--bg-panel-solid) 0%, var(--bg-deep) 22%);
+  box-shadow:
+    0 -1px 0 0 color-mix(in srgb, var(--accent-color) 62%, #fff 28%),
+    0 -8px 40px 0 color-mix(in srgb, var(--accent-color) 38%, transparent),
+    0 -2px 14px 0 color-mix(in srgb, var(--accent-color) 28%, transparent),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.14);
+  transform: translate3d(-50%, 0, 0) scale(1);
+  animation: wc-horizon-in 820ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+:global(:root.light) .horizonDisc {
+  box-shadow:
+    0 -1px 0 0 color-mix(in srgb, var(--accent-color) 58%, var(--bg-panel-solid) 32%),
+    0 -8px 34px -2px color-mix(in srgb, var(--accent-color) 20%, transparent),
+    0 -2px 12px 0 color-mix(in srgb, var(--accent-color) 14%, transparent),
+    inset 0 1px 0 0 rgba(255, 255, 255, 0.55);
+}
+
+/* Centered open typography stage */
+.stage {
+  position: relative;
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  max-width: 640px;
+  width: 100%;
+  margin: auto 0;
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+  transition:
+    opacity 240ms cubic-bezier(0.4, 0, 1, 1),
+    transform 240ms cubic-bezier(0.4, 0, 1, 1);
+}
+
+.root[data-closing='true'] .stage {
+  opacity: 0;
+  transform: translate3d(0, 10px, 0);
+}
+
+.reveal {
+  animation: wc-item-in 520ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.delayLogo {
+  animation-delay: 140ms;
+}
+
+.delayCopy {
+  animation-delay: 240ms;
+}
+
+.delayActions {
+  animation-delay: 380ms;
+}
+
+@media (max-width: 639px) {
+  .root {
+    --wc-horizon-top: 76vh;
+    --wc-horizon-size: clamp(680px, 180vw, 980px);
+    padding: 20px 20px 20vh;
+  }
+}
+
+@media (max-height: 580px) {
+  .root {
+    --wc-horizon-top: 84vh;
+    padding: 20px 20px 10vh;
+  }
+}
+
+@keyframes wc-veil-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes wc-fade-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@keyframes wc-horizon-in {
+  from {
+    opacity: 0.35;
+    transform: translate3d(-50%, 64px, 0) scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-50%, 0, 0) scale(1);
+  }
+}
+
+@keyframes wc-glow-in {
+  from {
+    opacity: 0;
+    transform: scale(0.92);
+  }
+  to {
+    opacity: 0.86;
+    transform: scale(1);
+  }
+}
+
+@keyframes wc-item-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .veil,
+  .horizonLayer,
+  .horizonGlow,
+  .horizonDisc,
+  .stage,
+  .reveal {
+    animation: none !important;
+    transition: none !important;
+  }
+}

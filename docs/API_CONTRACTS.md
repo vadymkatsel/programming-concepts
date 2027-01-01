@@ -2,8 +2,9 @@
 
 **Base URL (prod):** `https://<api-project>.vercel.app/api/v1`  
 **Формат:** JSON (`application/json`), UTF-8, ISO-8601 UTC timestamps (`2026-12-20T12:00:00Z`).  
-**Авторизація:** `Authorization: Bearer <supabase_access_token>`. Права доступу перевіряються через `Depends(require_role(...))` — URL групуються **виключно за ресурсами** (`1 ресурс = 1 префікс = 1 слайс`).  
-**Moodle Token (P1, non-persistent by default):** опційний заголовок `X-Moodle-Token: <token>` (обробляється через `app/infra/moodle.py`, ніколи не логується).  
+**Авторизація:** `Authorization: Bearer <supabase_access_token>` (`aud="authenticated"`, `ES256`/`RS256` JWKS з `issuer` і `leeway=30`; `HS256` вимкнено в `production`/`staging`). Права перевіряються через `get_current_user` та `require_permission(Permission.*)` (`app/infra/permissions.py`) — URL групуються за ресурсами.  
+**Moodle Token (P1):** опційний заголовок `X-Moodle-Token: <token>` (пріоритетніший за збережений зашифрований токен у `teacher_moodle_credentials`). Ніколи не логується й не повертається у відповідях.  
+**Кешування (`DefaultNoStoreCacheMiddleware`):** для всіх `/api/v1/*` за замовчуванням ставиться `Cache-Control: private, no-store`, якщо роут не встановив власний заголовок (публічний `GET /courses/{slug}/modules` без `?fresh=true` ставить `public, s-maxage=120, stale-while-revalidate=300`).  
 **Автогенерація типів:** FastAPI `/openapi.json` → `openapi-typescript` → `frontend/src/shared/lib/api-types.ts`.
 
 ---
@@ -14,32 +15,47 @@
 {
   "error": {
     "code": "ASSIGNMENT_ALREADY_COMPLETED",
-    "message": "Ви вже захистили цю роботу раніше.",
+    "message": "One of the selected assignments is already completed.",
     "details": { "assignment_id": "uuid" }
   }
 }
 ```
 
-Стандартні коди (`class ErrorCode(str, Enum)`):
-- `401 UNAUTHORIZED` — відсутній або невалідний JWT.
-- `403 FORBIDDEN_DOMAIN` — email поза `@kse.org.ua` та `allowed_emails`.
-- `403 FORBIDDEN_ROLE` — недостатньо прав (`teacher` / `superadmin`).
-- `403 GROUP_NOT_ALLOWED` — студент намагається записатися в сесію чужої групи/викладача.
-- `409 SESSION_NOT_OPEN` — сесія у статусі `draft` або `closed`.
-- `409 NOT_ENOUGH_TICKETS` — у сесії менше вільних місць, ніж студент обрав робіт.
-- `409 STUDENT_SESSION_LIMIT_EXCEEDED` — перевищено `max_tickets_per_student` для цієї сесії.
-- `409 ASSIGNMENT_ALREADY_BOOKED` — студент уже має `active`-тікет на цей асаймент.
-- `409 ASSIGNMENT_ALREADY_COMPLETED` — студент уже успішно захистив (`completed`) цей асаймент.
-- `424 MOODLE_TOKEN_REQUIRED` / `502 MOODLE_UPSTREAM_ERROR` — помилки проксі до Moodle API (P1).
+Актуальний `class ErrorCode(StrEnum)`:
+- `BAD_REQUEST` (`400`) — некоректний запит / порушення бізнес-правила (напр. `grade > max_grade`).
+- `VALIDATION_ERROR` (`422`) — помилка Pydantic / FastAPI валідації (`details.errors`).
+- `UNAUTHORIZED` (`401`) — відсутній, прострочений або невалідний JWT, чи профіль не знайдено.
+- `FORBIDDEN` (`403`) — загальна відмова доступу.
+- `FORBIDDEN_DOMAIN` (`403`) — email поза дозволеним доменом (`@kse.org.ua`) та `allowed_emails`.
+- `FORBIDDEN_ROLE` (`403`) — недостатньо прав для дії або чужа сесія/група.
+- `GROUP_NOT_ALLOWED` (`403`) — студент намагається записатися в сесію чужої групи.
+- `NOT_FOUND` (`404`) — ресурс не знайдено.
+- `CONFLICT` (`409`) — конфлікт зі станом ресурсу (дублікат, зайнятий слот, `max_tickets`, архівний потік).
+- `SESSION_NOT_OPEN` (`409`) — сесія не у статусі `open` або час скасування/запису минув.
+- `NOT_ENOUGH_TICKETS` (`409`) — менше вільних слотів, ніж обрано робіт.
+- `STUDENT_SESSION_LIMIT_EXCEEDED` (`409`) — перевищено `max_tickets_per_student`.
+- `ASSIGNMENT_ALREADY_BOOKED` (`409`) — студент уже має `active`-тікет на цей асаймент.
+- `ASSIGNMENT_ALREADY_COMPLETED` (`409`) — студент уже захистив (`completed`) цей асаймент.
+- `MOODLE_TOKEN_REQUIRED` (`424`) — відсутній `X-Moodle-Token` і немає збереженого токена.
+- `MOODLE_UPSTREAM_ERROR` (`502`) — помилка зв'язку або відповіді Moodle Web Services.
+- `INTERNAL_SERVER_ERROR` (`500`) — непередбачена помилка (без витоку traceback; CORS headers лише для дозволених origins).
 
 ---
 
-## 2. Слайс `auth/` (`/auth`, P0)
+## 2. Системний ендпоінт
+
+### `GET /health`
+Публічна перевірка стану сервісу та з'єднання з БД.
+- **Response `200`:** `{ "status": "ok", "env": "production", "db": "connected" | "not_configured" | "error" }`
+
+---
+
+## 3. Слайс `auth/` (`/auth`)
 
 ### `GET /auth/me`
-Поточний профіль, роль, група студента (або список груп викладача) та прапорець `has_group` (якщо `false` у `student` — режим «Слухач»: профіль і майбутній прогрес доступні, але захисти закриті до призначення групи адміном).
+Повертає актуальні профіль, роль, групу студента, `teacher_groups` (для `teacher`/`superadmin`), а також прапорці `has_group` та `has_active_group`.
 - **Auth:** будь-який авторизований користувач.
-- **Response `200`:**
+- **Response `200` (`AuthMeResponse`):**
 ```json
 {
   "id": "uuid",
@@ -51,167 +67,134 @@
     "id": "uuid",
     "name": "BE-1",
     "stream_id": "uuid",
+    "stream_name": "Бізнес Економіка (Осінь 2026)",
     "content_slug": "be",
+    "is_archived": false,
     "teachers": [{ "id": "uuid", "full_name": "Вадим Кацель" }]
   },
-  "has_group": true
+  "teacher_groups": [],
+  "has_group": true,
+  "has_active_group": true
 }
 ```
-
-*(Самостійного `POST /auth/onboarding` з вибором групи немає з міркувань безпеки: прив'язка студентів до груп виконується виключно через Moodle CSV-імпорт або адмін-панель `superadmin`).*
+*(Самостійної реєстрації в групу немає навмисно: прив'язка студентів виконується лише через імпорт або адмінку).*
 
 ---
 
-## 3. Слайс `groups/` (`/streams` та `/groups`, P0)
+## 4. Слайс `users/` (`/users` та `/allowed-emails`)
 
-### Потоки та довідник робіт (`/streams`)
-- `GET /streams?archived=false` — список потоків (авторизований).
-- `POST /streams` & `PATCH /streams/{stream_id}` — створення, редагування та архівування (`is_archived`) потоку (`superadmin`).
-- `GET /streams/{stream_id}/assignments` — список активних робіт потоку (`stream_assignments`). Для студента додатково повертає `my_status` (`none | active | completed | failed`) та `my_grade` (`P1-06`):
-```json
-{
-  "assignments": [
-    {
-      "id": "uuid-a1",
-      "work_type": "Практика",
-      "title": "Практична №1: Змінні та операції",
-      "max_grade": 100,
-      "moodle_assignment_id": 4512,
-      "my_status": "completed",
-      "my_grade": 95.0
-    }
-  ]
-}
-```
-- `POST /streams/{stream_id}/assignments` & `PATCH /streams/assignments/{assignment_id}` — CRUD робіт потоку з опційним `moodle_assignment_id` (`teacher` | `superadmin`).
-- `POST /streams/{stream_id}/assignments/sync-moodle` — атомарне створення або привʼязка `stream_assignments` до завдань Moodle (`teacher` у межах своїх потоків | `superadmin`). Захищає від перехресних колізій `target_assignment_id` та дублікатів `moodle_assignment_id` (`409 CONFLICT`).
+### `/users`
+- `GET /users?role=&group_id=&stream_id=&q=&unassigned_only=false&limit=500` — список користувачів (`Permission.USERS_READ`; `limit` ∈ `[1, 1000]`; пошук `q` до 200 символів екранує `\`, `%`, `_` для `ILIKE ... ESCAPE '\'`).
+- `PATCH /users/{user_id}` — оновлення `role` (лише `superadmin`), `group_id` або `full_name` (синхронізує `preassigned_students`).
 
-### Групи та CSV-імпорт (`/groups`)
-- `GET /groups?active=true&stream_id=` — список груп із викладачами (використовується і для онбордингу студента, і для адмінки).
-- `POST /groups` & `PATCH /groups/{group_id}` — CRUD груп і прив'язка викладачів `teacher_ids` (`superadmin`).
-- `POST /groups/{group_id}/import-csv` — батч-імпорт студентів із CSV Moodle (`superadmin`; оновлює існуючі `profiles` + робить `UPSERT` у `preassigned_students`).
+### `/allowed-emails` (`Permission.ALLOWED_EMAILS_MANAGE`, лише `superadmin`)
+- `GET /allowed-emails` — список дозволених зовнішніх email (`{ "items": [...] }`).
+- `POST /allowed-emails` — додати `{ "email": "...", "note": "" }` (`201 Created`).
+- `DELETE /allowed-emails?email=<email>` — видалити зовнішній email із білого списку (`204 No Content`).
 
 ---
 
-## 4. Слайс `defenses/` (`/defenses`, P0 + P1 Moodle Enrichment)
+## 5. Слайс `groups/` (`/streams` та `/groups`)
 
-### `GET /defenses/sessions`
-Роль-адаптивний список сесій захисту:
-- **Для `student`:** лише відкриті сесії його групи (або де він має власні тікети). **Приватна «лотерея»:** ніколи не повертає чужі прізвища чи вільні номери — лише `available_tickets_count` та власні `my_bookings`:
-```json
-{
-  "sessions": [
-    {
-      "id": "uuid-s1",
-      "stream_id": "uuid",
-      "title": "Захист практичних #1–3",
-      "description": "Приготуйте запущений IDE",
-      "teacher": { "id": "uuid", "full_name": "Вадим Кацель" },
-      "location_or_link": "https://zoom.us/j/...",
-      "starts_at": "2026-12-26T12:00:00Z",
-      "ends_at": "2026-12-26T14:00:00Z",
-      "avg_duration_min": 10,
-      "max_tickets": 12,
-      "available_tickets_count": 4,
-      "max_tickets_per_student": 2,
-      "status": "open",
-      "my_bookings": [
-        {
-          "id": "uuid-b1",
-          "queue_position": 3,
-          "estimated_start_at": "2026-12-26T12:20:00Z",
-          "status": "active",
-          "assignment": {
-            "id": "uuid-a2",
-            "work_type": "Практика",
-            "title": "Практична №2: Цикли"
-          }
-        }
-      ]
-    }
-  ]
-}
-```
-- **Для `teacher` / `superadmin`:** сесії захисту (включно з `draft`/`closed`) із лічильниками зайнятих тікетів. `teacher` бачить лише власні сесії (`teacher_id == user.id`); `superadmin` може фільтрувати за `?mine=true|false&teacher_id=&stream_id=&status=` (у UI за замовчуванням `mine=true`).
+### Потоки та роботи потоку (`/streams`)
+- `GET /streams?include_archived=false` — список потоків у межах прав користувача (`STREAMS_READ`). Кожен елемент містить `moodle_course_id`, `groups_count`, `students_count`.
+- `POST /streams` (`201`) & `PATCH /streams/{stream_id}` — створення, редагування (`code`, `name`, `academic_term`, `content_slug`, `moodle_course_id`, `is_archived`) потоку (`STREAMS_WRITE`, `superadmin`).
+- `DELETE /streams/{stream_id}` (`204`) — фізичне видалення невикористовуваного потоку (`STREAMS_DELETE`, `superadmin`).
+- `GET /streams/{stream_id}/assignments?include_inactive=false` — список робіт потоку. Для студента додає `my_status` (`none | active | completed | failed`) та `my_grade`.
+- `POST /streams/{stream_id}/assignments` (`201`) — створення роботи (`ASSIGNMENTS_WRITE`; API default `work_type: "Assignment"`, `max_grade: 100.0`, `sort_order: 0`, `is_active: true`).
+- `POST /streams/{stream_id}/assignments/sync-moodle` — пакетне створення або прив'язка `stream_assignments` до завдань Moodle (`{ "items": [{ "moodle_assignment_id", "title", "work_type", "max_grade", "target_assignment_id" }] }`, `ASSIGNMENTS_WRITE`). Захищає від колізій `target_assignment_id` та дублікатів `moodle_assignment_id` (`uq_stream_assignments_stream_moodle`).
+- `PATCH /streams/assignments/{assignment_id}` — редагування роботи (`ASSIGNMENTS_WRITE`).
+- `DELETE /streams/assignments/{assignment_id}` (`204`) — видалення невикористовуваної роботи (`ASSIGNMENTS_DELETE`, `superadmin`).
 
-### `POST /defenses/sessions`, `PATCH /defenses/sessions/{session_id}`, `DELETE /defenses/sessions/{session_id}`
-CRUD сесій захисту (лише автор `teacher_id == user.id` для своїх груп | `superadmin`). Закриття (`status: "closed"`) зупиняє запис студентів і **не** змінює статуси тікетів (`active`-записи залишаються видимими для ручного перенесення або оцінювання).
+### Імпорт студентів у потік
+- `POST /streams/{stream_id}/import-csv` — multipart-імпорт (`file`, `dry_run=true`, `group_mapping` JSON) CSV Moodle на весь потік (`STUDENTS_MANAGE`, макс. `MAX_CSV_BYTES`, `utf-8-sig`, ідемпотентний).
+- `POST /streams/{stream_id}/import-moodle` — імпорт груп і активних студентів із прив'язаного курсу Moodle (`{ "dry_run": true, "group_mapping": {} }`, `X-Moodle-Token` або збережений токен, `STUDENTS_MANAGE`, `Cache-Control: private, no-store`).
 
-### `POST /defenses/sessions/{session_id}/bookings`
-Атомарний запис студента (`FOR UPDATE`): видає по 1 окремому тікету (`queue_position`) на кожен обраний `assignment_id` (у межах `max_tickets_per_student`). Дозволено, доки `status == 'open'` і `now < ends_at`.
-- **Auth:** `student`.
-- **Request:** `{ "assignment_ids": ["uuid-a2", "uuid-a3"] }`
-- **Response `201`:** `{ "tickets": [ ... ] }`
+### Групи та склади груп (`/groups`)
+- `GET /groups?stream_id=&include_inactive=false` — список груп у межах прав користувача (`GROUPS_READ`).
+- `POST /groups` (`201`) & `PATCH /groups/{group_id}` — створення/оновлення групи та повна заміна `teacher_ids` (`GROUPS_WRITE`, `superadmin`).
+- `DELETE /groups/{group_id}` (`204`) — видалення групи без студентів і сесій (`GROUPS_DELETE`, `superadmin`).
+- `GET /groups/{group_id}/students` — зареєстровані (`registered`) та очікувані (`preassigned`) студенти групи (`USERS_READ`).
+- `POST /groups/{group_id}/students` — ручне додавання або переведення студента (`{ "email", "full_name", "confirm_reassign": false }`, `STUDENTS_MANAGE`).
+- `DELETE /groups/{group_id}/students?email=<email>` (`204`) — відкріплення студента від групи (переводить у «Слухача», зберігає історію захистів; `STUDENTS_MANAGE`).
+- `POST /groups/{group_id}/import-csv` — multipart-імпорт Moodle CSV в одну групу (`file`, `dry_run=true`, `STUDENTS_MANAGE`).
+- `POST /groups/{group_id}/students/bulk-detach` — атомарне масове відкріплення (`{ "emails": [...] }`, до 500 email, `STUDENTS_MANAGE`).
 
-### `DELETE /defenses/bookings/{booking_id}`
-Вихід студента з черги по конкретному тікету (`status = 'cancelled'`, номери інших не зсуваються).
-- **Auth:** `student` (власник тікета, лише доки `status == 'open'` і `now < starts_at`) або автор сесії (`teacher`) / `superadmin` (у будь-який час).
-- **Response `204`:** No Content.
+---
+
+## 6. Слайс `defenses/` (`/defenses`)
+
+### `GET /defenses/sessions?mine=&teacher_id=&stream_id=&status=`
+- **Для `student`:** лише відкриті сесії його групи (або де він має власні тікети). **Приватна «лотерея»:** жодних чужих імен або зайнятих номерів — лише `occupied_tickets_count`, `available_tickets_count` та власні `my_bookings`.
+- **Для `teacher` (IDOR-правило):** **завжди** обмежено `effective_teacher_id = user.id`, незалежно від `?mine=false` чи `?teacher_id=...`.
+- **Для `superadmin`:** `?mine=true` → лише власні; інакше (`mine=false` або `mine` не передано) фільтрується за `teacher_id` (якщо задано) або повертає всі сесії.
+
+### `POST /defenses/sessions` (`201`), `PATCH /defenses/sessions/{session_id}`, `DELETE /defenses/sessions/{session_id}` (`204`)
+CRUD сесій (`DEFENSES_MANAGE`; `teacher` керує лише власними сесіями й власними групами, `superadmin` — усіма). `DELETE` дозволено лише за відсутності нескасованих броней. `max_tickets` не можна зменшити нижче максимальної зайнятої `queue_position`.
+
+### `POST /defenses/sessions/{session_id}/bookings` (`201`)
+Атомарний запис студента (`FOR UPDATE`, `DEFENSES_BOOK`): `{ "assignment_ids": ["uuid"] }` → `{ "tickets": [...] }`. Перевіряє `status == 'open'`, `now < ends_at`, `max_tickets_per_student`, відсутність `active`/`completed` на ці асайменти та наявність вільних слотів.
+
+### `DELETE /defenses/bookings/{booking_id}` (`204`)
+Скасування тікета (`status = 'cancelled'`, інші номери не зсуваються): `student` може скасувати лише власний `active`-тікет, доки `status == 'open'` і `now < starts_at`; автор сесії (`teacher`) / `superadmin` — у будь-який час.
 
 ### `GET /defenses/sessions/{session_id}/table`
-Дані для **єдиної таблиці проведення захисту** викладача (`Cache-Control: private, no-store`, автор сесії `teacher` | `superadmin`):
-- Без токена Moodle: `moodle_enriched: false`, базові колонки (`#`, `~час`, студент, група, робота, статус, локальна оцінка, нотатка).
-- Із `X-Moodle-Token` або збереженим Fernet-токеном (P1, через `app/infra/moodle.py`): 4 паралельні батч-запити (`enrolled_users`, `submissions`, `grades`, `course_assignments`), `moodle_enriched: true`, кожен рядок містить `moodle` (статус сабміту, посилання, token-free файли, `text_preview`, `moodle_grade`, `grader_url`, `sync_status`). При помилці Moodle повертається `200 OK` із `moodle_enriched: false` та `moodle_error` (graceful fallback).
+Таблиця проведення захисту (`DEFENSES_MANAGE`, `Cache-Control: private, no-store`). За наявності `X-Moodle-Token` або збереженого токена виконує best-effort збагачення з Moodle (4 батч-запити: `enrolled_users`, `submissions`, `grades`, `course_assignments`); у разі збою повертає `200 OK` із `moodle_enriched: false` та `moodle_error`.
 
 ### `POST /defenses/sessions/{session_id}/moodle-push`
-Батч-відправка вибраних оцінок (`completed`) у Moodle (`mod_assign_save_grades`, автор сесії `teacher` | `superadmin`).
+Батч-відправка вибраних оцінок (`completed`) у Moodle (`mod_assign_save_grades`, `DEFENSES_MANAGE`).
 - **Request:** `{ "booking_ids": ["uuid"], "include_comments": false, "overwrite_conflicts": false }`
-- **Правила:** пропускає `failed` (нулі не пушаться), пропускає конфлікти без `overwrite_conflicts: true`, передає `teacher_note` лише при `include_comments: true`. При частковому падінні наступного завдання маркери вже відправлених батчів зберігаються в `defense_booking_moodle_sync`, а `details.pushed_booking_ids` містить їхні ID.
+- **Response:** `{ "pushed_count": int, "pushed_booking_ids": ["uuid"], "skipped": [...] }`
 
 ### `POST /defenses/sessions/{session_id}/moodle-pull`
-Підтягування оцінок із Moodle у `defense_bookings` та `defense_booking_moodle_sync` (автор сесії `teacher` | `superadmin`, транзакція `FOR UPDATE` із повторною перевіркою живого статусу проти TOCTOU-воскресіння `cancelled` тікетів; `active` переводиться в `completed`).
+Підтягування оцінок із Moodle у `defense_bookings` та `defense_booking_moodle_sync` (`DEFENSES_MANAGE`, транзакція `FOR UPDATE` із повторною перевіркою живого статусу).
 - **Request:** `{ "booking_ids": ["uuid"] }`
+- **Response:** `{ "pulled_count": int, "pulled_booking_ids": ["uuid"], "skipped": [...] }`
 
 ### `GET /defenses/moodle-file?url=<encoded_pluginfile_url>`
-SSRF-безпечний автентифікований проксі для завантаження файлів сабмітів (`DEFENSES_MANAGE`).
-- Дозволяє лише `scheme`/`host` із `MOODLE_BASE_URL` (без `@`), шлях `/webservice/pluginfile.php/...`, без `..`/`\` (включно з подвійним URL-декодуванням), `follow_redirects=False`, потокове обмеження **25 MB**, примусовий `application/octet-stream` для активних MIME (`html`/`svg`/`xml`/`js`), `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`.
-
-### `POST /defenses/sessions/{session_id}/bookings/manual`
-Ручне додавання студента в чергу викладачем (автор сесії `teacher` | `superadmin`, може обходити `max_tickets_per_student`; опційний `queue_position` або авто-наступний вільний слот у межах `FOR UPDATE`).
-- **Request:** `{ "student_id": "uuid", "assignment_id": "uuid", "queue_position": 5 | null }`
-
-### `POST /defenses/bookings/{booking_id}/transfer`
-Атомарне перенесення тікета в іншу сесію (`draft` або `open`) того самого викладача (або будь-яку для `superadmin`): у єдиній транзакції поточний тікет → `cancelled`, у цільовій сесії (`FOR UPDATE`) видається перший вільний слот (`#1`, `#2`... або заданий `queue_position`).
-- **Request:** `{ "target_session_id": "uuid", "queue_position": null }`
-
-### `POST /defenses/sessions/{session_id}/bookings/reorder`
-Атомарна зміна позиції тікета на інший вільний слот або swap двох тікетів місцями в межах сесії (`FOR UPDATE`, автор сесії `teacher` | `superadmin`).
-- **Request:** `{ "booking_id": "uuid", "target_position": 4 }` *(якщо `target_position` зайнятий іншим активним тікетом — виконується транзакційний swap).*
+SSRF-безпечний streaming-проксі файлів сабмітів Moodle (`DEFENSES_MANAGE`): перевіряє origin із `MOODLE_BASE_URL`, шлях `/webservice/pluginfile.php/...`, блокує traversal/redirects, ліміт 25 MB, `X-Content-Type-Options: nosniff`, `Cache-Control: private, no-store`.
 
 ### `PATCH /defenses/bookings/{booking_id}`
-Оновлення рядка в таблиці викладача (автор сесії `teacher` | `superadmin`): зміна `status` (`active | completed | failed | cancelled`), `grade`, `teacher_note` та опційний `push_to_moodle: true` (1 клік — пуш оцінки в Moodle API + переведення в `completed`). Якщо передано `grade` для `active`-тікета без явного `status` — автоматично переходить у `completed` (`graded_at = now()`).
+Оновлення тікета викладачем (`DEFENSES_MANAGE`).
+- **Request (`BookingUpdateRequest`):** `{ "status"?: "active" | "completed" | "failed" | "cancelled", "grade"?: float | null, "teacher_note"?: string }` *(поля `push_to_moodle` немає — відправка в Moodle виконується через `POST /moodle-push`).*
+- **Правила:**
+  - `grade` валідується як `<= assignment.max_grade` (інакше `400 BAD_REQUEST`).
+  - Встановлення `grade` на `active`-тікеті автоматично переводить його у `completed` (`graded_at = now()`); очищення `grade: null` на оціненому `completed`-тікеті повертає статус `active`.
+  - Відновлення `cancelled -> active | completed | failed` перевіряє `queue_position <= session.max_tickets` (інакше `409 CONFLICT`) і скидає `cancelled_at = null`.
+  - Конфлікт унікального індексу `uq_occupied_queue_position` повертає `409 CONFLICT`, `uq_student_assignment_active_or_completed` — `409 ASSIGNMENT_ALREADY_BOOKED`.
+
+### `POST /defenses/sessions/{session_id}/bookings/manual` (`201`)
+Ручне додавання студента в чергу (`DEFENSES_MANAGE`, обходить `max_tickets_per_student`, дотримується `max_tickets`): `{ "student_id", "assignment_id", "queue_position"?: int | null, "teacher_note"?: "" }`.
+
+### `POST /defenses/bookings/{booking_id}/transfer` (`201`)
+Атомарне перенесення `active`-тікета в іншу сесію (`draft`/`open`) того самого потоку (`DEFENSES_MANAGE`): `{ "target_session_id", "queue_position"?: int | null }`.
+
+### `POST /defenses/sessions/{session_id}/bookings/reorder`
+Атомарне переміщення на вільний слот або swap двох активних тікетів (`DEFENSES_MANAGE`): `{ "booking_id", "target_position" }`.
 
 ---
 
-## 5. Слайс `users/` (`/users`, P0)
+## 7. Слайс `courses/` (`/courses`)
 
-- `GET /users?role=&group_id=&q=` — список користувачів із фільтрацією (`superadmin`).
-- `PATCH /users/{user_id}` — зміна ролі (`student` / `teacher` / `superadmin`) або ручне переведення студента в іншу групу `group_id` (`superadmin`).
-
----
-
-## 6. Слайс `courses/` (`/courses`, P1 + P2)
-
-- `GET /courses/{slug}/modules?fresh=false` — публічний (без `Authorization`), повертає sparse-оверрайди (`slug`, `order_index`, `is_visible`, `updated_at`) поверх `content/courses.yaml`. Ставить `Cache-Control: public, s-maxage=120, stale-while-revalidate=300` (або `no-store` при `?fresh=true` для адмінки); фільтрація відображення прихованих модулів за роллю виконується на фронтенді.
-- `PATCH /courses/{slug}/modules/reorder` *(P1, Beta)* — атомарний batch upsert `order_index` та `is_visible` (`superadmin` або `teacher` у межах своїх активних неархівних груп цього `content_slug`), `Cache-Control: no-store`.
-- `DELETE /courses/{slug}/modules/overrides` *(P1, Beta)* — скидає всі оверрайди курсу назад до `courses.yaml` (`204 No Content`, `Cache-Control: no-store`, ті самі права доступу).
-- `POST /courses/{slug}/modules/{module_id}/commit` *(P2)* — дрібна правка `.md` із прямим комітом у GitHub через GitHub API (`teacher` | `superadmin`).
+- `GET /courses/{slug}/modules?fresh=false` — публічний (без `Authorization`), повертає sparse-оверрайди з `public.course_modules` (`{ "content_slug", "overrides": [{ "slug", "order_index", "is_visible", "updated_at" }] }`). `Cache-Control: public, s-maxage=120, stale-while-revalidate=300` (або `no-store` при `fresh=true`).
+- `PATCH /courses/{slug}/modules/reorder` — атомарний batch upsert `{ "items": [...] }` (`COURSES_MANAGE` + перевірка доступу до курсу через `ensure_can_manage_course`, `Cache-Control: no-store`).
+- `DELETE /courses/{slug}/modules/overrides` (`204`) — видаляє всі оверрайди курсу (`COURSES_MANAGE` + `ensure_can_manage_course`, `Cache-Control: no-store`).
 
 ---
 
-## 7. Слайс `grading/` (`/grading`, P1 — Токен та метадані Moodle)
+## 8. Слайс `grading/` (`/grading`)
 
-Використовує спільний клієнт `app/infra/moodle.py` та `app/infra/crypto.py` (доступ `Permission.GRADING_MANAGE`: `teacher` | `superadmin`, усі ендпоінти ставлять `Cache-Control: no-store` / `private, no-store`):
-- `GET /grading/token/status` — метадані збереженого токена (`configured`, `encryption_available`, `consent_version`, `updated_at`) без ciphertext.
+Усі ендпоінти вимагають `Permission.GRADING_MANAGE` (`teacher` | `superadmin`) і ставлять `Cache-Control: no-store` / `private, no-store`:
+- `GET /grading/token/status` — метадані збереженого Fernet-токена без секрету.
 - `POST /grading/token/verify` — перевірка `X-Moodle-Token` або збереженого токена через `core_webservice_get_site_info`.
-- `POST /grading/token` — перевірка, Fernet-шифрування та збереження Moodle-токена (`{ "token": "...", "consent_accepted": true, "consent_version": "v1" }`, інакше `422`; ніколи не повертає raw-токен).
-- `DELETE /grading/token` — миттєве видалення збереженого токена з БД (`204 No Content`).
-- `GET /grading/moodle/courses` — список курсів Moodle для привʼязки потоку (`X-Moodle-Token` або збережений токен).
-- `GET /grading/moodle/courses/{course_id}/assignments` — список `mod_assign` завдань курсу Moodle.
-- `POST /grading/run` *(майбутнє розширення)* — пакетне автооцінювання (розглядається per-student loop оркестрація з браузера).
+- `POST /grading/token` — перевірка, Fernet-шифрування та збереження (`{ "token", "consent_accepted": true, "consent_version": "v1" }`).
+- `DELETE /grading/token` (`204`) — видалення збереженого токена.
+- `GET /grading/moodle/courses` — курси Moodle, доступні токену.
+- `GET /grading/moodle/courses/{course_id}/assignments` — завдання `mod_assign` курсу Moodle.
 
 ---
 
-## 8. Аналітика та прогрес *(P2)*
-- `PUT /progress/modules/{module_id}` & `POST /progress/tasks` — прогрес модулів і результати опційних Pyodide-задач (`student`).
-- `GET /analytics/me` (`student`) & `GET /analytics/groups?group_id=` (`teacher` | `superadmin`).
+## 9. Заплановані ендпоінти (P2 / P3, ще НЕ реалізовані)
+- `POST /courses/{slug}/modules/{module_id}/commit` — правка `.md` через GitHub API.
+- `PUT /progress/modules/{module_id}`, `POST /progress/tasks`, `GET /analytics/me`, `GET /analytics/groups?group_id=`.
+- `POST /grading/run` — пакетне AI-автооцінювання.

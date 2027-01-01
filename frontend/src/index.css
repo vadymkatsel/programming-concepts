@@ -55,7 +55,6 @@
     line-height: 1.6;
     letter-spacing: -0.01em;
     position: relative;
-    transition: background-color 200ms ease, color 200ms ease;
   }
 
   /* Soft static ambient radial gradients (composited once on GPU, no grid lines) */
@@ -94,6 +93,19 @@
     scrollbar-width: thin;
     scrollbar-color: var(--border-glass-hover) transparent;
   }
+}
+
+/* Freeze per-element color transitions during theme switch to avoid per-frame re-blurring */
+html.pc-theme-switching *,
+html.pc-theme-switching *::before,
+html.pc-theme-switching *::after {
+  transition: none !important;
+}
+
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 180ms;
+  animation-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .liquid-glass-bar {

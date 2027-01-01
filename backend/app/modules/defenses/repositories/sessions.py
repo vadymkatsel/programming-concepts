@@ -62,7 +62,10 @@ async def list_sessions_for_student(
             sql.SQL(
                 "(ds.status = 'open' AND ds.ends_at > now() AND s.is_archived = FALSE AND EXISTS ("
                 "  SELECT 1 FROM public.defense_session_groups AS dsg_own "
-                "  WHERE dsg_own.session_id = ds.id AND dsg_own.group_id = %s"
+                "  JOIN public.groups AS g_own ON g_own.id = dsg_own.group_id "
+                "  WHERE dsg_own.session_id = ds.id "
+                "    AND dsg_own.group_id = %s "
+                "    AND g_own.is_active = TRUE"
                 "))"
             )
         )
@@ -178,11 +181,14 @@ async def lock_session_for_update(
     """Lock a defense_sessions row FOR UPDATE inside an active transaction."""
     async with conn.cursor() as cur:
         await cur.execute(
-            "SELECT id, teacher_id, stream_id, title, description, location_or_link, "
-            "starts_at, ends_at, avg_duration_min, max_tickets, max_tickets_per_student, status "
-            "FROM public.defense_sessions "
-            "WHERE id = %s "
-            "FOR UPDATE",
+            "SELECT ds.id, ds.teacher_id, ds.stream_id, ds.title, ds.description, "
+            "ds.location_or_link, ds.starts_at, ds.ends_at, ds.avg_duration_min, "
+            "ds.max_tickets, ds.max_tickets_per_student, ds.status, "
+            "s.is_archived AS stream_is_archived "
+            "FROM public.defense_sessions AS ds "
+            "JOIN public.streams AS s ON s.id = ds.stream_id "
+            "WHERE ds.id = %s "
+            "FOR UPDATE OF ds",
             (session_id,),
         )
         return await cur.fetchone()
@@ -233,7 +239,8 @@ async def fetch_groups_in_stream(
         return set()
     async with conn.cursor() as cur:
         await cur.execute(
-            "SELECT id FROM public.groups WHERE stream_id = %s AND id = ANY(%s)",
+            "SELECT id FROM public.groups "
+            "WHERE stream_id = %s AND id = ANY(%s) AND is_active = TRUE",
             (stream_id, group_ids),
         )
         rows = await cur.fetchall()
@@ -266,8 +273,9 @@ async def is_group_linked_to_session(
     async with conn.cursor() as cur:
         await cur.execute(
             "SELECT EXISTS ("
-            "  SELECT 1 FROM public.defense_session_groups "
-            "  WHERE session_id = %s AND group_id = %s"
+            "  SELECT 1 FROM public.defense_session_groups AS dsg "
+            "  JOIN public.groups AS g ON g.id = dsg.group_id "
+            "  WHERE dsg.session_id = %s AND dsg.group_id = %s AND g.is_active = TRUE"
             ") AS ok",
             (session_id, group_id),
         )

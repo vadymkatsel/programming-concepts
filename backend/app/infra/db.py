@@ -34,6 +34,8 @@ def create_db_pool(settings: Settings) -> AsyncConnectionPool[Any] | None:
         max_idle=60,
         max_lifetime=300,
         kwargs={
+            # Clean top-level transactions without idle-in-transaction during slow HTTP calls.
+            "autocommit": True,
             # Required for Supabase PgBouncer Transaction Mode (port 6543):
             # disables server-side prepared statements across pooled connections.
             "prepare_threshold": None,

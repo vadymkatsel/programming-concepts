@@ -31,7 +31,8 @@ class _FakeCursor:
         self.executed: list[tuple[str, Any]] = []
 
     async def execute(self, query: Any, params: Any = None) -> None:
-        self.executed.append((str(query), params))
+        rendered = query.as_string(None) if hasattr(query, "as_string") else str(query)
+        self.executed.append((rendered, params))
         item = self._script.pop(0) if self._script else None
         if isinstance(item, Exception):
             raise item
@@ -568,6 +569,8 @@ def test_security_403_logs_without_leaking_token(caplog: pytest.LogCaptureFixtur
         {
             "sub": str(outsider_id),
             "email": "outsider@gmail.com",
+            "aud": "authenticated",
+            "iss": "https://example.supabase.co/auth/v1",
             "exp": datetime.now(UTC) + timedelta(minutes=15),
         },
         TEST_JWT_SECRET,
@@ -706,7 +709,7 @@ def test_detach_group_student_moves_to_listener_and_404_when_absent() -> None:
                 "role": "student",
                 "group_id": group_id,
             },
-            None,  # UPDATE profiles SET group_id = NULL
+            {"id": student_id},  # UPDATE profiles SET group_id = NULL RETURNING id
             {"email": "s@kse.org.ua"},  # DELETE preassigned
         ]
     )
@@ -893,3 +896,58 @@ def test_upsert_group_student_requires_confirm_reassign() -> None:
     assert res_ok.status_code == 200
     assert res_ok.json()["group_id"] == str(dst_group_id)
     assert res_ok.json()["status"] == "registered"
+
+
+def test_users_list_escapes_ilike_wildcards_and_applies_limit() -> None:
+    """GET /api/v1/users escapes \\, %, _ for ILIKE ESCAPE '\\' and applies LIMIT."""
+    app = create_app(settings=_make_settings())
+    admin = _make_user("superadmin")
+    app.dependency_overrides[get_current_user] = lambda: admin
+    conn = _FakeAsyncConnection([[]])
+    app.dependency_overrides[get_db_conn] = lambda: conn
+
+    with TestClient(app) as client:
+        res = client.get("/api/v1/users", params={"q": r"a_b%c\d", "limit": 25})
+
+    assert res.status_code == 200
+    query, params = conn.executed[0]
+    assert "ILIKE %s ESCAPE '\\'" in query
+    assert "LIMIT %s" in query
+    assert params == (r"%a\_b\%c\\d%", r"%a\_b\%c\\d%", 25)
+
+
+def test_duplicate_moodle_assignment_id_returns_409_with_specific_message() -> None:
+    """UniqueViolation on uq_stream_assignments_stream_moodle returns descriptive 409."""
+    app = create_app(settings=_make_settings())
+    admin = _make_user("superadmin")
+    stream_id = uuid4()
+    assignment_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: admin
+
+    uv_create = UniqueViolation(
+        'duplicate key value violates unique constraint "uq_stream_assignments_stream_moodle"'
+    )
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [{"exists": True}, uv_create]
+    )
+    with TestClient(app) as client:
+        res_create = client.post(
+            f"/api/v1/streams/{stream_id}/assignments",
+            json={"title": "PR-10", "moodle_assignment_id": 777},
+        )
+    assert res_create.status_code == 409
+    assert "Moodle assignment" in res_create.json()["error"]["message"]
+
+    uv_update = UniqueViolation(
+        'duplicate key value violates unique constraint "uq_stream_assignments_stream_moodle"'
+    )
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection(
+        [_assignment_row(assignment_id, stream_id, "PR-10"), uv_update]
+    )
+    with TestClient(app) as client:
+        res_update = client.patch(
+            f"/api/v1/streams/assignments/{assignment_id}",
+            json={"moodle_assignment_id": 777},
+        )
+    assert res_update.status_code == 409
+    assert "Moodle assignment" in res_update.json()["error"]["message"]

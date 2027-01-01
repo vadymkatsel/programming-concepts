@@ -21,6 +21,53 @@ export default defineConfig({
       '@': path.resolve(realRoot, 'src'),
     },
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          const normalized = id.replace(/\\/g, '/');
+          if (!normalized.includes('/node_modules/')) return undefined;
+
+          if (
+            normalized.includes('/node_modules/react/') ||
+            normalized.includes('/node_modules/react-dom/') ||
+            normalized.includes('/node_modules/react-router/') ||
+            normalized.includes('/node_modules/react-router-dom/') ||
+            normalized.includes('/node_modules/scheduler/')
+          ) {
+            return 'vendor-react';
+          }
+          if (normalized.includes('/node_modules/@radix-ui/')) {
+            return 'vendor-radix';
+          }
+          if (normalized.includes('/node_modules/@tanstack/')) {
+            return 'vendor-query';
+          }
+          if (normalized.includes('/node_modules/@supabase/')) {
+            return 'vendor-supabase';
+          }
+          if (
+            normalized.includes('/node_modules/@codemirror/') ||
+            normalized.includes('/node_modules/@uiw/') ||
+            normalized.includes('/node_modules/@lezer/')
+          ) {
+            return 'vendor-codemirror';
+          }
+          if (normalized.includes('/node_modules/katex/')) {
+            return 'vendor-katex';
+          }
+          if (
+            /\/node_modules\/(react-markdown|remark-|rehype-|unified|mdast-|hast-|micromark|unist-)/.test(
+              normalized,
+            )
+          ) {
+            return 'vendor-markdown';
+          }
+          return undefined;
+        },
+      },
+    },
+  },
   server: {
     port: 5173,
     fs: {

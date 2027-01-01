@@ -1,16 +1,17 @@
 """Unit and API tests for Wave 3 Stage C (defenses Moodle sync & SSRF-safe proxy)."""
 
+import logging
 from collections.abc import AsyncIterator
-from contextlib import asynccontextmanager
 from datetime import UTC, datetime, timedelta
 from typing import Any
 from uuid import UUID, uuid4
 
 import httpx
 import pytest
+from conftest import FakeAsyncConnection, make_settings, make_user, parse_update_sets
 from fastapi.testclient import TestClient
 
-from app.infra.auth import CurrentUser, get_current_user
+from app.infra.auth import get_current_user
 from app.infra.config import Settings
 from app.infra.db import get_db_conn
 from app.infra.errors import AppError, ErrorCode
@@ -22,65 +23,12 @@ from app.modules.defenses.services.moodle_sync import (
     validate_moodle_file_url,
 )
 
-
-class _FakeCursor:
-    def __init__(self, script: list[Any]) -> None:
-        self._script = script
-        self._current: Any = None
-        self.executed: list[tuple[str, Any]] = []
-
-    async def execute(self, query: Any, params: Any = None) -> None:
-        self.executed.append((str(query), params))
-        self._current = self._script.pop(0) if self._script else None
-
-    async def fetchone(self) -> dict[str, Any] | None:
-        assert self._current is None or isinstance(self._current, dict)
-        return self._current
-
-    async def fetchall(self) -> list[dict[str, Any]]:
-        assert isinstance(self._current, list)
-        return self._current
-
-
-class _FakeAsyncConnection:
-    def __init__(self, script: list[Any] | None = None) -> None:
-        self._script = list(script or [])
-        self.executed: list[tuple[str, Any]] = []
-
-    @asynccontextmanager
-    async def cursor(self) -> AsyncIterator[_FakeCursor]:
-        cur = _FakeCursor(self._script)
-        try:
-            yield cur
-        finally:
-            self.executed.extend(cur.executed)
-
-    @asynccontextmanager
-    async def transaction(self) -> AsyncIterator[None]:
-        yield
+_FakeAsyncConnection = FakeAsyncConnection
+_make_user = make_user
 
 
 def _make_settings() -> Settings:
-    return Settings(
-        _env_file=None,
-        app_env="test",
-        database_url="",
-        supabase_jwt_secret="test-super-secret-jwt-key-with-at-least-32-bytes",
-        supabase_url="https://example.supabase.co",
-        allowed_email_domain="kse.org.ua",
-        moodle_base_url="https://teaching.kse.org.ua",
-    )
-
-
-def _make_user(role: str, *, user_id: UUID | None = None) -> CurrentUser:
-    return CurrentUser(
-        id=user_id or uuid4(),
-        email=f"{role}@kse.org.ua",
-        full_name=f"Test {role}",
-        avatar_url=None,
-        role=role,  # type: ignore[arg-type]
-        group_id=uuid4() if role == "student" else None,
-    )
+    return make_settings(moodle_base_url="https://teaching.kse.org.ua")
 
 
 def _session_row(
@@ -463,8 +411,10 @@ def test_moodle_push_skips_failed_and_conflicts_and_optional_comments(
     p1 = res1.json()
     assert p1["pushed_booking_ids"] == [str(b_ok)]
     assert len(p1["skipped"]) == 2
-    assert saved_calls[0][1] == [{"userid": 1, "grade": 95.0}]
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn1.executed)
+    assert saved_calls == [(15684, [{"userid": 1, "grade": 95.0}])]
+    assert conn1.tx_entries == 1
+    sync_params_1 = [p for q, p in conn1.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params_1 == [(b_ok, 95.0)]
 
     # 2. With overwrite_conflicts=True, include_comments=True
     saved_calls.clear()
@@ -482,10 +432,20 @@ def test_moodle_push_skips_failed_and_conflicts_and_optional_comments(
         )
     assert res2.status_code == 200
     assert res2.json()["pushed_count"] == 2
-    assert saved_calls[0][1] == [
-        {"userid": 1, "grade": 95.0, "comment": "Чудовий захист"},
-        {"userid": 2, "grade": 88.0},
+    assert saved_calls == [
+        (
+            15684,
+            [
+                {"userid": 1, "grade": 95.0, "comment": "Чудовий захист"},
+                {"userid": 2, "grade": 88.0},
+            ],
+        )
     ]
+    assert conn2.tx_entries == 1
+    sync_params_2 = [p for q, p in conn2.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params_2 == sorted(
+        [(b_ok, 95.0), (b_conflict, 88.0)], key=lambda pair: str(pair[0])
+    )
 
 
 def test_moodle_pull_updates_booking_and_sync_table(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -538,8 +498,17 @@ def test_moodle_pull_updates_booking_and_sync_table(monkeypatch: pytest.MonkeyPa
         )
     assert res.status_code == 200
     assert res.json()["pulled_count"] == 1
-    assert any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+    assert conn.tx_entries == 1
+    upd_sql, upd_params = next(
+        (q, p) for q, p in conn.tx_writes if "UPDATE public.defense_bookings" in q
+    )
+    upd_sets = parse_update_sets(upd_sql, upd_params)
+    assert upd_sets["grade"] == 84.5
+    assert upd_sets["status"] == "completed"
+    assert isinstance(upd_sets["graded_at"], datetime)
+    assert upd_params[-1] == b_active
+    sync_params = [p for q, p in conn.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params == [(b_active, 84.5)]
 
 
 def test_moodle_push_partial_failure_persists_succeeded_batch(
@@ -611,7 +580,9 @@ def test_moodle_push_partial_failure_persists_succeeded_batch(
     assert details["failed_assignment_id"] == 1002
     assert details["pushed_booking_ids"] == [str(b1)]
     assert details["pushed_count"] == 1
-    assert any("defense_booking_moodle_sync" in q for q, _ in conn.executed)
+    assert conn.tx_entries == 1
+    sync_params = [p for q, p in conn.tx_writes if "defense_booking_moodle_sync" in q]
+    assert sync_params == [(b1, 91.0)]
 
 
 def test_moodle_pull_skips_cancelled_in_flight_toctou(
@@ -697,7 +668,9 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
         status_code: int,
         headers: dict[str, str],
         chunks: list[bytes],
-    ) -> type:
+    ) -> tuple[type, list[str]]:
+        closed_events: list[str] = []
+
         class _FakeStreamResp:
             def __init__(self) -> None:
                 self.status_code = status_code
@@ -707,38 +680,41 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
                 for ch in chunks:
                     yield ch
 
+            async def aclose(self) -> None:
+                closed_events.append("upstream")
+
         class _FakeAsyncClient:
             def __init__(self, **kwargs: Any) -> None:
                 assert kwargs.get("follow_redirects") is False
 
-            async def __aenter__(self) -> "_FakeAsyncClient":
-                return self
-
-            async def __aexit__(self, *args: Any) -> None:
-                pass
-
-            @asynccontextmanager
-            async def stream(self, method: str, url: str) -> AsyncIterator[_FakeStreamResp]:
+            def build_request(self, method: str, url: str) -> tuple[str, str]:
                 assert method == "GET"
                 assert "token=my_secret_tok" in url
-                yield _FakeStreamResp()
+                return (method, url)
 
-        return _FakeAsyncClient
+            async def send(
+                self, request: tuple[str, str], *, stream: bool = False
+            ) -> _FakeStreamResp:
+                assert stream is True
+                assert request[0] == "GET"
+                return _FakeStreamResp()
+
+            async def aclose(self) -> None:
+                closed_events.append("client")
+
+        return _FakeAsyncClient, closed_events
 
     app = create_app(settings=_make_settings())
     app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
     app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
 
     # 1. Valid HTML submission -> coerced to octet-stream + nosniff + private, no-store
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(
-            200,
-            {"content-type": "text/html; charset=utf-8", "content-length": "13"},
-            [b"<h1>Test</h1>"],
-        ),
+    fake_cls, closed_ok = _make_fake_client(
+        200,
+        {"content-type": "text/html; charset=utf-8", "content-length": "13"},
+        [b"<h1>Test</h1>"],
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
         res = client.get(
             "/api/v1/defenses/moodle-file",
@@ -746,18 +722,19 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
     assert res.status_code == 200
+    assert res.content == b"<h1>Test</h1>"
     assert res.headers["content-type"] == "application/octet-stream"
     assert res.headers["x-content-type-options"] == "nosniff"
     assert res.headers["cache-control"] == "private, no-store"
     assert 'filename="report.html"' in res.headers["content-disposition"]
     assert "my_secret_tok" not in str(res.headers)
+    assert closed_ok == ["upstream", "client"]
 
-    # 2. Upstream 302 redirect -> rejected with 502
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(302, {"location": "https://evil.com/steal"}, []),
+    # 2. Upstream 302 redirect -> rejected with 502 and closes resources
+    fake_cls, closed_redir = _make_fake_client(
+        302, {"location": "https://evil.com/steal"}, []
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
         res_redir = client.get(
             "/api/v1/defenses/moodle-file",
@@ -765,21 +742,201 @@ def test_moodle_file_proxy_ssrf_guard(monkeypatch: pytest.MonkeyPatch) -> None:
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
     assert res_redir.status_code == 502
+    assert closed_redir == ["upstream", "client"]
 
-    # 3. Stream exceeding 25 MB without Content-Length -> aborted with 502
-    monkeypatch.setattr(
-        httpx,
-        "AsyncClient",
-        _make_fake_client(
-            200,
-            {"content-type": "application/octet-stream"},
-            [b"x" * (13 * 1024 * 1024), b"y" * (13 * 1024 * 1024)],
-        ),
+    # 3. Content-Length > 25 MB -> rejected with 502 before streaming and closes resources
+    fake_cls, closed_cl = _make_fake_client(
+        200,
+        {"content-type": "application/octet-stream", "content-length": str(26 * 1024 * 1024)},
+        [],
     )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
     with TestClient(app) as client:
-        res_big = client.get(
+        res_cl = client.get(
             "/api/v1/defenses/moodle-file",
             params={"url": valid_url},
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
-    assert res_big.status_code == 502
+    assert res_cl.status_code == 502
+    assert closed_cl == ["upstream", "client"]
+
+    # 4. Stream exceeding 25 MB without Content-Length -> aborts mid-stream & closes resources
+    fake_cls, closed_big = _make_fake_client(
+        200,
+        {"content-type": "application/octet-stream"},
+        [b"x" * (13 * 1024 * 1024), b"y" * (13 * 1024 * 1024)],
+    )
+    monkeypatch.setattr(httpx, "AsyncClient", fake_cls)
+    with TestClient(app) as client, pytest.raises(RuntimeError, match="25 MB"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_big == ["upstream", "client"]
+
+
+def test_moodle_file_proxy_closes_client_when_upstream_aclose_raises(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """download_moodle_file must still close httpx.AsyncClient if upstream.aclose() raises."""
+    valid_url = (
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+        "10/assignsubmission_file/submission_files/5/report.pdf"
+    )
+    closed_events: list[str] = []
+
+    class _ExplodingUpstream:
+        status_code = 200
+        headers = {"content-type": "application/pdf", "content-length": "5"}
+
+        async def aiter_bytes(self) -> AsyncIterator[bytes]:
+            yield b"hello"
+
+        async def aclose(self) -> None:
+            closed_events.append("upstream_raise")
+            raise OSError("broken pipe on close")
+
+    class _TrackingClient:
+        def __init__(self, **kwargs: Any) -> None:
+            pass
+
+        def build_request(self, method: str, url: str) -> tuple[str, str]:
+            return (method, url)
+
+        async def send(
+            self, request: tuple[str, str], *, stream: bool = False
+        ) -> _ExplodingUpstream:
+            return _ExplodingUpstream()
+
+        async def aclose(self) -> None:
+            closed_events.append("client_closed")
+
+    app = create_app(settings=_make_settings())
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    monkeypatch.setattr(httpx, "AsyncClient", _TrackingClient)
+
+    with TestClient(app) as client, pytest.raises(OSError, match="broken pipe"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_events == ["upstream_raise", "client_closed"]
+
+    # Also verify pre-stream error path (e.g. 302 redirect) still closes client.
+    closed_events.clear()
+
+    class _RedirectUpstream(_ExplodingUpstream):
+        status_code = 302
+        headers = {"location": "https://evil.example/file"}
+
+    class _RedirectClient(_TrackingClient):
+        async def send(
+            self, request: tuple[str, str], *, stream: bool = False
+        ) -> _RedirectUpstream:
+            return _RedirectUpstream()
+
+    monkeypatch.setattr(httpx, "AsyncClient", _RedirectClient)
+    with TestClient(app) as client, pytest.raises(OSError, match="broken pipe"):
+        client.get(
+            "/api/v1/defenses/moodle-file",
+            params={"url": valid_url},
+            headers={"X-Moodle-Token": "my_secret_tok"},
+        )
+    assert closed_events == ["upstream_raise", "client_closed"]
+
+
+def test_httpx_logger_clamped_and_moodle_file_does_not_leak_token(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """create_app clamps httpx/httpcore to WARNING so ?token= URLs are never logged at INFO."""
+    secret_token = "tok_ultra_secret_file_proxy_99999"
+    valid_url = (
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+        "10/assignsubmission_file/submission_files/5/report.pdf"
+    )
+    orig_client = httpx.AsyncClient
+
+    def _mock_transport(request: httpx.Request) -> httpx.Response:
+        assert secret_token in str(request.url)
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/pdf", "content-length": "5"},
+            content=b"%PDF-",
+        )
+
+    def _patched_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(_mock_transport)
+        return orig_client(*args, **kwargs)
+
+    # Reset logger levels first to prove create_app() enforces WARNING itself.
+    logging.getLogger("httpx").setLevel(logging.INFO)
+    logging.getLogger("httpcore").setLevel(logging.INFO)
+    app = create_app(settings=_make_settings())
+    assert logging.getLogger("httpx").level >= logging.WARNING
+    assert logging.getLogger("httpcore").level >= logging.WARNING
+
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    monkeypatch.setattr(httpx, "AsyncClient", _patched_client)
+
+    with caplog.at_level(logging.INFO):
+        with TestClient(app) as client:
+            res = client.get(
+                "/api/v1/defenses/moodle-file",
+                params={"url": valid_url},
+                headers={"X-Moodle-Token": secret_token},
+            )
+    assert res.status_code == 200
+    assert res.content == b"%PDF-"
+    assert secret_token not in caplog.text
+
+
+def test_moodle_pull_skips_grade_exceeding_max_grade(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pull skips Moodle grades higher than the local assignment max_grade."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b_active = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher", user_id=teacher_id)
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    active_row = _table_row(
+        booking_id=b_active,
+        session_id=session_id,
+        student_email="st@kse.org.ua",
+        status="active",
+        grade=None,
+    )
+    active_row["max_grade"] = 50.0
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 55, "email": "st@kse.org.ua"}]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {55: 75.0}}
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+
+    conn = _FakeAsyncConnection([s_row, [], [active_row]])
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b_active)]},
+        )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["pulled_count"] == 0
+    assert payload["pulled_booking_ids"] == []
+    assert len(payload["skipped"]) == 1
+    assert payload["skipped"][0]["booking_id"] == str(b_active)
+    assert not any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)

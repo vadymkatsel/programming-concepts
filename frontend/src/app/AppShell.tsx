@@ -3,6 +3,7 @@ import { Outlet, useLocation } from 'react-router-dom';
 import { OnboardingProvider, useAuth } from '@/features/auth';
 import { cn } from '@/shared/lib/cn';
 import { CourseDrawerProvider, useCourseDrawer } from '@/shared/lib/course-drawer';
+import { AppTourProvider } from './onboarding/AppTourProvider';
 import { ToolRail } from './ToolRail';
 import { TopBar } from './TopBar';
 
@@ -64,9 +65,11 @@ function AppShellInner() {
 export function AppShell() {
   return (
     <OnboardingProvider>
-      <CourseDrawerProvider>
-        <AppShellInner />
-      </CourseDrawerProvider>
+      <AppTourProvider>
+        <CourseDrawerProvider>
+          <AppShellInner />
+        </CourseDrawerProvider>
+      </AppTourProvider>
     </OnboardingProvider>
   );
 }

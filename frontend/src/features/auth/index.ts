@@ -11,13 +11,7 @@ export {
   OnboardingProvider,
   useOnboarding,
 } from './OnboardingContext';
-export {
-  hasSeenOnboarding,
-  markOnboardingSeen,
-  ONBOARDING_STORAGE_KEY,
-  OnboardingModal,
-  type OnboardingModalProps,
-} from './OnboardingModal';
+export { OnboardingModal, type OnboardingModalProps } from './OnboardingModal';
 export type {
   AuthGroup,
   AuthMe,

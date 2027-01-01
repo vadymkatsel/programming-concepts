@@ -76,7 +76,7 @@ function buildVisibleModuleMetaMap(): Map<string, ModuleLookupMeta> {
 
 const visibleModuleMetaMap = buildVisibleModuleMetaMap();
 
-function buildMiniSearch(records: SearchRecord[]): MiniSearch<SearchRecord> {
+export function buildMiniSearch(records: SearchRecord[]): MiniSearch<SearchRecord> {
   const engine = new MiniSearch<SearchRecord>({
     idField: 'id',
     fields: ['moduleTitle', 'heading', 'sectionTitle', 'moduleSlugTokens', 'text'],

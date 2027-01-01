@@ -158,6 +158,19 @@ async def update_stream(
     return await get_stream_by_id(conn, stream_id)
 
 
+async def get_stream_moodle_link(
+    conn: AsyncConnection[dict[str, Any]],
+    stream_id: UUID,
+) -> dict[str, Any] | None:
+    """Return stream id and linked moodle_course_id, or None if stream does not exist."""
+    async with conn.cursor() as cur:
+        await cur.execute(
+            "SELECT id, moodle_course_id FROM public.streams WHERE id = %s",
+            (stream_id,),
+        )
+        return await cur.fetchone()
+
+
 async def delete_stream(conn: AsyncConnection[dict[str, Any]], stream_id: UUID) -> bool:
     """Physically delete a stream. Raises ForeignKeyViolation if referenced."""
     async with conn.cursor() as cur:

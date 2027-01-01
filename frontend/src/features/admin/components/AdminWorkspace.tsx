@@ -1,10 +1,11 @@
 import * as Tabs from '@radix-ui/react-tabs';
-import { BookOpen, Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
+import { BookOpen, Compass, Layers, MailCheck, Shield, UserCog, Users, X } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { AuthMe } from '@/features/auth';
-import { cn } from '@/shared/lib/cn';
-import { Badge, GlassPanel } from '@/shared/ui';
+import { MoodleConnectionControl } from '@/shared/moodle';
+import { useAutoTour, useTour } from '@/shared/tour';
+import { AlertBanner, Badge, Button, GlassPanel } from '@/shared/ui';
 import { AllowedEmailsTab } from './AllowedEmailsTab';
 import { CourseModulesTab } from './CourseModulesTab';
 import { GroupsTab } from './GroupsTab';
@@ -29,12 +30,15 @@ function parseAdminTab(raw: string | null, isSuperadmin: boolean): AdminTab {
 }
 
 export function AdminWorkspace({ user }: AdminWorkspaceProps) {
+  const { startTour } = useTour();
   const isSuperadmin = user.role === 'superadmin';
   const [searchParams, setSearchParams] = useSearchParams();
   const [notice, setNotice] = useState<Notice | null>(null);
 
   const activeTab = parseAdminTab(searchParams.get('tab'), isSuperadmin);
   const groupParam = searchParams.get('group');
+
+  useAutoTour('teacher_admin', activeTab === 'streams');
 
   useEffect(() => {
     if (notice?.type !== 'success') return;
@@ -76,9 +80,22 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
             {isSuperadmin ? 'Суперадмін' : 'Викладач'}
           </Badge>
         </div>
-        <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
-          {user.email}
-        </span>
+        <div className="flex flex-wrap items-center gap-2 sm:gap-3">
+          <Button
+            variant="ghost"
+            size="sm"
+            onClick={() => startTour('teacher_admin', { force: true })}
+          >
+            <Compass size={14} strokeWidth={1.75} />
+            <span>Гайд</span>
+          </Button>
+          <span data-tour="admin.moodle" className="inline-flex">
+            <MoodleConnectionControl size="sm" />
+          </span>
+          <span className="hidden truncate font-mono text-[11px] text-text-dim sm:inline">
+            {user.email}
+          </span>
+        </div>
       </div>
 
       {/* Tabs Root */}
@@ -88,7 +105,11 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
         className="flex min-h-0 min-w-0 flex-1 flex-col"
       >
         <div className="flex items-center justify-between gap-2 overflow-x-auto border-b border-border-subtle px-4 py-2.5 sm:px-6">
-          <Tabs.List className="flex items-center gap-1.5" aria-label="Розділи адмінки">
+          <Tabs.List
+            data-tour="admin.tabs"
+            className="flex items-center gap-1.5"
+            aria-label="Розділи адмінки"
+          >
             <Tabs.Trigger value="streams" className={tabTriggerClass}>
               <Layers size={13} strokeWidth={1.75} />
               <span>Потоки й роботи</span>
@@ -122,25 +143,22 @@ export function AdminWorkspace({ user }: AdminWorkspaceProps) {
         {/* Inline Status Notice */}
         {notice && (
           <div className="px-4 pt-4 sm:px-6">
-            <div
-              role={notice.type === 'error' ? 'alert' : 'status'}
-              className={cn(
-                'flex items-center justify-between gap-2 rounded-[8px] border px-3 py-2 font-sans text-xs',
-                notice.type === 'success'
-                  ? 'border-[var(--status-success-border)] bg-[var(--status-success-bg)] text-[var(--status-success-fg)]'
-                  : 'border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] text-[var(--status-danger-fg)]',
-              )}
+            <AlertBanner
+              variant={notice.type === 'success' ? 'success' : 'danger'}
+              icon={false}
+              action={
+                <button
+                  type="button"
+                  aria-label="Сховати повідомлення"
+                  onClick={() => setNotice(null)}
+                  className="flex shrink-0 cursor-pointer items-center border-0 bg-transparent p-0.5 text-current opacity-75 hover:opacity-100"
+                >
+                  <X size={13} strokeWidth={1.75} />
+                </button>
+              }
             >
-              <span className="min-w-0">{notice.message}</span>
-              <button
-                type="button"
-                aria-label="Сховати повідомлення"
-                onClick={() => setNotice(null)}
-                className="shrink-0 cursor-pointer border-0 bg-transparent p-0.5 text-current opacity-75 hover:opacity-100"
-              >
-                <X size={13} strokeWidth={1.75} />
-              </button>
-            </div>
+              {notice.message}
+            </AlertBanner>
           </div>
         )}
 

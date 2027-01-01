@@ -32,6 +32,7 @@ async def list_users(
     stream_id: Annotated[UUID | None, Query()] = None,
     q: Annotated[str | None, Query(max_length=200)] = None,
     unassigned_only: Annotated[bool, Query()] = False,
+    limit: Annotated[int, Query(ge=1, le=1000)] = 500,
 ) -> UserListResponse:
     """List users visible to the caller with optional filters."""
     users = await service.list_users_for_caller(
@@ -42,6 +43,7 @@ async def list_users(
         stream_id=stream_id,
         q=q,
         unassigned_only=unassigned_only,
+        limit=limit,
     )
     return UserListResponse(users=users)
 

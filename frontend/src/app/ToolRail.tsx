@@ -53,6 +53,7 @@ export function ToolRail() {
       {/* Desktop Left Tool Window Rail (>= 768px) */}
       <aside
         data-print-hide="true"
+        data-tour="home.rail"
         aria-label="Панель інструментів"
         className={cn(
           'hidden w-16 shrink-0 flex-col items-center justify-between rounded-[12px] border border-border-glass bg-bg-panel py-2.5 backdrop-blur-[14px] md:flex',

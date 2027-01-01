@@ -4,7 +4,7 @@ import {
   type CourseModuleReorderRequest,
   fetchCourseModuleOverrides,
 } from '@/shared/courses/overrides';
-import { ApiError, apiFetch } from '@/shared/lib/api';
+import { ApiError, apiFetch, buildQuery } from '@/shared/lib/api';
 import type {
   AdminRole,
   AllowedEmail,
@@ -22,6 +22,7 @@ import type {
   GroupUpdateInput,
   MoodleAssignmentSyncRequest,
   MoodleAssignmentSyncResponse,
+  MoodleRosterImportRequest,
   Stream,
   StreamAssignment,
   StreamAssignmentCreateInput,
@@ -34,16 +35,6 @@ import type {
   UserListResponse,
   UserUpdateInput,
 } from './types';
-
-function buildQuery(params: Record<string, string | boolean | undefined | null>): string {
-  const sp = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value === undefined || value === null || value === '') continue;
-    sp.set(key, String(value));
-  }
-  const qs = sp.toString();
-  return qs ? `?${qs}` : '';
-}
 
 export function formatAdminError(err: unknown): string {
   if (err instanceof ApiError) {
@@ -259,6 +250,18 @@ export function importStreamCsv(
   return apiFetch<CsvImportResponse>(`/api/v1/streams/${streamId}/import-csv`, {
     method: 'POST',
     body: form,
+  });
+}
+
+export function importStreamMoodle(
+  streamId: string,
+  body: MoodleRosterImportRequest,
+  moodleToken?: string | null,
+): Promise<CsvImportResponse> {
+  return apiFetch<CsvImportResponse>(`/api/v1/streams/${streamId}/import-moodle`, {
+    method: 'POST',
+    body: JSON.stringify(body),
+    moodleToken,
   });
 }
 

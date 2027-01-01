@@ -11,13 +11,17 @@ from app.modules.groups.schemas import GroupDetailResponse, TeacherRef
 async def get_group_stream_id(
     conn: AsyncConnection[dict[str, Any]],
     group_id: UUID,
+    *,
+    for_update: bool = False,
 ) -> UUID | None:
     """Return stream_id for the given group_id, or None if group does not exist."""
+    query = (
+        "SELECT stream_id FROM public.groups WHERE id = %s FOR UPDATE"
+        if for_update
+        else "SELECT stream_id FROM public.groups WHERE id = %s"
+    )
     async with conn.cursor() as cur:
-        await cur.execute(
-            "SELECT stream_id FROM public.groups WHERE id = %s",
-            (group_id,),
-        )
+        await cur.execute(query, (group_id,))
         row = await cur.fetchone()
     return row["stream_id"] if row is not None else None
 

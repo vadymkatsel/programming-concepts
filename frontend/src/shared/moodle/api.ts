@@ -18,6 +18,7 @@ export const MOODLE_LAUNCH_COMMAND =
 export interface ParsedMoodleToken {
   token: string;
   extractedFromLaunchUri: boolean;
+  invalidLaunchUri?: boolean;
 }
 
 function tryExtractFromDecoded(decoded: string): string | null {
@@ -75,7 +76,12 @@ export function parseMoodleTokenInput(raw: string): ParsedMoodleToken {
     if (extracted) {
       return { token: extracted, extractedFromLaunchUri: true };
     }
-    return { token: cleaned, extractedFromLaunchUri: false };
+    return { token: '', extractedFromLaunchUri: false, invalidLaunchUri: true };
+  }
+
+  // Reject malformed launch URIs / payloads so raw URIs or privatetokens never leave the browser.
+  if (cleaned.includes('://') || cleaned.includes(':::') || /(?:^|\/)launch\.php/i.test(cleaned)) {
+    return { token: '', extractedFromLaunchUri: false, invalidLaunchUri: true };
   }
 
   // 3. Bare Base64 string encoding `signature:::wstoken:::privatetoken`
@@ -89,6 +95,30 @@ export function parseMoodleTokenInput(raw: string): ParsedMoodleToken {
 
   // 4. Plain wstoken
   return { token: cleaned, extractedFromLaunchUri: false };
+}
+
+export function validateMoodleTokenInput(rawInput: string): {
+  token: string | null;
+  extractedFromLaunchUri: boolean;
+  error: string | null;
+} {
+  const { token, extractedFromLaunchUri, invalidLaunchUri } = parseMoodleTokenInput(rawInput);
+  if (invalidLaunchUri) {
+    return {
+      token: null,
+      extractedFromLaunchUri: false,
+      error:
+        'Не вдалося витягти токен із цього посилання — скопіюй повний рядок moodlemobile://token=... або сам 32-символьний токен.',
+    };
+  }
+  if (token.length < 8) {
+    return {
+      token: null,
+      extractedFromLaunchUri: false,
+      error: 'Введи коректний wstoken або moodlemobile://token=... (щонайменше 8 символів).',
+    };
+  }
+  return { token, extractedFromLaunchUri, error: null };
 }
 
 export function fetchMoodleTokenStatus(): Promise<MoodleTokenStatusResponse> {
@@ -144,7 +174,10 @@ export function formatMoodleError(err: unknown): string {
       return 'Потрібен токен Moodle. Підключи його на сесію або збережи у профілі.';
     }
     if (err.code === 'MOODLE_UPSTREAM_ERROR') {
-      return err.message || 'Не вдалося звʼязатися з Moodle API. Спробуй пізніше.';
+      if (!err.message || err.message === 'Failed to communicate with Moodle API.') {
+        return 'Не вдалося звʼязатися з Moodle API. Спробуй пізніше.';
+      }
+      return err.message;
     }
     if (err.status === 503) {
       return 'Серверне шифрування токенів ще не налаштоване — поки користуйся режимом «на сесію».';

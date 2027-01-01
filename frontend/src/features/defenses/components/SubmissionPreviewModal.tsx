@@ -1,6 +1,6 @@
-import { AlertCircle, Download, ExternalLink, FileText, Loader2 } from 'lucide-react';
+import { Download, ExternalLink, FileText, Loader2 } from 'lucide-react';
 import { useState } from 'react';
-import { Badge, Button, Modal } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Modal } from '@/shared/ui';
 import { downloadMoodleSubmissionFile, formatDefenseError } from '../api';
 import type { TeacherTableRow } from '../types';
 import { formatDateTime, formatGrade } from '../utils';
@@ -171,15 +171,7 @@ export function SubmissionPreviewModal({
             </div>
           )}
 
-          {errorMsg && (
-            <div
-              role="alert"
-              className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]"
-            >
-              <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
+          {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border-subtle pt-3">
             {isHttpUrl(moodle.grader_url) ? (

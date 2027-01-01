@@ -25,6 +25,7 @@ export {
   type MoodleAccountSummary,
   type MoodleConnectionMode,
   MoodleTokenProvider,
+  type MoodleTokenProviderProps,
   type MoodleTokenContextValue,
   useMoodleToken,
 } from './MoodleTokenContext';

@@ -1,7 +1,7 @@
-import { AlertCircle, Check, Clock, Loader2 } from 'lucide-react';
+import { Check, Clock, Loader2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, Modal } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Modal } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useBookDefenseTickets, useDefenseStreamAssignments } from '../hooks';
 import type { DefenseSession, DefenseStreamAssignment } from '../types';
@@ -186,20 +186,17 @@ export function BookTicketsModal({ session, open, onOpenChange }: BookTicketsMod
           )}
 
           {assignmentsQuery.isError && (
-            <div
-              role="alert"
-              className="flex flex-wrap items-center justify-between gap-3 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-3 font-sans text-xs text-[var(--status-danger-fg)]"
+            <AlertBanner
+              variant="danger"
+              className="gap-3 px-3.5 py-3"
+              action={
+                <Button variant="secondary" size="sm" onClick={() => void assignmentsQuery.refetch()}>
+                  Спробувати ще
+                </Button>
+              }
             >
-              <div className="flex min-w-0 items-start gap-2">
-                <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-                <span className="min-w-0 break-words">
-                  {formatDefenseError(assignmentsQuery.error)}
-                </span>
-              </div>
-              <Button variant="secondary" size="sm" onClick={() => void assignmentsQuery.refetch()}>
-                Спробувати ще
-              </Button>
-            </div>
+              {formatDefenseError(assignmentsQuery.error)}
+            </AlertBanner>
           )}
 
           {!assignmentsQuery.isLoading &&
@@ -293,13 +290,9 @@ export function BookTicketsModal({ session, open, onOpenChange }: BookTicketsMod
         </div>
 
         {submitError && (
-          <div
-            role="alert"
-            className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3.5 py-2.5 font-sans text-xs text-[var(--status-danger-fg)]"
-          >
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span className="min-w-0 break-words">{submitError}</span>
-          </div>
+          <AlertBanner variant="danger" className="px-3.5 py-2.5">
+            {submitError}
+          </AlertBanner>
         )}
       </div>
     </Modal>

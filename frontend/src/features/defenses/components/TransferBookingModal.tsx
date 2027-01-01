@@ -1,7 +1,7 @@
-import { AlertCircle, Check } from 'lucide-react';
+import { Check } from 'lucide-react';
 import { type FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { cn } from '@/shared/lib/cn';
-import { Badge, Button, Input, Modal } from '@/shared/ui';
+import { AlertBanner, Badge, Button, Input, Modal } from '@/shared/ui';
 import { formatDefenseError } from '../api';
 import { useTransferDefenseBooking } from '../hooks';
 import type { DefenseSession, TeacherTableRow } from '../types';
@@ -124,12 +124,7 @@ export function TransferBookingModal({
       className="max-w-[500px]"
     >
       <form className="flex flex-col gap-3.5" onSubmit={handleSubmit}>
-        {errorMsg && (
-          <div className="flex items-start gap-2 rounded-[8px] border border-[var(--status-danger-border)] bg-[var(--status-danger-bg)] px-3 py-2 font-sans text-xs text-[var(--status-danger-fg)]">
-            <AlertCircle size={14} strokeWidth={1.75} className="mt-0.5 shrink-0" />
-            <span>{errorMsg}</span>
-          </div>
-        )}
+        {errorMsg && <AlertBanner variant="danger">{errorMsg}</AlertBanner>}
 
         {eligibleSessions.length === 0 ? (
           <div className="rounded-[8px] border border-border-subtle bg-bg-surface px-4 py-6 text-center font-sans text-xs leading-relaxed text-text-muted">

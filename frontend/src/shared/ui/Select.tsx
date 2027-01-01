@@ -52,7 +52,7 @@ export function Select({
         <SelectPrimitive.Content
           position="popper"
           sideOffset={4}
-          className="pc-popover-content z-50 max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[8px] border border-border-glass bg-bg-panel-solid text-text-main shadow-[0_12px_36px_rgba(0,0,0,0.32)]"
+          className="pc-popover-content z-[60] max-h-64 min-w-[var(--radix-select-trigger-width)] overflow-hidden rounded-[8px] border border-border-glass bg-bg-panel-solid text-text-main shadow-[0_12px_36px_rgba(0,0,0,0.32)]"
         >
           <SelectPrimitive.Viewport className="p-1">
             {options.map((opt) => (
@@ -60,7 +60,7 @@ export function Select({
                 key={opt.value}
                 value={opt.value}
                 disabled={opt.disabled}
-                className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-bg-surface-hover data-[state=checked]:text-accent"
+                className="relative flex cursor-pointer select-none items-center justify-between gap-2 rounded-[6px] px-2.5 py-1.5 text-xs text-text-main outline-none transition-colors hover:bg-bg-surface-hover data-[disabled]:pointer-events-none data-[disabled]:opacity-40 data-[highlighted]:bg-bg-surface-hover data-[state=checked]:text-accent"
               >
                 <div className="flex min-w-0 items-center gap-2">
                   <SelectPrimitive.ItemText>

@@ -1,4 +1,5 @@
-import { useEffect, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useState } from 'react';
 import { ChevronDown, ExternalLink } from 'lucide-react';
 import { cn } from '@/shared/lib/cn';
 import { Badge, GlassPanel } from '@/shared/ui';
@@ -47,65 +48,62 @@ function formatRelativeDays(date: Date): string {
   }
 }
 
+async function fetchCourseCommits(signal: AbortSignal): Promise<ParsedCommit[]> {
+  const res = await fetch(COMMITS_ENDPOINT, { signal });
+  if (!res.ok) {
+    throw new Error(`HTTP ${res.status}`);
+  }
+  const data: unknown = await res.json();
+  if (!Array.isArray(data)) {
+    throw new Error('Unexpected GitHub response');
+  }
+
+  return (data as GitHubCommitApiItem[])
+    .filter((item) => {
+      const raw = (item.commit?.message ?? '').trim().toLowerCase();
+      if (EXCLUDED_REGEX.test(raw) || raw.includes('landing') || raw.includes('chore')) {
+        return false;
+      }
+      return COURSE_COMMIT_REGEX.test(raw);
+    })
+    .slice(0, 5)
+    .map((item) => {
+      const firstLine = (item.commit.message ?? '').split('\n')[0] ?? '';
+      const match = firstLine.match(COURSE_COMMIT_REGEX);
+      const date = new Date(item.commit.author.date);
+      return {
+        sha: item.sha,
+        shortSha: item.sha.slice(0, 7),
+        url: item.html_url,
+        author: item.author?.login ?? item.commit.author.name,
+        scope: match?.[2] ?? 'course',
+        message: firstLine,
+        dateLabel: date.toLocaleDateString('uk-UA'),
+        relativeLabel: formatRelativeDays(date),
+      };
+    });
+}
+
 export function UpdateLog() {
-  const [commits, setCommits] = useState<ParsedCommit[]>([]);
-  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [mobileExpanded, setMobileExpanded] = useState(false);
 
-  useEffect(() => {
-    const controller = new AbortController();
+  const {
+    data: commits = [],
+    isPending,
+    isError,
+  } = useQuery({
+    queryKey: ['github', 'update-log'],
+    queryFn: ({ signal }) => fetchCourseCommits(signal),
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
+    retry: 1,
+  });
 
-    async function loadCommits() {
-      try {
-        const res = await fetch(COMMITS_ENDPOINT, { signal: controller.signal });
-        if (!res.ok) {
-          throw new Error(`HTTP ${res.status}`);
-        }
-        const data: unknown = await res.json();
-        if (!Array.isArray(data)) {
-          throw new Error('Unexpected GitHub response');
-        }
-
-        const filtered = (data as GitHubCommitApiItem[])
-          .filter((item) => {
-            const raw = (item.commit?.message ?? '').trim().toLowerCase();
-            if (
-              EXCLUDED_REGEX.test(raw) ||
-              raw.includes('landing') ||
-              raw.includes('chore')
-            ) {
-              return false;
-            }
-            return COURSE_COMMIT_REGEX.test(raw);
-          })
-          .slice(0, 5)
-          .map((item) => {
-            const firstLine = (item.commit.message ?? '').split('\n')[0] ?? '';
-            const match = firstLine.match(COURSE_COMMIT_REGEX);
-            const date = new Date(item.commit.author.date);
-            return {
-              sha: item.sha,
-              shortSha: item.sha.slice(0, 7),
-              url: item.html_url,
-              author: item.author?.login ?? item.commit.author.name,
-              scope: match?.[2] ?? 'course',
-              message: firstLine,
-              dateLabel: date.toLocaleDateString('uk-UA'),
-              relativeLabel: formatRelativeDays(date),
-            };
-          });
-
-        setCommits(filtered);
-        setStatus('ready');
-      } catch (err) {
-        if ((err as Error).name === 'AbortError') return;
-        setStatus('error');
-      }
-    }
-
-    void loadCommits();
-    return () => controller.abort();
-  }, []);
+  const status: 'loading' | 'ready' | 'error' = isPending
+    ? 'loading'
+    : isError
+      ? 'error'
+      : 'ready';
 
   return (
     <GlassPanel

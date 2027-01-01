@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 
 function detectDarkTheme(): boolean {
   if (typeof document === 'undefined') return true;
@@ -12,21 +12,48 @@ function detectDarkTheme(): boolean {
   return true;
 }
 
-export function useIsDarkTheme(): boolean {
-  const [isDark, setIsDark] = useState<boolean>(detectDarkTheme);
+const listeners = new Set<() => void>();
+let sharedObserver: MutationObserver | null = null;
+let cachedSnapshot: boolean = detectDarkTheme();
 
-  useEffect(() => {
-    const update = () => setIsDark(detectDarkTheme());
-    update();
+function notifyIfChanged(): void {
+  const next = detectDarkTheme();
+  if (next === cachedSnapshot) return;
+  cachedSnapshot = next;
+  for (const listener of listeners) {
+    listener();
+  }
+}
 
-    const observer = new MutationObserver(update);
-    observer.observe(document.documentElement, {
+function subscribe(listener: () => void): () => void {
+  listeners.add(listener);
+
+  if (typeof document !== 'undefined' && sharedObserver === null) {
+    cachedSnapshot = detectDarkTheme();
+    sharedObserver = new MutationObserver(notifyIfChanged);
+    sharedObserver.observe(document.documentElement, {
       attributes: true,
       attributeFilter: ['class', 'data-theme', 'data-printing'],
     });
+  }
 
-    return () => observer.disconnect();
-  }, []);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0 && sharedObserver !== null) {
+      sharedObserver.disconnect();
+      sharedObserver = null;
+    }
+  };
+}
 
-  return isDark;
+function getSnapshot(): boolean {
+  return cachedSnapshot;
+}
+
+function getServerSnapshot(): boolean {
+  return true;
+}
+
+export function useIsDarkTheme(): boolean {
+  return useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
 }

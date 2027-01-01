@@ -97,15 +97,22 @@ async def list_group_students(
 async def get_profile_by_email(
     conn: AsyncConnection[dict[str, Any]],
     email: str,
+    *,
+    for_update: bool = False,
 ) -> dict[str, Any] | None:
     """Fetch minimal profile row matching normalized email."""
+    query = (
+        "SELECT id, email, full_name, role, group_id "
+        "FROM public.profiles "
+        "WHERE lower(trim(email)) = %s "
+        "FOR UPDATE"
+        if for_update
+        else "SELECT id, email, full_name, role, group_id "
+        "FROM public.profiles "
+        "WHERE lower(trim(email)) = %s"
+    )
     async with conn.cursor() as cur:
-        await cur.execute(
-            "SELECT id, email, full_name, role, group_id "
-            "FROM public.profiles "
-            "WHERE lower(trim(email)) = %s",
-            (email,),
-        )
+        await cur.execute(query, (email,))
         return await cur.fetchone()
 
 
@@ -132,57 +139,84 @@ async def assign_profile_to_group(
     profile_id: UUID,
     group_id: UUID,
     full_name: str,
-) -> str:
-    """Update profile.group_id (and fill full_name if empty). Returns resulting full_name."""
+) -> str | None:
+    """Update student profile.group_id (fills empty full_name). Returns full_name or None."""
     async with conn.cursor() as cur:
         await cur.execute(
             "UPDATE public.profiles "
             "SET group_id = %s, "
             "full_name = CASE WHEN full_name = '' AND %s <> '' THEN %s ELSE full_name END "
-            "WHERE id = %s "
+            "WHERE id = %s AND role = 'student' "
             "RETURNING full_name",
             (group_id, full_name, full_name, profile_id),
         )
         row = await cur.fetchone()
-    assert row is not None
-    return str(row["full_name"])
+    return str(row["full_name"]) if row is not None else None
 
 
 async def bulk_assign_profiles_to_groups(
     conn: AsyncConnection[dict[str, Any]],
     rows: list[tuple[UUID, UUID, str]],
+    *,
+    accessible_group_ids: set[UUID] | None = None,
 ) -> None:
-    """Batch update (profile_id, group_id, full_name) on profiles using a single unnest query."""
+    """Batch update (profile_id, group_id, full_name) on profiles using a single unnest query.
+
+    When accessible_group_ids is provided, keep p.group_id IS NULL OR p.group_id = ANY(%s)
+    so unassigned listeners and in-scope students can be moved without overwriting concurrent
+    moves into out-of-scope groups.
+    """
     if not rows:
         return
     profile_ids = [r[0] for r in rows]
     group_ids = [r[1] for r in rows]
     names = [r[2] for r in rows]
-    async with conn.cursor() as cur:
-        await cur.execute(
+    if accessible_group_ids is not None:
+        query = (
             "UPDATE public.profiles AS p "
             "SET group_id = v.group_id, "
             "full_name = CASE "
             "  WHEN p.full_name = '' AND v.full_name <> '' THEN v.full_name "
             "  ELSE p.full_name END "
             "FROM unnest(%s::uuid[], %s::uuid[], %s::text[]) AS v(id, group_id, full_name) "
-            "WHERE p.id = v.id AND p.role = 'student'",
-            (profile_ids, group_ids, names),
+            "WHERE p.id = v.id AND p.role = 'student' "
+            "  AND (p.group_id IS NULL OR p.group_id = ANY(%s))"
         )
+        params: tuple[Any, ...] = (profile_ids, group_ids, names, list(accessible_group_ids))
+    else:
+        query = (
+            "UPDATE public.profiles AS p "
+            "SET group_id = v.group_id, "
+            "full_name = CASE "
+            "  WHEN p.full_name = '' AND v.full_name <> '' THEN v.full_name "
+            "  ELSE p.full_name END "
+            "FROM unnest(%s::uuid[], %s::uuid[], %s::text[]) AS v(id, group_id, full_name) "
+            "WHERE p.id = v.id AND p.role = 'student'"
+        )
+        params = (profile_ids, group_ids, names)
+    async with conn.cursor() as cur:
+        await cur.execute(query, params)
 
 
 async def get_preassigned_student_by_email(
     conn: AsyncConnection[dict[str, Any]],
     email: str,
+    *,
+    for_update: bool = False,
 ) -> dict[str, Any] | None:
     """Fetch existing preassigned_students row matching normalized email."""
+    query = (
+        "SELECT email, full_name, group_id "
+        "FROM public.preassigned_students "
+        "WHERE lower(trim(email)) = %s "
+        "FOR UPDATE"
+        if for_update
+        else "SELECT email, full_name, group_id "
+        "FROM public.preassigned_students "
+        "WHERE lower(trim(email)) = %s"
+    )
     async with conn.cursor() as cur:
-        await cur.execute(
-            "SELECT email, full_name, group_id "
-            "FROM public.preassigned_students "
-            "WHERE lower(trim(email)) = %s",
-            (email,),
-        )
+        await cur.execute(query, (email,))
         return await cur.fetchone()
 
 
@@ -229,15 +263,21 @@ async def upsert_preassigned_student(
 async def bulk_upsert_preassigned_students(
     conn: AsyncConnection[dict[str, Any]],
     rows: list[tuple[str, str, UUID]],
+    *,
+    accessible_group_ids: set[UUID] | None = None,
 ) -> None:
-    """Batch upsert (email, full_name, group_id) rows using a single unnest query."""
+    """Batch upsert (email, full_name, group_id) rows using a single unnest query.
+
+    When accessible_group_ids is provided, restrict DO UPDATE so a concurrent move to an
+    out-of-scope group cannot be overwritten and desynced from public.profiles.
+    """
     if not rows:
         return
     emails = [r[0] for r in rows]
     names = [r[1] for r in rows]
     group_ids = [r[2] for r in rows]
-    async with conn.cursor() as cur:
-        await cur.execute(
+    if accessible_group_ids is not None:
+        query = (
             "INSERT INTO public.preassigned_students (email, full_name, group_id) "
             "SELECT u.email, u.full_name, u.group_id "
             "FROM unnest(%s::text[], %s::text[], %s::uuid[]) AS u(email, full_name, group_id) "
@@ -246,21 +286,43 @@ async def bulk_upsert_preassigned_students(
             "full_name = CASE "
             "  WHEN EXCLUDED.full_name <> '' THEN EXCLUDED.full_name "
             "  ELSE public.preassigned_students.full_name END, "
-            "imported_at = now()",
-            (emails, names, group_ids),
+            "imported_at = now() "
+            "WHERE public.preassigned_students.group_id IS NULL "
+            "  OR public.preassigned_students.group_id = ANY(%s)"
         )
+        params: tuple[Any, ...] = (emails, names, group_ids, list(accessible_group_ids))
+    else:
+        query = (
+            "INSERT INTO public.preassigned_students (email, full_name, group_id) "
+            "SELECT u.email, u.full_name, u.group_id "
+            "FROM unnest(%s::text[], %s::text[], %s::uuid[]) AS u(email, full_name, group_id) "
+            "ON CONFLICT (email) DO UPDATE SET "
+            "group_id = EXCLUDED.group_id, "
+            "full_name = CASE "
+            "  WHEN EXCLUDED.full_name <> '' THEN EXCLUDED.full_name "
+            "  ELSE public.preassigned_students.full_name END, "
+            "imported_at = now()"
+        )
+        params = (emails, names, group_ids)
+    async with conn.cursor() as cur:
+        await cur.execute(query, params)
 
 
 async def detach_profile_from_group(
     conn: AsyncConnection[dict[str, Any]],
     profile_id: UUID,
-) -> None:
-    """Set profile.group_id = NULL (moves student to Listener, keeping defense history)."""
+    group_id: UUID,
+) -> bool:
+    """Set student profile.group_id = NULL when still in group_id (moves to Listener)."""
     async with conn.cursor() as cur:
         await cur.execute(
-            "UPDATE public.profiles SET group_id = NULL WHERE id = %s",
-            (profile_id,),
+            "UPDATE public.profiles SET group_id = NULL "
+            "WHERE id = %s AND role = 'student' AND group_id = %s "
+            "RETURNING id",
+            (profile_id, group_id),
         )
+        row = await cur.fetchone()
+    return row is not None
 
 
 async def delete_preassigned_student_in_group(

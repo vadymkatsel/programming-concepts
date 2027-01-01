@@ -25,7 +25,6 @@ class ErrorCode(StrEnum):
     GROUP_NOT_ALLOWED = "GROUP_NOT_ALLOWED"
     NOT_FOUND = "NOT_FOUND"
     CONFLICT = "CONFLICT"
-    ALREADY_ONBOARDED = "ALREADY_ONBOARDED"
     SESSION_NOT_OPEN = "SESSION_NOT_OPEN"
     NOT_ENOUGH_TICKETS = "NOT_ENOUGH_TICKETS"
     STUDENT_SESSION_LIMIT_EXCEEDED = "STUDENT_SESSION_LIMIT_EXCEEDED"
@@ -202,6 +201,8 @@ async def unhandled_error_handler(request: Request, exc: Exception) -> JSONRespo
         status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
     )
     headers: dict[str, str] = {}
+    if request.url.path.startswith("/api/v1/"):
+        headers["Cache-Control"] = "private, no-store"
     origin = request.headers.get("origin")
     settings = getattr(request.app.state, "settings", None)
     allowed_origins: list[str] = getattr(settings, "cors_origins_list", [])
