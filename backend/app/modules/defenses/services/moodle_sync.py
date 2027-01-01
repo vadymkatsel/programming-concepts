@@ -568,7 +568,8 @@ async def pull_session_grades_from_moodle(
                 )
             )
             continue
-        if moodle_grade < 0.0 or moodle_grade > 9999.99:
+        upper_bound = float(row["max_grade"]) if row.get("max_grade") is not None else 9999.99
+        if moodle_grade < 0.0 or moodle_grade > upper_bound:
             skipped.append(
                 MoodleSyncSkippedItem(
                     booking_id=bid,

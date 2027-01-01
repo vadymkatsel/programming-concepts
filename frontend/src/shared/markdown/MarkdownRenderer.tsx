@@ -22,7 +22,12 @@ let pyodideCellPromise: Promise<PyodideCellModule> | null = null;
 
 function loadPyodideCell(): Promise<PyodideCellModule> {
   if (!pyodideCellPromise) {
-    pyodideCellPromise = import('./PyodideCell').then((m) => ({ default: m.PyodideCell }));
+    pyodideCellPromise = import('./PyodideCell')
+      .then((m) => ({ default: m.PyodideCell }))
+      .catch((err) => {
+        pyodideCellPromise = null;
+        throw err;
+      });
     registerPrintTask(pyodideCellPromise);
   }
   return pyodideCellPromise;

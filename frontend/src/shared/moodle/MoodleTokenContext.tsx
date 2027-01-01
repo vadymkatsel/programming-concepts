@@ -54,6 +54,7 @@ export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenPr
 
   const [sessionToken, setSessionToken] = useState<string | null>(null);
   const [sessionAccount, setSessionAccount] = useState<MoodleAccountSummary | null>(null);
+  const [sessionOwnerId, setSessionOwnerId] = useState<string | null>(null);
   const [tokenVersion, setTokenVersion] = useState(0);
 
   // Always wipe RAM token and status cache on user change, logout, or staff demotion.
@@ -69,6 +70,7 @@ export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenPr
       authGenRef.current += 1;
       setSessionToken(null);
       setSessionAccount(null);
+      setSessionOwnerId(null);
       setTokenVersion((v) => v + 1);
       queryClient.removeQueries({ queryKey: MOODLE_TOKEN_STATUS_KEY });
     }
@@ -82,27 +84,33 @@ export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenPr
     retry: 1,
   });
 
-  const connectSessionToken = useCallback(async (rawToken: string) => {
-    const gen = authGenRef.current;
-    const trimmed = rawToken.trim();
-    const verified = await verifyMoodleToken(trimmed);
-    if (authGenRef.current !== gen) {
+  const connectSessionToken = useCallback(
+    async (rawToken: string) => {
+      const gen = authGenRef.current;
+      const trimmed = rawToken.trim();
+      const verified = await verifyMoodleToken(trimmed);
+      if (authGenRef.current !== gen) {
+        return verified;
+      }
+      setSessionToken(trimmed);
+      setSessionOwnerId(userId);
+      setSessionAccount({
+        moodle_user_id: verified.moodle_user_id,
+        fullname: verified.fullname,
+        username: verified.username,
+        sitename: verified.sitename,
+      });
+      setTokenVersion((v) => v + 1);
       return verified;
-    }
-    setSessionToken(trimmed);
-    setSessionAccount({
-      moodle_user_id: verified.moodle_user_id,
-      fullname: verified.fullname,
-      username: verified.username,
-      sitename: verified.sitename,
-    });
-    setTokenVersion((v) => v + 1);
-    return verified;
-  }, []);
+    },
+    [userId],
+  );
 
   const clearSessionToken = useCallback(() => {
+    authGenRef.current += 1;
     setSessionToken(null);
     setSessionAccount(null);
+    setSessionOwnerId(null);
     setTokenVersion((v) => v + 1);
   }, []);
 
@@ -115,15 +123,19 @@ export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenPr
     ]);
   }, [queryClient]);
 
-  const hasSessionToken = Boolean(sessionToken);
+  const ownsSessionToken = isStaff && sessionOwnerId === userId;
+  const effectiveSessionToken = ownsSessionToken ? sessionToken : null;
+  const effectiveSessionAccount = ownsSessionToken ? sessionAccount : null;
+
+  const hasSessionToken = Boolean(effectiveSessionToken);
   const hasSavedToken = Boolean(isStaff && statusQuery.data?.configured);
   const encryptionAvailable = Boolean(statusQuery.data?.encryption_available ?? true);
   const mode: MoodleConnectionMode = hasSessionToken ? 'session' : hasSavedToken ? 'saved' : 'none';
 
   const value = useMemo<MoodleTokenContextValue>(
     () => ({
-      sessionToken,
-      sessionAccount,
+      sessionToken: effectiveSessionToken,
+      sessionAccount: effectiveSessionAccount,
       hasSessionToken,
       hasSavedToken,
       encryptionAvailable,
@@ -138,8 +150,8 @@ export function MoodleTokenProvider({ userId, isStaff, children }: MoodleTokenPr
       refreshSavedStatus,
     }),
     [
-      sessionToken,
-      sessionAccount,
+      effectiveSessionToken,
+      effectiveSessionAccount,
       hasSessionToken,
       hasSavedToken,
       encryptionAvailable,

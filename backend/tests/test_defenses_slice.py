@@ -1361,3 +1361,43 @@ def test_restore_cancelled_booking_distinguishes_slot_occupied_conflict() -> Non
         )
     assert res_assign.status_code == 409
     assert res_assign.json()["error"]["code"] == ErrorCode.ASSIGNMENT_ALREADY_BOOKED
+
+
+def test_restore_cancelled_booking_rejects_position_above_max_tickets() -> None:
+    """Restoring cancelled booking whose queue_position > current max_tickets returns 409."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    student_id = uuid4()
+    assignment_id = uuid4()
+    booking_id = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher", user_id=teacher_id)
+
+    cancelled_booking = _booking_detail_row(
+        booking_id=booking_id,
+        session_id=session_id,
+        teacher_id=teacher_id,
+        stream_id=stream_id,
+        student_id=student_id,
+        assignment_id=assignment_id,
+        status="cancelled",
+    )
+    cancelled_booking["queue_position"] = 12
+    conn = _FakeAsyncConnection(
+        [
+            cancelled_booking,
+            {"id": session_id, "teacher_id": teacher_id, "max_tickets": 8},
+            cancelled_booking,
+        ]
+    )
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.patch(
+            f"/api/v1/defenses/bookings/{booking_id}",
+            json={"status": "active"},
+        )
+    assert res.status_code == 409
+    assert res.json()["error"]["code"] == ErrorCode.CONFLICT
+    assert "max_tickets" in res.json()["error"]["message"]
+    assert not any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)

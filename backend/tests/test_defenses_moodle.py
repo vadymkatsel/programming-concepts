@@ -1,5 +1,6 @@
 """Unit and API tests for Wave 3 Stage C (defenses Moodle sync & SSRF-safe proxy)."""
 
+import logging
 from collections.abc import AsyncIterator
 from datetime import UTC, datetime, timedelta
 from typing import Any
@@ -845,3 +846,97 @@ def test_moodle_file_proxy_closes_client_when_upstream_aclose_raises(
             headers={"X-Moodle-Token": "my_secret_tok"},
         )
     assert closed_events == ["upstream_raise", "client_closed"]
+
+
+def test_httpx_logger_clamped_and_moodle_file_does_not_leak_token(
+    monkeypatch: pytest.MonkeyPatch,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    """create_app clamps httpx/httpcore to WARNING so ?token= URLs are never logged at INFO."""
+    secret_token = "tok_ultra_secret_file_proxy_99999"
+    valid_url = (
+        "https://teaching.kse.org.ua/webservice/pluginfile.php/"
+        "10/assignsubmission_file/submission_files/5/report.pdf"
+    )
+    orig_client = httpx.AsyncClient
+
+    def _mock_transport(request: httpx.Request) -> httpx.Response:
+        assert secret_token in str(request.url)
+        return httpx.Response(
+            200,
+            headers={"content-type": "application/pdf", "content-length": "5"},
+            content=b"%PDF-",
+        )
+
+    def _patched_client(*args: Any, **kwargs: Any) -> httpx.AsyncClient:
+        kwargs["transport"] = httpx.MockTransport(_mock_transport)
+        return orig_client(*args, **kwargs)
+
+    # Reset logger levels first to prove create_app() enforces WARNING itself.
+    logging.getLogger("httpx").setLevel(logging.INFO)
+    logging.getLogger("httpcore").setLevel(logging.INFO)
+    app = create_app(settings=_make_settings())
+    assert logging.getLogger("httpx").level >= logging.WARNING
+    assert logging.getLogger("httpcore").level >= logging.WARNING
+
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher")
+    app.dependency_overrides[get_db_conn] = lambda: _FakeAsyncConnection([])
+    monkeypatch.setattr(httpx, "AsyncClient", _patched_client)
+
+    with caplog.at_level(logging.INFO):
+        with TestClient(app) as client:
+            res = client.get(
+                "/api/v1/defenses/moodle-file",
+                params={"url": valid_url},
+                headers={"X-Moodle-Token": secret_token},
+            )
+    assert res.status_code == 200
+    assert res.content == b"%PDF-"
+    assert secret_token not in caplog.text
+
+
+def test_moodle_pull_skips_grade_exceeding_max_grade(monkeypatch: pytest.MonkeyPatch) -> None:
+    """Pull skips Moodle grades higher than the local assignment max_grade."""
+    app = create_app(settings=_make_settings())
+    teacher_id = uuid4()
+    session_id = uuid4()
+    stream_id = uuid4()
+    b_active = uuid4()
+    app.dependency_overrides[get_current_user] = lambda: _make_user("teacher", user_id=teacher_id)
+
+    s_row = _session_row(session_id=session_id, teacher_id=teacher_id, stream_id=stream_id)
+    active_row = _table_row(
+        booking_id=b_active,
+        session_id=session_id,
+        student_email="st@kse.org.ua",
+        status="active",
+        grade=None,
+    )
+    active_row["max_grade"] = 50.0
+
+    async def _fake_users(self: MoodleClient, token: str, course_id: int) -> list[dict[str, Any]]:
+        return [{"id": 55, "email": "st@kse.org.ua"}]
+
+    async def _fake_grades(
+        self: MoodleClient, token: str, assignment_ids: list[int]
+    ) -> dict[int, dict[int, float]]:
+        return {15684: {55: 75.0}}
+
+    monkeypatch.setattr(MoodleClient, "get_enrolled_users", _fake_users)
+    monkeypatch.setattr(MoodleClient, "get_grades", _fake_grades)
+
+    conn = _FakeAsyncConnection([s_row, [], [active_row]])
+    app.dependency_overrides[get_db_conn] = lambda: conn
+    with TestClient(app) as client:
+        res = client.post(
+            f"/api/v1/defenses/sessions/{session_id}/moodle-pull",
+            headers={"X-Moodle-Token": "tok_valid_123456"},
+            json={"booking_ids": [str(b_active)]},
+        )
+    assert res.status_code == 200
+    payload = res.json()
+    assert payload["pulled_count"] == 0
+    assert payload["pulled_booking_ids"] == []
+    assert len(payload["skipped"]) == 1
+    assert payload["skipped"][0]["booking_id"] == str(b_active)
+    assert not any("UPDATE public.defense_bookings" in q for q, _ in conn.executed)

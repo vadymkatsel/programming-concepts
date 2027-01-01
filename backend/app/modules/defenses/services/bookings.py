@@ -413,6 +413,15 @@ async def update_booking(
                 locked_booking["status"] == "cancelled"
                 and updates.get("status") in {"active", "completed", "failed"}
             ):
+                max_tickets = locked_session.get("max_tickets")
+                if max_tickets is not None and int(locked_booking["queue_position"]) > int(
+                    max_tickets
+                ):
+                    raise conflict(
+                        "Cannot restore booking because its queue slot exceeds "
+                        "current max_tickets.",
+                        code=ErrorCode.CONFLICT,
+                    )
                 updates["cancelled_at"] = None
 
             updated = await bookings_repo.update_booking(conn, booking_id, updates)
